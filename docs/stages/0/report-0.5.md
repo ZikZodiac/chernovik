@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: готово. PR [#3](https://github.com/ZikZodiac/chernovik/pull/3) открыт поверх stage 0.4. Job `ts`, `android` и `ci-ok` прошли в [запуске GitHub Actions](https://github.com/ZikZodiac/chernovik/actions/runs/50451863907).
+Статус: готово. PR [#3](https://github.com/ZikZodiac/chernovik/pull/3) влит в `stage-0/0.4-ci`, затем PR [#1](https://github.com/ZikZodiac/chernovik/pull/1) влит в `main`. Job `ts`, `android` и `ci-ok` прошли в PR-запуске 50452279347 и в запуске `main` 50453341656.
 
 ## Что сделано
 
@@ -107,7 +107,12 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Отклонения и принятые решения
 
-PR #1 остаётся открытым, а `main` пока не содержит CI из stage 0.4. Ветка `stage-0/0.5-ci-cleanup` создана поверх `stage-0/0.4-ci`; PR будет направлен в эту ветку как продолжение CI-изменений.
+PR #3 был направлен из `stage-0/0.5-ci-cleanup` в ветку `stage-0/0.4-ci`, смержен в неё, после чего PR #1 был смержен в `main`. Для ветки `main` включена protection rule:
+
+- прямые пуши и обход администратором запрещены;
+- обязательная проверка — `ci-ok`;
+- линейная история обязательна;
+- force-push и удаление ветки запрещены.
 
 ## Не сделано
 
