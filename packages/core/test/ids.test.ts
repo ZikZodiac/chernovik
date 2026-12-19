@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateNoteId, isNoteId } from '../src/ids.js';
+import { createNoteIdGenerator, isNoteId } from '../src/index.js';
 
 function fixedRandom(value: number) {
   return {
@@ -11,34 +11,55 @@ function fixedRandom(value: number) {
 
 describe('note IDs', () => {
   it('creates deterministic lowercase UUIDv7 IDs from injected sources', () => {
-    const clock = { now: () => 1_700_000_000_000 };
-    const first = generateNoteId(clock, fixedRandom(0));
-    const second = generateNoteId(clock, fixedRandom(0));
+    const createGenerator = () =>
+      createNoteIdGenerator({
+        clock: { now: () => 1_700_000_000_000 },
+        random: fixedRandom(0),
+      });
+    const first = createGenerator()();
+    const second = createGenerator()();
 
     expect(first).toBe(second);
     expect(isNoteId(first)).toBe(true);
     expect(first).toBe(first.toLowerCase());
   });
 
-  it('increments the UUIDv7 counter monotonically within one millisecond', () => {
-    const clock = { now: () => 1_700_000_000_000 };
-    const random = fixedRandom(0);
-    const ids = Array.from({ length: 100 }, () =>
-      generateNoteId(clock, random),
-    );
+  it('increments IDs monotonically for 1000 calls with a frozen clock', () => {
+    const nextId = createNoteIdGenerator({
+      clock: { now: () => 1_700_000_000_000 },
+      random: fixedRandom(0),
+    });
+    const ids = Array.from({ length: 1000 }, () => nextId());
 
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('keeps state independent between generators sharing the same sources', () => {
+    const clock = { now: () => 1_700_000_000_000 };
+    const random = fixedRandom(0);
+    const firstGenerator = createNoteIdGenerator({ clock, random });
+    const secondGenerator = createNoteIdGenerator({ clock, random });
+
+    const firstId = firstGenerator();
+    const secondId = secondGenerator();
+
+    expect(secondId).toBe(firstId);
+    expect(firstGenerator() > firstId).toBe(true);
+    expect(secondGenerator() > secondId).toBe(true);
+  });
+
   it('keeps IDs monotonic and holds the last timestamp if the clock moves backwards', () => {
     let timestamp = 1_700_000_000_001;
     const clock = { now: () => timestamp };
-    const random = fixedRandom(0);
-    const first = generateNoteId(clock, random);
+    const nextId = createNoteIdGenerator({
+      clock,
+      random: fixedRandom(0),
+    });
+    const first = nextId();
     timestamp -= 1;
-    const second = generateNoteId(clock, random);
-    const third = generateNoteId(clock, random);
+    const second = nextId();
+    const third = nextId();
 
     expect(second > first).toBe(true);
     expect(third > second).toBe(true);
@@ -46,10 +67,12 @@ describe('note IDs', () => {
   });
 
   it('advances the UUIDv7 timestamp when the monotonic counter overflows', () => {
-    const clock = { now: () => 1_700_000_000_000 };
-    const random = fixedRandom(0xff);
-    const first = generateNoteId(clock, random);
-    const second = generateNoteId(clock, random);
+    const nextId = createNoteIdGenerator({
+      clock: { now: () => 1_700_000_000_000 },
+      random: fixedRandom(0xff),
+    });
+    const first = nextId();
+    const second = nextId();
 
     expect(second > first).toBe(true);
     expect(getTimestamp(second)).toBe(getTimestamp(first) + 1);

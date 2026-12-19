@@ -11,46 +11,50 @@ export interface RandomSource {
   fill(bytes: Uint8Array): void;
 }
 
-interface GeneratorState {
-  timestamp: number;
-  counter: bigint;
-}
+export function createNoteIdGenerator({
+  clock,
+  random,
+}: {
+  clock: Clock;
+  random: RandomSource;
+}): () => string {
+  let lastTimestamp: number | undefined;
+  let lastCounter = 0n;
 
-const stateByRandomSource = new WeakMap<RandomSource, GeneratorState>();
+  return () => {
+    const now = clock.now();
+    if (!Number.isSafeInteger(now) || now < 0 || now > UUID_TIMESTAMP_MAX) {
+      throw new RangeError('Clock value must fit the UUIDv7 timestamp field.');
+    }
 
-export function generateNoteId(clock: Clock, random: RandomSource): string {
-  const now = clock.now();
-  if (!Number.isSafeInteger(now) || now < 0 || now > UUID_TIMESTAMP_MAX) {
-    throw new RangeError('Clock value must fit the UUIDv7 timestamp field.');
-  }
+    let timestamp = Math.max(now, lastTimestamp ?? now);
+    let counter: bigint;
 
-  const previous = stateByRandomSource.get(random);
-  let timestamp = Math.max(now, previous?.timestamp ?? now);
-  let counter: bigint;
-
-  if (previous !== undefined && timestamp === previous.timestamp) {
-    counter = previous.counter + 1n;
-    if (counter > UUID_RANDOM_MAX) {
-      timestamp += 1;
+    if (lastTimestamp !== undefined && timestamp === lastTimestamp) {
+      counter = lastCounter + 1n;
+      if (counter > UUID_RANDOM_MAX) {
+        timestamp += 1;
+        counter = randomCounter(random);
+      }
+    } else {
       counter = randomCounter(random);
     }
-  } else {
-    counter = randomCounter(random);
-  }
 
-  if (timestamp > UUID_TIMESTAMP_MAX) {
-    throw new RangeError('UUIDv7 timestamp exceeds its 48-bit range.');
-  }
+    if (timestamp > UUID_TIMESTAMP_MAX) {
+      throw new RangeError('UUIDv7 timestamp exceeds its 48-bit range.');
+    }
 
-  stateByRandomSource.set(random, { timestamp, counter });
+    lastTimestamp = timestamp;
+    lastCounter = counter;
 
-  const timestampHex = timestamp.toString(16).padStart(12, '0');
-  const randomA = (counter >> 62n).toString(16).padStart(3, '0');
-  const randomB = counter & UUID_RANDOM_LOW_BITS & ((1n << 60n) - 1n);
-  const variant = Number((counter & UUID_RANDOM_LOW_BITS) >> 60n) | 0x8;
-  const randomBHex = randomB.toString(16).padStart(15, '0');
+    const timestampHex = timestamp.toString(16).padStart(12, '0');
+    const randomA = (counter >> 62n).toString(16).padStart(3, '0');
+    const randomB = counter & UUID_RANDOM_LOW_BITS & ((1n << 60n) - 1n);
+    const variant = Number((counter & UUID_RANDOM_LOW_BITS) >> 60n) | 0x8;
+    const randomBHex = randomB.toString(16).padStart(15, '0');
 
-  return `${timestampHex.slice(0, 8)}-${timestampHex.slice(8)}-7${randomA}-${variant.toString(16)}${randomBHex.slice(0, 3)}-${randomBHex.slice(3)}`;
+    return `${timestampHex.slice(0, 8)}-${timestampHex.slice(8)}-7${randomA}-${variant.toString(16)}${randomBHex.slice(0, 3)}-${randomBHex.slice(3)}`;
+  };
 }
 
 export function isNoteId(s: string): boolean {

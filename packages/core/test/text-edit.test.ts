@@ -5,7 +5,7 @@ import {
   TextEditError,
   type TextEdit,
   type TextEditErrorCode,
-} from '../src/text-edit.js';
+} from '../src/index.js';
 
 const noteId = '018bcfe5-6800-7000-8000-000000000001';
 
