@@ -78,6 +78,7 @@ pnpm --filter @chernovik/core exec vitest run --config ../../vitest.config.ts --
 - Android локально не запускался; flavor build/tests и schema compatibility проверены обязательным PR CI.
 - `git clean -xfd` не выполнялся, чтобы не удалять неотслеживаемые и игнорируемые данные.
 - GitHub Actions run [50542128057](https://github.com/ZikZodiac/chernovik/actions/runs/50542128057) — успешно: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
+- GitHub Actions run [50542469542](https://github.com/ZikZodiac/chernovik/actions/runs/50542469542) — успешно на коммите с отчётом 1.3: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
 - PR: [#8](https://github.com/ZikZodiac/chernovik/pull/8). Актуальный статус последнего прогона после этого отчётного обновления отображается на странице [PR checks](https://github.com/ZikZodiac/chernovik/pull/8/checks).
 
 ## Правки по ревью
@@ -115,7 +116,7 @@ packages/core/src/markdown/parser.ts:24:const TRIM_WHITESPACE = /^\p{White_Space
 
 - Три fixture созданы с реальными CR/LF байтами; это необходимо для теста, который проверяет исходные байты, а не текстовое представление после нормализации.
 - В репозитории расширения экспортируются как `tagExtension` и `wikiLinkExtension`; в README они также обозначены как TagExtension и WikiLinkExtension.
-- Ссылки CI пока нет: ветка ещё не опубликована.
+- Для команды grep из промпта понадобилось заменить каталог на glob `packages/core/src/markdown/*.ts`; результаты и причина приведены выше.
 
 ## Не сделано
 
@@ -127,4 +128,4 @@ packages/core/src/markdown/parser.ts:24:const TRIM_WHITESPACE = /^\p{White_Space
 
 ## Вопросы и риски
 
-- Нет открытых вопросов. После публикации этого отчётного обновления CI запускается повторно; зелёное состояние следует сверять по актуальным PR checks.
+- Нет открытых вопросов. После публикации этого отчётного обновления CI запускается повторно; итоговый зелёный статус следует сверять по актуальным PR checks.
