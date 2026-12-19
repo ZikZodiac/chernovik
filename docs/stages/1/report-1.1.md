@@ -16,7 +16,7 @@
 
 ## Изменённые файлы
 
-Снимок `git diff --stat main` на коммите `7b063cd`, до финального обновления этого отчёта:
+Снимок `git diff --stat main` на коммите `7974e98`, до этого обновления результатов CI:
 
 ```text
  .github/workflows/ci.yml                   |  18 +++-
@@ -30,11 +30,11 @@
  docs/decisions.md                          |  13 +--
  docs/plan.md                               |   6 +-
  docs/spec.md                               |   4 +-
- docs/stages/1/report-1.1.md                | 104 ++++++++++++++++++++
+ docs/stages/1/report-1.1.md                | 113 ++++++++++++++++++++++
  packages/core/schema.sql                   | 110 +++++++++++++++++++++
  packages/core/test/schema.test.ts          | 150 +++++++++++++++++++++++++++++
  scripts/schema-compat-3.27.sh              |  96 ++++++++++++++++++
- 15 files changed, 727 insertions(+), 14 deletions(-)
+ 15 files changed, 736 insertions(+), 14 deletions(-)
 ```
 
 ## Как проверить
@@ -71,7 +71,7 @@ bash scripts/schema-compat-3.27.sh
 
 - Встроенный `node:sqlite` (SQLite 3.54.1) и FTS5 также проверены в `pnpm test`.
 - FTS5-документация, предоставленная в задаче, описывает параметр `remove_diacritics = 2`, external-content, `content_rowid`, токенайзер `unicode61` и префиксные индексы. Сборка версий 3.26.0 и 3.27.0 проверила границу поддержки на реальном исходном коде.
-- GitHub Actions run `50520628831`: `ts` pass (22 с), `android` pass (1 мин 43 с), `schema-compat-3.27` pass (1 мин 27 с), `ci-ok` pass (2 с).
+- GitHub Actions run `50520973940` for the final compatibility update: `ts` pass (25 с), `android` pass (1 мин 23 с), `schema-compat-3.27` pass (1 мин 32 с), `ci-ok` pass (2 с).
 
 ## Отклонения и принятые решения
 
@@ -100,14 +100,15 @@ bash scripts/schema-compat-3.27.sh
 
 ## Git
 
-Снимок команд на коммите `7b063cd`, до финального обновления этого отчёта:
+Снимок команд на коммите `7974e98`, до этого обновления результатов CI:
 
 ```text
 git log --oneline main..HEAD
+7974e98 docs(stage-1): finalize SQLite compatibility report
 7b063cd fix(core): require SQLite 3.27 for FTS5 schema
 49a20fd docs(stage-1): record CI results for task
 51e522b docs(stage-1): report contracts task
 0e236e0 feat(core): define note data contracts and schema
 ```
 
-Статистика на этом снимке: 15 файлов, 727 вставок, 14 удалений. Отчёт обновлён отдельным коммитом после завершения CI.
+Статистика на этом снимке: 15 файлов, 736 вставок, 14 удалений. Отчёт обновлён отдельным коммитом после завершения CI.
