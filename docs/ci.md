@@ -4,16 +4,13 @@ Workflow `.github/workflows/ci.yml` запускается для каждого
 
 ## Проверки TypeScript (`ts`)
 
-На версии Node.js из `.nvmrc` workflow устанавливает pnpm `12.29.0` через Corepack и использует кеш хранилища pnpm. Выполняются установка по lock-файлу, проверка типов, lint, форматирование, сгенерированные токены, тесты и сборки всех workspace-пакетов. Electron-пакеты не собираются отдельно, e2e Playwright не запускается.
+На версии Node.js из `.nvmrc` workflow устанавливает pnpm через `pnpm/action-setup`, используя версию из поля `packageManager` в `package.json`, и кеширует хранилище pnpm. Выполняются установка по lock-файлу, проверка типов, lint, форматирование, сгенерированные токены, тесты и сборки всех workspace-пакетов. Electron-пакеты не собираются отдельно, e2e Playwright не запускается.
 
 Локальный запуск из корня репозитория:
 
 ```sh
 nvm install
 nvm use
-npm install --global corepack@0.37.0
-corepack enable
-corepack prepare pnpm@12.29.0 --activate
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
@@ -23,7 +20,7 @@ pnpm test
 pnpm build
 ```
 
-Если Corepack уже доступен, глобальную установку можно пропустить.
+Для локальных команд нужна установленная версия pnpm, указанная в поле `packageManager` файла `package.json`.
 
 ## Проверки Android (`android`)
 

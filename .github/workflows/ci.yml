@@ -26,11 +26,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Set up Corepack and pnpm
-        run: |
-          npm install --global corepack@0.37.0
-          corepack enable
-          corepack prepare pnpm@12.29.0 --activate
+      - name: Set up pnpm
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
 
       - name: Get pnpm store directory
         id: pnpm-store
