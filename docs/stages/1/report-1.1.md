@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: частично до завершения CI. Контракты и схема версии 1 добавлены; локальная проверка сборкой подтвердила минимальную версию SQLite 3.27.0: схема и кириллический поиск работают на ней, а 3.26.0 отклоняет настройку FTS5.
+Статус: готово. Контракты и схема версии 1 добавлены; локальные проверки и CI прошли. Сборка подтвердила минимальную версию SQLite 3.27.0: схема и кириллический поиск работают на ней, а 3.26.0 отклоняет настройку FTS5.
 
 ## Что сделано
 
@@ -16,19 +16,25 @@
 
 ## Изменённые файлы
 
-Снимок `git diff --stat main` после основного коммита `0e236e0`, до добавления этого отчёта:
+Снимок `git diff --stat main` на коммите `7b063cd`, до финального обновления этого отчёта:
 
 ```text
- CHANGELOG.md                               |   1 +
+ .github/workflows/ci.yml                   |  18 +++-
+ CHANGELOG.md                               |   2 +
  docs/adr/0003-note-data-model.md           |  21 ++++
  docs/adr/0004-update-log-and-compaction.md |  21 ++++
- docs/adr/0005-sqlite-schema.md             |  42 ++++++++
+ docs/adr/0005-sqlite-schema.md             |  46 +++++++++
  docs/contracts/markdown-metadata.md        | 122 +++++++++++++++++++++++
- docs/contracts/tag-operations.md          |  21 ++++
+ docs/contracts/tag-operations.md           |  21 ++++
  docs/contracts/wiki-link-rename.md         |   7 +++
+ docs/decisions.md                          |  13 +--
+ docs/plan.md                               |   6 +-
+ docs/spec.md                               |   4 +-
+ docs/stages/1/report-1.1.md                | 104 ++++++++++++++++++++
  packages/core/schema.sql                   | 110 +++++++++++++++++++++
  packages/core/test/schema.test.ts          | 150 +++++++++++++++++++++++++++++
- 9 files changed, 495 insertions(+)
+ scripts/schema-compat-3.27.sh              |  96 ++++++++++++++++++
+ 15 files changed, 727 insertions(+), 14 deletions(-)
 ```
 
 ## Как проверить
@@ -42,6 +48,7 @@ pnpm lint
 pnpm format:check
 pnpm build
 pnpm tokens:check
+bash scripts/schema-compat-3.27.sh
 ```
 
 ## Результаты проверок
@@ -64,7 +71,7 @@ pnpm tokens:check
 
 - Встроенный `node:sqlite` (SQLite 3.54.1) и FTS5 также проверены в `pnpm test`.
 - FTS5-документация, предоставленная в задаче, описывает параметр `remove_diacritics = 2`, external-content, `content_rowid`, токенайзер `unicode61` и префиксные индексы. Сборка версий 3.26.0 и 3.27.0 проверила границу поддержки на реальном исходном коде.
-- GitHub Actions run для изменений совместимости ещё не завершился.
+- GitHub Actions run `50520628831`: `ts` pass (22 с), `android` pass (1 мин 43 с), `schema-compat-3.27` pass (1 мин 27 с), `ci-ok` pass (2 с).
 
 ## Отклонения и принятые решения
 
@@ -93,12 +100,14 @@ pnpm tokens:check
 
 ## Git
 
-Снимок команд на коммите `51e522b`, до этого обновления результатов CI:
+Снимок команд на коммите `7b063cd`, до финального обновления этого отчёта:
 
 ```text
 git log --oneline main..HEAD
+7b063cd fix(core): require SQLite 3.27 for FTS5 schema
+49a20fd docs(stage-1): record CI results for task
 51e522b docs(stage-1): report contracts task
 0e236e0 feat(core): define note data contracts and schema
 ```
 
-Статистика на этом снимке: 10 файлов, 588 вставок. Отчёт обновлён отдельным коммитом после завершения CI.
+Статистика на этом снимке: 15 файлов, 727 вставок, 14 удалений. Отчёт обновлён отдельным коммитом после завершения CI.
