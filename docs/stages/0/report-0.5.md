@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: частично. Изменения сделаны, локальные TypeScript- и Android-проверки прошли. GitHub Actions ещё не запускался для этой ветки.
+Статус: готово. PR [#3](https://github.com/ZikZodiac/chernovik/pull/3) открыт поверх stage 0.4. Job `ts`, `android` и `ci-ok` прошли в [запуске GitHub Actions](https://github.com/ZikZodiac/chernovik/actions/runs/50451863907).
 
 ## Что сделано
 
@@ -44,6 +44,29 @@ ignore:
 
 Изменены workflow, правила Dependabot, базовый конфиг TypeScript, инструкция CI, журнал изменений и этот отчёт. Новых зависимостей проекта нет.
 
+Снимок ветки на commit `2e86214`, до финального обновления этого отчёта:
+
+```text
+git log --oneline main..HEAD
+2e86214 docs: preserve AGENTS checklist numbering in report
+445b2bf chore(ci): clean up pnpm setup and TS options
+8468d67 docs: report stage 0.4 CI
+5223670 chore(ci): update GitHub Actions majors
+3e960c3 fix(ci): pin current Android setup action
+b148c17 ci: add GitHub Actions validation
+
+git diff --stat main
+ .github/dependabot.yml           |  25 ++++++++
+ .github/pull_request_template.md |  25 ++++++++
+ .github/workflows/ci.yml         | 127 +++++++++++++++++++++++++++++++++++++++
+ CHANGELOG.md                     |   6 ++
+ docs/ci.md                       |  53 ++++++++++++++++
+ docs/stages/0/report-0.4.md      | 105 ++++++++++++++++++++++++++++++++
+ docs/stages/0/report-0.5.md      |  99 ++++++++++++++++++++++++++++++
+ tsconfig.base.json               |   1 +
+ 8 files changed, 441 insertions(+)
+```
+
 ## Как проверить
 
 Проверки TypeScript из корня:
@@ -79,7 +102,8 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - Android сборка, unit-тесты и lint обоих flavors — `BUILD SUCCESSFUL`; запуск с `ANDROID_HOME` и `ANDROID_SDK_ROOT`, указывающими на `$HOME/Android/Sdk`.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно: `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
 - `git diff --check` — успешно.
-- GitHub Actions и логи job `ts` для этой ветки — ожидаются, так как PR ещё не открыт.
+- GitHub Actions run `50451863907`: `ts` — pass (23 с), `android` — pass (3 мин 15 с), `ci-ok` — pass (4 с).
+- В логах `ts` нет упоминаний Corepack; `pnpm/action-setup` использовал версию `pnpm 12.29.0` из `packageManager`.
 
 ## Отклонения и принятые решения
 
@@ -87,8 +111,7 @@ PR #1 остаётся открытым, а `main` пока не содержи�
 
 ## Не сделано
 
-- Не подтверждён зелёный запуск GitHub Actions для этой ветки и отсутствие установки Corepack в логах job `ts`; это будет проверено после публикации PR.
-- `AGENTS.md` не изменялся, поскольку требуемый пункт 6 и нумерация до 8 уже присутствуют.
+Нет. `AGENTS.md` не изменялся, поскольку требуемый пункт 6 и нумерация до 8 уже присутствуют.
 
 ## Новые зависимости
 
@@ -96,4 +119,4 @@ PR #1 остаётся открытым, а `main` пока не содержи�
 
 ## Вопросы и риски
 
-Нет.
+У `pnpm/action-setup` в логах есть предупреждение о переводе action с Node.js 20 на Node.js 24 раннерами GitHub; job успешно завершился. Открытых вопросов нет.
