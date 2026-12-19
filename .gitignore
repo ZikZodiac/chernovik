@@ -1,6 +1,9 @@
 node_modules/
 dist/
 coverage/
+**/.gradle/
+**/build/
+local.properties
 .DS_Store
 Thumbs.db
 .idea/

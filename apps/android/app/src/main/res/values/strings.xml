@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Черновик</string>
+    <string name="build_flavor">Сборка: %1$s</string>
+    <string name="color_samples_title">Образцы цветов</string>
+    <string name="color_canvas">Фон холста</string>
+    <string name="color_surface">Поверхность</string>
+    <string name="color_subtle">Подложка</string>
+    <string name="color_text_primary">Основной текст</string>
+    <string name="color_text_secondary">Вторичный текст</string>
+    <string name="color_accent">Акцент</string>
+    <string name="color_link">Ссылка</string>
+    <string name="color_success">Успех</string>
+    <string name="color_warning">Предупреждение</string>
+    <string name="color_error">Ошибка</string>
+    <string name="color_info">Информация</string>
+</resources>
