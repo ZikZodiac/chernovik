@@ -1,0 +1,281 @@
+import { readFile } from 'node:fs/promises';
+import { expect, it } from 'vitest';
+import {
+  contrastRatio,
+  contrastRatioPrecise,
+  contrastRows,
+  generateArtifacts,
+  validateTokens,
+} from '../scripts/generate.ts';
+
+const tokensUrl = new URL('../tokens.json', import.meta.url);
+const baselineUrl = new URL('../contrast-baseline.json', import.meta.url);
+const tokensSource = await readFile(tokensUrl, 'utf8');
+const tokens: unknown = JSON.parse(tokensSource);
+validateTokens(tokens);
+const baseline: Record<string, number> = JSON.parse(
+  await readFile(baselineUrl, 'utf8'),
+);
+const colorValues = (
+  tokens as { color: Record<string, { light: string; dark: string }> }
+).color;
+type Theme = 'light' | 'dark';
+
+function color(name: string, theme: Theme): string {
+  return colorValues[name]![theme];
+}
+
+it('validates colors in light and dark #RRGGBB format', () => {
+  expect(() => validateTokens(tokens)).not.toThrow();
+
+  const invalidTokens: unknown = JSON.parse(tokensSource);
+  if (
+    typeof invalidTokens !== 'object' ||
+    invalidTokens === null ||
+    !('color' in invalidTokens)
+  ) {
+    throw new Error('Expected tokens.json color section');
+  }
+  const colorSection = invalidTokens.color;
+  if (
+    typeof colorSection !== 'object' ||
+    colorSection === null ||
+    !('bg-canvas' in colorSection)
+  ) {
+    throw new Error('Expected bg-canvas token');
+  }
+  const canvasColors = colorSection['bg-canvas'];
+  if (typeof canvasColors !== 'object' || canvasColors === null) {
+    throw new Error('Expected bg-canvas theme values');
+  }
+  Reflect.deleteProperty(canvasColors, 'dark');
+  expect(() => validateTokens(invalidTokens)).toThrow(
+    'light and dark values in #RRGGBB format',
+  );
+
+  const malformedTokens: unknown = JSON.parse(tokensSource);
+  if (
+    typeof malformedTokens !== 'object' ||
+    malformedTokens === null ||
+    !('color' in malformedTokens)
+  ) {
+    throw new Error('Expected tokens.json color section');
+  }
+  const malformedColors = malformedTokens.color;
+  if (
+    typeof malformedColors !== 'object' ||
+    malformedColors === null ||
+    !('bg-canvas' in malformedColors)
+  ) {
+    throw new Error('Expected bg-canvas token');
+  }
+  const malformedCanvas = malformedColors['bg-canvas'];
+  if (typeof malformedCanvas !== 'object' || malformedCanvas === null) {
+    throw new Error('Expected bg-canvas theme values');
+  }
+  Reflect.set(malformedCanvas, 'light', '#FFF');
+  expect(() => validateTokens(malformedTokens)).toThrow(
+    'light and dark values in #RRGGBB format',
+  );
+});
+
+it('keeps the approved v1.0 palette and dimensional values', () => {
+  const parsed = tokens as {
+    color: Record<string, { light: string; dark: string }>;
+    space: Record<string, number>;
+    radius: Record<string, number>;
+    font: Record<string, string>;
+    type: Record<
+      string,
+      { size: number; lineHeight: number; weight: number; font: string }
+    >;
+    icon: Record<string, number>;
+    motion: Record<string, number | string>;
+  };
+  expect(parsed.color).toMatchObject({
+    'bg-canvas': { light: '#FAF9F6', dark: '#1D1D1B' },
+    'bg-surface': { light: '#FFFFFF', dark: '#272724' },
+    'bg-subtle': { light: '#F0EEE9', dark: '#32322E' },
+    'text-primary': { light: '#242321', dark: '#EAE9E4' },
+    'text-secondary': { light: '#85827C', dark: '#99978F' },
+    'accent-primary': { light: '#DE4C4F', dark: '#E45B5D' },
+    'text-secondary-strong': { light: '#6D6B66', dark: '#9C9A92' },
+    'accent-primary-text': { light: '#CE262A', dark: '#E9797A' },
+    'accent-hover': { light: '#C94145', dark: '#F06B6D' },
+    'accent-hover-text': { light: '#C3373C', dark: '#F17375' },
+    'accent-muted': { light: '#FBE8E5', dark: '#4A2A29' },
+    'accent-solid': { light: '#C94145', dark: '#C94145' },
+    'accent-solid-hover': { light: '#B53A3E', dark: '#B53A3E' },
+    'accent-solid-pressed': { light: '#A93337', dark: '#A93337' },
+    'border-subtle': { light: '#E5E1DA', dark: '#3A3935' },
+    'text-on-accent': { light: '#FFFFFF', dark: '#FFFFFF' },
+    success: { light: '#2B8251', dark: '#55B87A' },
+    warning: { light: '#A56411', dark: '#E6A94A' },
+    error: { light: '#D33939', dark: '#F1786B' },
+    info: { light: '#3679A0', dark: '#69A8D1' },
+  });
+  expect(parsed.color.error.light).not.toBe(
+    parsed.color['accent-primary'].light,
+  );
+  expect(parsed.color.error.dark).not.toBe(parsed.color['accent-primary'].dark);
+  expect(parsed.color.error.dark).not.toBe(parsed.color['accent-hover'].dark);
+  expect(parsed.color).not.toHaveProperty('text-on-accent-strong');
+  expect(parsed.space).toEqual({
+    'space-1': 4,
+    'space-2': 8,
+    'space-3': 12,
+    'space-4': 16,
+    'space-5': 20,
+    'space-6': 24,
+    'space-8': 32,
+    'space-10': 40,
+    'space-12': 48,
+    'space-16': 64,
+  });
+  expect(parsed.radius).toEqual({
+    'radius-xs': 4,
+    'radius-sm': 6,
+    'radius-md': 9,
+    'radius-lg': 12,
+    'radius-xl': 16,
+    'radius-full': 999,
+  });
+  expect(parsed.type.display).toEqual({
+    size: 36,
+    lineHeight: 1.15,
+    weight: 600,
+    font: 'sans',
+  });
+  expect(parsed.type.code).toEqual({
+    size: 14,
+    lineHeight: 1.5,
+    weight: 400,
+    font: 'mono',
+  });
+  expect(parsed.font).toEqual({ sans: 'Inter', mono: 'JetBrains Mono' });
+  expect(parsed.type).toEqual({
+    display: { size: 36, lineHeight: 1.15, weight: 600, font: 'sans' },
+    h1: { size: 30, lineHeight: 1.25, weight: 600, font: 'sans' },
+    h2: { size: 24, lineHeight: 1.3, weight: 600, font: 'sans' },
+    h3: { size: 19, lineHeight: 1.35, weight: 600, font: 'sans' },
+    'body-large': { size: 18, lineHeight: 1.6, weight: 400, font: 'sans' },
+    body: { size: 16, lineHeight: 1.6, weight: 400, font: 'sans' },
+    'body-small': { size: 14, lineHeight: 1.5, weight: 400, font: 'sans' },
+    caption: { size: 12, lineHeight: 1.4, weight: 400, font: 'sans' },
+    code: { size: 14, lineHeight: 1.5, weight: 400, font: 'mono' },
+  });
+  expect(parsed.icon).toEqual({
+    'small-min': 14,
+    'small-max': 16,
+    base: 18,
+    navigation: 20,
+    'stroke-min': 1.7,
+    'stroke-max': 1.8,
+  });
+  expect(parsed.motion.editor).toBe(220);
+  expect(parsed.motion.easing).toBe('cubic-bezier(0.2, 0, 0, 1)');
+});
+
+it('keeps derived text colors at WCAG 4.5 on all supported surfaces', () => {
+  const foregrounds = [
+    'text-secondary-strong',
+    'accent-primary-text',
+    'accent-hover-text',
+  ];
+  const backgrounds = ['bg-canvas', 'bg-surface', 'bg-subtle', 'accent-muted'];
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const foreground of foregrounds) {
+      for (const background of backgrounds) {
+        expect(
+          contrastRatioPrecise(
+            color(foreground, theme),
+            color(background, theme),
+          ),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+it('keeps white text readable on solid accent button states', () => {
+  const buttonStates = [
+    'accent-solid',
+    'accent-solid-hover',
+    'accent-solid-pressed',
+  ];
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const background of buttonStates) {
+      expect(
+        contrastRatioPrecise(
+          color('text-on-accent', theme),
+          color(background, theme),
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
+it('keeps the default solid accent visible on canvas and surfaces', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const background of ['bg-canvas', 'bg-surface']) {
+      expect(
+        contrastRatioPrecise(
+          color('accent-solid', theme),
+          color(background, theme),
+        ),
+      ).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
+it('keeps semantic status colors readable as text and icons', () => {
+  const statuses = ['success', 'warning', 'error', 'info'];
+  const backgrounds = ['bg-canvas', 'bg-surface'];
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const status of statuses) {
+      for (const background of backgrounds) {
+        const ratio = contrastRatioPrecise(
+          color(status, theme),
+          color(background, theme),
+        );
+        expect(ratio).toBeGreaterThanOrEqual(4.5);
+        expect(ratio).toBeGreaterThanOrEqual(3);
+      }
+    }
+  }
+});
+
+it('matches generated files to the deterministic source artifacts', async () => {
+  const artifacts = await generateArtifacts();
+  for (const [name, contents] of Object.entries(artifacts)) {
+    expect(
+      await readFile(new URL(`../generated/${name}`, import.meta.url), 'utf8'),
+    ).toBe(contents);
+  }
+});
+
+it('uses the WCAG relative luminance formula and preserves known violations only', () => {
+  expect(contrastRatio('#85827C', '#FAF9F6')).toBe(3.64);
+  expect(contrastRatio('#85827C', '#F0EEE9')).toBe(3.3);
+  expect(contrastRatio('#DE4C4F', '#FAF9F6')).toBe(3.8);
+  expect(contrastRatio('#FFFFFF', '#DE4C4F')).toBe(4);
+  expect(contrastRatio('#FFFFFF', '#E45B5D')).toBe(3.53);
+  expect(contrastRatio('#E45B5D', '#4A2A29')).toBe(3.6);
+
+  const rows = contrastRows(tokens);
+  expect(rows).toHaveLength(34);
+  const violations = rows.filter((row) => row.ratio < row.threshold);
+  const violationKeys = violations.map(
+    (row) => `${row.theme}|${row.foreground}|${row.background}`,
+  );
+  expect(rows.filter((row) => row.ratio < row.interfaceThreshold)).toEqual([]);
+  expect(violationKeys.sort()).toEqual(Object.keys(baseline).sort());
+  for (const row of violations) {
+    expect(baseline[`${row.theme}|${row.foreground}|${row.background}`]).toBe(
+      row.ratio,
+    );
+  }
+});

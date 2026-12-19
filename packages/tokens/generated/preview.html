@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Предпросмотр токенов Черновика</title>
+    <script>
+      const selectedTheme = new URLSearchParams(location.search).get('theme');
+      if (selectedTheme === 'light' || selectedTheme === 'dark') {
+        document.documentElement.dataset.theme = selectedTheme;
+      } else if (selectedTheme === 'system') {
+        document.documentElement.removeAttribute('data-theme');
+      }
+    </script>
+    <link rel="stylesheet" href="./tokens.css" />
+    <style>
+      body {
+        margin: 0;
+        padding: var(--chernovik-space-6);
+        background: var(--chernovik-bg-canvas);
+        color: var(--chernovik-text-primary);
+        font-family: var(--chernovik-font-sans), sans-serif;
+      }
+
+      main {
+        max-width: 64rem;
+        margin: 0 auto;
+      }
+
+      header,
+      section,
+      .swatches,
+      .examples,
+      .controls {
+        display: grid;
+        gap: var(--chernovik-space-4);
+      }
+
+      header,
+      .controls,
+      .swatches,
+      .examples {
+        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      }
+
+      header {
+        align-items: center;
+        margin-bottom: var(--chernovik-space-6);
+      }
+
+      section {
+        margin-block: var(--chernovik-space-6);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: var(--chernovik-type-h1-size);
+        line-height: var(--chernovik-type-h1-line-height);
+        font-weight: var(--chernovik-type-h1-weight);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: var(--chernovik-type-h2-size);
+        line-height: var(--chernovik-type-h2-line-height);
+        font-weight: var(--chernovik-type-h2-weight);
+      }
+
+      p {
+        margin: 0;
+        color: var(--chernovik-text-secondary);
+        font-size: var(--chernovik-type-body-size);
+        line-height: var(--chernovik-type-body-line-height);
+      }
+
+      button,
+      .swatch,
+      .type-sample,
+      .radius-sample {
+        padding: var(--chernovik-space-4);
+        border: 0;
+        border-radius: var(--chernovik-radius-md);
+        background: var(--chernovik-bg-surface);
+        color: var(--chernovik-text-primary);
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button[aria-pressed='true'] {
+        background: var(--chernovik-accent-primary);
+        color: var(--chernovik-text-on-accent);
+      }
+
+      .swatch {
+        display: grid;
+        gap: var(--chernovik-space-2);
+      }
+
+      .swatch-color {
+        min-height: var(--chernovik-space-12);
+        border-radius: var(--chernovik-radius-sm);
+        background: var(--sample-color);
+      }
+
+      .type-sample {
+        display: grid;
+        gap: var(--chernovik-space-2);
+      }
+
+      .text-pair {
+        display: grid;
+        gap: var(--chernovik-space-2);
+        padding: var(--chernovik-space-4);
+        border-radius: var(--chernovik-radius-md);
+        background: var(--pair-background);
+        color: var(--pair-foreground);
+      }
+
+      .type-display {
+        font-size: var(--chernovik-type-display-size);
+        line-height: var(--chernovik-type-display-line-height);
+        font-weight: var(--chernovik-type-display-weight);
+      }
+
+      .type-caption {
+        font-size: var(--chernovik-type-caption-size);
+        line-height: var(--chernovik-type-caption-line-height);
+      }
+
+      .radius-sample {
+        display: grid;
+        gap: var(--chernovik-space-2);
+        justify-items: center;
+      }
+
+      .radius-shape {
+        width: var(--chernovik-space-12);
+        height: var(--chernovik-space-12);
+        background: var(--chernovik-accent-muted);
+        border-radius: var(--sample-radius);
+      }
+
+      .status {
+        color: var(--sample-status);
+        background: var(--sample-muted);
+      }
+
+      .bordered {
+        box-shadow: inset 0 0 0 1px var(--chernovik-border-subtle);
+      }
+
+      code {
+        font-family: var(--chernovik-font-mono), monospace;
+        font-size: var(--chernovik-type-code-size);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Токены Черновика</h1>
+          <p>Палитра, типографика, радиусы и семантические статусы</p>
+        </div>
+        <nav class="controls" aria-label="Тема предпросмотра">
+          <button type="button" data-theme-choice="light" aria-pressed="true">
+            Светлая
+          </button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">
+            Тёмная
+          </button>
+          <button type="button" data-theme-choice="system" aria-pressed="false">
+            Системная
+          </button>
+        </nav>
+      </header>
+      <section>
+        <h2>Цвета</h2>
+        <div class="swatches" id="colors"></div>
+      </section>
+      <section>
+        <h2>Пары «текст / фон»</h2>
+        <div class="examples" id="text-pairs"></div>
+      </section>
+      <section>
+        <h2>Типографика</h2>
+        <div class="examples">
+          <div class="type-sample">
+            <span class="type-display">Заметки и идеи</span>
+            <span>Display · Inter · Semibold</span>
+          </div>
+          <div class="type-sample">
+            <span>Текст заметки остаётся главным.</span>
+            <span>Body · 16 / 1.6 · Regular</span>
+          </div>
+          <div class="type-sample">
+            <code>const draft = "Привет";</code>
+            <span>Code · JetBrains Mono · 14 / 1.5</span>
+          </div>
+          <div class="type-sample">
+            <span class="type-caption">19 декабря · метаданные</span>
+            <span>Caption · 12 / 1.4</span>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>Радиусы</h2>
+        <div class="swatches" id="radii"></div>
+      </section>
+      <section>
+        <h2>Семантические статусы</h2>
+        <div class="examples" id="statuses"></div>
+      </section>
+    </main>
+    <script>
+      const colorNames = [
+        'bg-canvas',
+        'bg-surface',
+        'bg-subtle',
+        'text-primary',
+        'text-secondary',
+        'text-secondary-strong',
+        'accent-primary',
+        'accent-primary-text',
+        'accent-hover',
+        'accent-hover-text',
+        'accent-muted',
+        'accent-solid',
+        'accent-solid-hover',
+        'accent-solid-pressed',
+        'text-on-accent',
+        'border-subtle',
+      ];
+      const colors = document.querySelector('#colors');
+      for (const name of colorNames) {
+        const sample = document.createElement('div');
+        sample.className = 'swatch bordered';
+        sample.innerHTML = `<span>${name}</span><div class="swatch-color" style="--sample-color: var(--chernovik-${name})"></div><code>var(--chernovik-${name})</code>`;
+        colors.append(sample);
+      }
+
+      const pairingBackgrounds = [
+        'bg-canvas',
+        'bg-surface',
+        'bg-subtle',
+        'accent-muted',
+      ];
+      const semanticTextTokens = [
+        ['text-secondary-strong', 'Вторичный текст'],
+        ['accent-primary-text', 'Ссылка'],
+        ['accent-hover-text', 'Ссылка · hover'],
+      ];
+      const statusTokens = ['success', 'warning', 'error', 'info'];
+      const textPairs = [
+        {
+          label: 'Основной текст · bg-canvas',
+          foreground: 'text-primary',
+          background: 'bg-canvas',
+        },
+        ...semanticTextTokens.flatMap(([foreground, label]) =>
+          pairingBackgrounds.map((background) => ({
+            label: `${label} · ${background}`,
+            foreground,
+            background,
+          })),
+        ),
+        ...['accent-solid', 'accent-solid-hover', 'accent-solid-pressed'].map(
+          (background) => ({
+            label: `Подпись кнопки · ${background}`,
+            foreground: 'text-on-accent',
+            background,
+          }),
+        ),
+        ...statusTokens.flatMap((foreground) =>
+          ['bg-canvas', 'bg-surface'].map((background) => ({
+            label: `Статус ${foreground} · ${background}`,
+            foreground,
+            background,
+          })),
+        ),
+      ];
+      const pairContainer = document.querySelector('#text-pairs');
+      for (const { label, foreground, background } of textPairs) {
+        const sample = document.createElement('div');
+        sample.className = 'text-pair';
+        sample.style.setProperty(
+          '--pair-foreground',
+          `var(--chernovik-${foreground})`,
+        );
+        sample.style.setProperty(
+          '--pair-background',
+          `var(--chernovik-${background})`,
+        );
+        const text = document.createElement('span');
+        text.textContent = label;
+        const tokens = document.createElement('code');
+        tokens.textContent = `${foreground} / ${background}`;
+        sample.append(text, tokens);
+        pairContainer.append(sample);
+      }
+
+      const radiusNames = ['xs', 'sm', 'md', 'lg', 'xl', 'full'];
+      const radii = document.querySelector('#radii');
+      for (const name of radiusNames) {
+        const sample = document.createElement('div');
+        sample.className = 'radius-sample bordered';
+        sample.innerHTML = `<div class="radius-shape" style="--sample-radius: var(--chernovik-radius-${name})"></div><code>radius-${name}</code>`;
+        radii.append(sample);
+      }
+
+      const statusNames = ['success', 'warning', 'error', 'info'];
+      const statuses = document.querySelector('#statuses');
+      for (const name of statusNames) {
+        const sample = document.createElement('p');
+        sample.className = 'swatch status';
+        sample.style.setProperty('--sample-status', `var(--chernovik-${name})`);
+        sample.style.setProperty(
+          '--sample-muted',
+          `var(--chernovik-${name}-muted)`,
+        );
+        sample.textContent = `${name} · ${name}-muted`;
+        statuses.append(sample);
+      }
+
+      const choices = document.querySelectorAll('[data-theme-choice]');
+      const activeTheme = document.documentElement.dataset.theme ?? 'system';
+      for (const choice of choices) {
+        choice.setAttribute(
+          'aria-pressed',
+          String(choice.dataset.themeChoice === activeTheme),
+        );
+      }
+      for (const choice of choices) {
+        choice.addEventListener('click', () => {
+          const theme = choice.dataset.themeChoice;
+          if (theme === 'system') {
+            document.documentElement.removeAttribute('data-theme');
+          } else {
+            document.documentElement.dataset.theme = theme;
+          }
+          for (const button of choices) {
+            button.setAttribute('aria-pressed', String(button === choice));
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

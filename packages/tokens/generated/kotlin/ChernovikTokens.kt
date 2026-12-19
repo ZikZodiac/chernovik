@@ -1,0 +1,143 @@
+package app.chernovik.notes.ui.tokens
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object ChernovikColors {
+    data class Palette(
+        val bgCanvas: Color,
+        val bgSurface: Color,
+        val bgSubtle: Color,
+        val textPrimary: Color,
+        val textSecondary: Color,
+        val textSecondaryStrong: Color,
+        val accentPrimary: Color,
+        val accentPrimaryText: Color,
+        val accentHover: Color,
+        val accentHoverText: Color,
+        val accentMuted: Color,
+        val accentSolid: Color,
+        val accentSolidHover: Color,
+        val accentSolidPressed: Color,
+        val borderSubtle: Color,
+        val textOnAccent: Color,
+        val success: Color,
+        val successMuted: Color,
+        val warning: Color,
+        val warningMuted: Color,
+        val error: Color,
+        val errorMuted: Color,
+        val info: Color,
+        val infoMuted: Color
+    )
+
+    val light = Palette(
+        bgCanvas = Color(0xFFFAF9F6),
+        bgSurface = Color(0xFFFFFFFF),
+        bgSubtle = Color(0xFFF0EEE9),
+        textPrimary = Color(0xFF242321),
+        textSecondary = Color(0xFF85827C),
+        textSecondaryStrong = Color(0xFF6D6B66),
+        accentPrimary = Color(0xFFDE4C4F),
+        accentPrimaryText = Color(0xFFCE262A),
+        accentHover = Color(0xFFC94145),
+        accentHoverText = Color(0xFFC3373C),
+        accentMuted = Color(0xFFFBE8E5),
+        accentSolid = Color(0xFFC94145),
+        accentSolidHover = Color(0xFFB53A3E),
+        accentSolidPressed = Color(0xFFA93337),
+        borderSubtle = Color(0xFFE5E1DA),
+        textOnAccent = Color(0xFFFFFFFF),
+        success = Color(0xFF2B8251),
+        successMuted = Color(0xFFE6F4EC),
+        warning = Color(0xFFA56411),
+        warningMuted = Color(0xFFFFF2D8),
+        error = Color(0xFFD33939),
+        errorMuted = Color(0xFFFCE8E7),
+        info = Color(0xFF3679A0),
+        infoMuted = Color(0xFFE7F2F8),
+    )
+
+    val dark = Palette(
+        bgCanvas = Color(0xFF1D1D1B),
+        bgSurface = Color(0xFF272724),
+        bgSubtle = Color(0xFF32322E),
+        textPrimary = Color(0xFFEAE9E4),
+        textSecondary = Color(0xFF99978F),
+        textSecondaryStrong = Color(0xFF9C9A92),
+        accentPrimary = Color(0xFFE45B5D),
+        accentPrimaryText = Color(0xFFE9797A),
+        accentHover = Color(0xFFF06B6D),
+        accentHoverText = Color(0xFFF17375),
+        accentMuted = Color(0xFF4A2A29),
+        accentSolid = Color(0xFFC94145),
+        accentSolidHover = Color(0xFFB53A3E),
+        accentSolidPressed = Color(0xFFA93337),
+        borderSubtle = Color(0xFF3A3935),
+        textOnAccent = Color(0xFFFFFFFF),
+        success = Color(0xFF55B87A),
+        successMuted = Color(0xFF243B2F),
+        warning = Color(0xFFE6A94A),
+        warningMuted = Color(0xFF44351F),
+        error = Color(0xFFF1786B),
+        errorMuted = Color(0xFF4A2929),
+        info = Color(0xFF69A8D1),
+        infoMuted = Color(0xFF263B49),
+    )
+}
+
+object ChernovikSpacing {
+    val Space1 = 4.dp
+    val Space2 = 8.dp
+    val Space3 = 12.dp
+    val Space4 = 16.dp
+    val Space5 = 20.dp
+    val Space6 = 24.dp
+    val Space8 = 32.dp
+    val Space10 = 40.dp
+    val Space12 = 48.dp
+    val Space16 = 64.dp
+}
+
+object ChernovikRadius {
+    val RadiusXs = 4.dp
+    val RadiusSm = 6.dp
+    val RadiusMd = 9.dp
+    val RadiusLg = 12.dp
+    val RadiusXl = 16.dp
+    val RadiusFull = 999.dp
+}
+
+object ChernovikType {
+    val DisplaySize = 36.sp
+    val DisplayLineHeight = 41.4.sp
+    val H1Size = 30.sp
+    val H1LineHeight = 37.5.sp
+    val H2Size = 24.sp
+    val H2LineHeight = 31.2.sp
+    val H3Size = 19.sp
+    val H3LineHeight = 25.65.sp
+    val BodyLargeSize = 18.sp
+    val BodyLargeLineHeight = 28.8.sp
+    val BodySize = 16.sp
+    val BodyLineHeight = 25.6.sp
+    val BodySmallSize = 14.sp
+    val BodySmallLineHeight = 21.sp
+    val CaptionSize = 12.sp
+    val CaptionLineHeight = 16.8.sp
+    val CodeSize = 14.sp
+    val CodeLineHeight = 21.sp
+}
+
+object ChernovikMotion {
+    const val HoverMillis = 100
+    const val PressMillis = 100
+    const val TooltipMillis = 150
+    const val DropdownMillis = 140
+    const val ModalMillis = 180
+    const val PanelMillis = 200
+    const val EditorMillis = 220
+    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+}

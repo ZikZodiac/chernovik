@@ -6,3 +6,5 @@ AGENTS.md
 docs/spec.md
 docs/plan.md
 docs/design/
+packages/tokens/generated/tokens.css
+packages/tokens/generated/tokens.ts

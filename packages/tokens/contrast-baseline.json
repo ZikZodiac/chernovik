@@ -1,0 +1,21 @@
+{
+  "light|text-secondary|bg-canvas": 3.64,
+  "light|text-secondary|bg-surface": 3.83,
+  "light|text-secondary|bg-subtle": 3.3,
+  "light|text-secondary|accent-muted": 3.24,
+  "light|accent-primary|bg-canvas": 3.8,
+  "light|accent-primary|bg-surface": 4,
+  "light|accent-primary|bg-subtle": 3.45,
+  "light|accent-primary|accent-muted": 3.38,
+  "light|accent-hover|bg-subtle": 4.19,
+  "light|accent-hover|accent-muted": 4.11,
+  "light|text-on-accent|accent-primary": 4,
+  "dark|text-secondary|bg-subtle": 4.4,
+  "dark|text-secondary|accent-muted": 4.34,
+  "dark|accent-primary|bg-surface": 4.25,
+  "dark|accent-primary|bg-subtle": 3.65,
+  "dark|accent-primary|accent-muted": 3.6,
+  "dark|accent-hover|bg-subtle": 4.31,
+  "dark|accent-hover|accent-muted": 4.25,
+  "dark|text-on-accent|accent-primary": 3.53
+}
