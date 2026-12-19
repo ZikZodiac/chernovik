@@ -1,4 +1,4 @@
-import type { SyntaxNode, Tree } from '@lezer/common';
+import type { SyntaxNode, Tree, TreeCursor } from '@lezer/common';
 
 export type PlainTextMode = 'plain' | 'excerpt' | 'search';
 
@@ -14,8 +14,13 @@ const MARKER_NODE_NAMES = new Set([
   'HorizontalRule',
   'LinkLabel',
   'LinkTitle',
-  'TableDelimiter',
   'TaskMarker',
+]);
+const COMMENT_NODE_NAMES = new Set([
+  'CommentBlock',
+  'ProcessingInstructionBlock',
+  'Comment',
+  'ProcessingInstruction',
 ]);
 
 export function toPlainText(
@@ -38,6 +43,80 @@ function renderNode(
   mode: PlainTextMode,
   excludeNode: SyntaxNode | undefined,
 ): string {
+  interface Frame {
+    cursor: TreeCursor | null;
+    node: SyntaxNode;
+    position: number;
+    stage: 'enter' | 'children';
+  }
+
+  const frames: Frame[] = [
+    { cursor: null, node, position: node.from, stage: 'enter' },
+  ];
+  const chunks: string[] = [];
+  while (frames.length > 0) {
+    const frame = frames[frames.length - 1];
+    if (frame === undefined) {
+      break;
+    }
+
+    if (frame.stage === 'enter') {
+      const special = renderSpecialNode(text, frame.node, mode, excludeNode);
+      if (special !== undefined) {
+        chunks.push(special);
+        frames.pop();
+        continue;
+      }
+
+      const cursor = frame.node.cursor();
+      if (!cursor.firstChild()) {
+        chunks.push(
+          renderGap(text, frame.node.from, frame.node.to, frame.node),
+        );
+        frames.pop();
+        continue;
+      }
+
+      frame.cursor = cursor;
+      frame.stage = 'children';
+      const child = cursor.node;
+      chunks.push(renderGap(text, frame.node.from, child.from, frame.node));
+      frame.position = child.to;
+      frames.push({
+        cursor: null,
+        node: child,
+        position: child.from,
+        stage: 'enter',
+      });
+      continue;
+    }
+
+    const cursor = frame.cursor;
+    if (cursor !== null && cursor.nextSibling()) {
+      const child = cursor.node;
+      chunks.push(renderGap(text, frame.position, child.from, frame.node));
+      frame.position = child.to;
+      frames.push({
+        cursor: null,
+        node: child,
+        position: child.from,
+        stage: 'enter',
+      });
+      continue;
+    }
+
+    chunks.push(renderGap(text, frame.position, frame.node.to, frame.node));
+    frames.pop();
+  }
+  return chunks.join('');
+}
+
+function renderSpecialNode(
+  text: string,
+  node: SyntaxNode,
+  mode: PlainTextMode,
+  excludeNode: SyntaxNode | undefined,
+): string | undefined {
   if (
     excludeNode !== undefined &&
     node.name === excludeNode.name &&
@@ -46,6 +125,9 @@ function renderNode(
   ) {
     return '';
   }
+  if (node.name === 'TableDelimiter') {
+    return ' ';
+  }
   if (MARKER_NODE_NAMES.has(node.name)) {
     return node.name === 'HardBreak' ? ' ' : '';
   }
@@ -53,7 +135,17 @@ function renderNode(
     return '';
   }
   if (node.name === 'HTMLBlock') {
-    return stripHtmlMarkup(text.slice(node.from, node.to));
+    return stripHtmlMarkup(text.slice(node.from, node.to), mode);
+  }
+  if (COMMENT_NODE_NAMES.has(node.name)) {
+    if (mode !== 'search') {
+      return '';
+    }
+    return stripDelimitedContent(
+      text.slice(node.from, node.to),
+      node.name.includes('ProcessingInstruction') ? '<?' : '<!--',
+      node.name.includes('ProcessingInstruction') ? '?>' : '-->',
+    );
   }
   if (node.name === 'Escape') {
     return text.slice(node.from + 1, node.to);
@@ -90,16 +182,7 @@ function renderNode(
   ) {
     return text.slice(node.from, node.to);
   }
-
-  const chunks: string[] = [];
-  let position = node.from;
-  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-    chunks.push(renderGap(text, position, child.from, node));
-    chunks.push(renderNode(text, child, mode, excludeNode));
-    position = child.to;
-  }
-  chunks.push(renderGap(text, position, node.to, node));
-  return chunks.join('');
+  return undefined;
 }
 
 function renderGap(
@@ -152,20 +235,15 @@ function stripSetextQuoteMarker(text: string): string {
 
 function descendantText(text: string, node: SyntaxNode, name: string): string {
   const urls: string[] = [];
-  const visit = (current: SyntaxNode) => {
-    if (current.name === name) {
-      urls.push(text.slice(current.from, current.to));
-      return;
+  const cursor = node.cursor();
+  while (true) {
+    if (cursor.name === name) {
+      urls.push(text.slice(cursor.from, cursor.to));
     }
-    for (
-      let child = current.firstChild;
-      child !== null;
-      child = child.nextSibling
-    ) {
-      visit(child);
+    if (!cursor.next(cursor.name !== name)) {
+      break;
     }
-  };
-  visit(node);
+  }
   return urls.join(' ');
 }
 
@@ -178,7 +256,7 @@ function hasAncestor(node: SyntaxNode, name: string): boolean {
   return false;
 }
 
-function stripHtmlMarkup(source: string): string {
+function stripHtmlMarkup(source: string, mode: PlainTextMode): string {
   const chunks: string[] = [];
   let position = 0;
   let textStart = 0;
@@ -191,13 +269,40 @@ function stripHtmlMarkup(source: string): string {
 
     if (source.startsWith('<!--', position)) {
       const commentEnd = source.indexOf('-->', position + 4);
+      chunks.push(source.slice(textStart, position));
+      if (mode === 'search') {
+        chunks.push(
+          source.slice(
+            position + 4,
+            commentEnd === -1 ? source.length : commentEnd,
+          ),
+        );
+      }
       if (commentEnd === -1) {
-        chunks.push(source.slice(textStart, position));
         textStart = source.length;
         break;
       }
-      chunks.push(source.slice(textStart, position));
       position = commentEnd + 3;
+      textStart = position;
+      continue;
+    }
+
+    if (source.startsWith('<?', position)) {
+      const instructionEnd = source.indexOf('?>', position + 2);
+      chunks.push(source.slice(textStart, position));
+      if (mode === 'search') {
+        chunks.push(
+          source.slice(
+            position + 2,
+            instructionEnd === -1 ? source.length : instructionEnd,
+          ),
+        );
+      }
+      if (instructionEnd === -1) {
+        textStart = source.length;
+        break;
+      }
+      position = instructionEnd + 2;
       textStart = position;
       continue;
     }
@@ -220,6 +325,18 @@ function stripHtmlMarkup(source: string): string {
 
   chunks.push(source.slice(textStart));
   return chunks.join('');
+}
+
+function stripDelimitedContent(
+  source: string,
+  opening: string,
+  closing: string,
+): string {
+  const from = source.startsWith(opening) ? opening.length : 0;
+  const to = source.endsWith(closing)
+    ? source.length - closing.length
+    : source.length;
+  return source.slice(from, Math.max(from, to));
 }
 
 function isHtmlTagStart(source: string, position: number): boolean {

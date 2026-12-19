@@ -13,8 +13,8 @@ export const WIKI_LINK_NODE_NAME = 'WikiLink';
 export const WIKI_LINK_MARK_NODE_NAME = 'WikiLinkMark';
 export const WIKI_LINK_TARGET_NODE_NAME = 'WikiLinkTarget';
 /**
- * Keeps malformed `[[...` input from being parsed as a Markdown link. Metadata
- * extraction (`extractMetadata`) and future editors must ignore it as a link
+ * Marks only the opening `[[` of malformed input so the remainder can be
+ * parsed normally. Metadata extraction and editors must ignore it as a link
  * while preserving its text as visible content.
  */
 export const INVALID_WIKI_LINK_NODE_NAME = 'InvalidWikiLink';
@@ -33,6 +33,10 @@ const PROTECTED_NODE_NAMES = new Set([
   'LinkReference',
   'Autolink',
   'URL',
+  'CommentBlock',
+  'ProcessingInstructionBlock',
+  'Comment',
+  'ProcessingInstruction',
 ]);
 
 const tagParser: InlineParser = {
@@ -162,6 +166,7 @@ function readTag(
 ): { value: string; to: number; length: number } | null {
   let position = from;
   let value = '';
+  // `length` counts Unicode code points in the path, excluding the leading `#`.
   let length = 0;
 
   while (position < context.end) {
@@ -191,30 +196,37 @@ function scanWikiLink(
   context: InlineContext,
   from: number,
 ): { close: number; to: number; valid: true } | { to: number; valid: false } {
-  let invalid = false;
+  let length = 0;
   for (let position = from; position < context.end;) {
     const codePoint = context.char(position);
-    if (codePoint === 10 || codePoint === 13) {
-      return { to: position, valid: false };
-    }
     if (codePoint === 93) {
       if (context.char(position + 1) === 93) {
         const target = context
           .slice(from, position)
           .replace(TRIM_WHITESPACE, '');
-        return invalid || target.length === 0
-          ? { to: position + 2, valid: false }
+        return target.length === 0
+          ? { to: from, valid: false }
           : { close: position, to: position + 2, valid: true };
       }
-      invalid = true;
-      position += 1;
-      continue;
     }
-    if (codePoint === 91) {
-      invalid = true;
+    if (
+      codePoint === 10 ||
+      codePoint === 13 ||
+      codePoint === 91 ||
+      codePoint === 93 ||
+      length === 512
+    ) {
+      return { to: from, valid: false };
     }
-    const character = String.fromCodePoint(codePoint);
-    position += character.length;
+    length += 1;
+    const nextCodeUnit = context.char(position + 1);
+    position +=
+      codePoint >= 0xd800 &&
+      codePoint <= 0xdbff &&
+      nextCodeUnit >= 0xdc00 &&
+      nextCodeUnit <= 0xdfff
+        ? 2
+        : 1;
   }
-  return { to: context.end, valid: false };
+  return { to: from, valid: false };
 }

@@ -107,13 +107,45 @@ describe('Markdown metadata', () => {
       { source: '[[ ]]', visible: '[[ ]]' },
       { source: '[[a\nb]]', visible: '[[a b]]' },
       { source: '[[a]', visible: '[[a]' },
-      { source: '[[[a]]]', visible: '[[[a]]]' },
+      { source: '[[[a]]]', visible: '[[a]]' },
     ]) {
       const metadata = extractMetadata(source);
 
       expect(metadata.links).toEqual([]);
       expect(metadata.plainText).toBe(visible);
     }
+  });
+
+  it('recognizes tags after malformed wiki-link opening markers', () => {
+    const cases = [
+      { source: '[[ #тег', tags: ['тег'], title: '[[ #тег' },
+      {
+        source: 'Использую [[ для ссылок, см. #docs',
+        tags: ['docs'],
+        title: 'Использую [[ для ссылок, см. #docs',
+      },
+      { source: '[[a] #тег]]', tags: ['тег'], title: '[[a] #тег]]' },
+      { source: '[[не [цель]]', tags: [], title: '[[не цель]' },
+    ];
+
+    for (const { source, tags, title } of cases) {
+      const metadata = extractMetadata(source);
+
+      expect(metadata.title).toBe(title);
+      expect(metadata.tags.map((tag) => tag.display)).toEqual(tags);
+      expect(metadata.links).toEqual([]);
+    }
+  });
+
+  it('rejects wiki-link targets longer than 512 Unicode code points', () => {
+    const source = `[[${'🐈'.repeat(513)}]]`;
+    const metadata = extractMetadata(source);
+
+    expect(metadata.links).toEqual([]);
+    expect(metadata.plainText).toBe(source);
+
+    const withFollowingTag = extractMetadata(`[[${'x'.repeat(513)}]] #после`);
+    expect(withFollowingTag.tags.map((tag) => tag.display)).toEqual(['после']);
   });
 
   it('collapses CR, LF, and CRLF in excerpts and search text', () => {
@@ -146,25 +178,90 @@ describe('Markdown metadata', () => {
     );
   });
 
-  it('does not throw on empty, incomplete, or fixed-seed 1 MiB input', () => {
-    expect(() => extractMetadata('')).not.toThrow();
-    expect(() => extractMetadata('[[ #tag ` ```\n#code')).not.toThrow();
+  it('records current leading BOM title and tag-boundary behavior', () => {
+    const metadata = extractMetadata('\uFEFF#тег');
 
-    const alphabet = ['a', 'б', '0', ' ', '#', '[', ']', '`', '\\', '\n', '🐈'];
-    const characters: string[] = [];
-    let seed = 0x5eed1234;
-    let length = 0;
-    while (length < 1_048_576) {
-      seed ^= seed << 13;
-      seed ^= seed >>> 17;
-      seed ^= seed << 5;
-      const character = alphabet[(seed >>> 0) % alphabet.length]!;
-      characters.push(character);
-      length += character.length;
+    expect(metadata.title).toBe('#тег');
+    expect(metadata.tags).toEqual([]);
+  });
+
+  it('separates table cells with spaces in the search projection', () => {
+    const metadata = extractMetadata('|одно|два|\n|---|---|\n|три|четыре|');
+
+    expect(metadata.wordCount).toBe(4);
+    expect(metadata.searchText).toBe('одно два три четыре');
+  });
+
+  it('keeps comment and processing-instruction contents only in search text', () => {
+    const commentBlock = extractMetadata('<!-- #скрыто [[цель]] -->\n\n#видно');
+    expect(commentBlock).toMatchObject({
+      title: '#видно',
+      excerpt: '#видно',
+      searchText: '#скрыто [[цель]] #видно',
+      tags: [{ display: 'видно' }],
+      links: [],
+    });
+
+    const inlineComment = extractMetadata('текст <!-- заметка --> конец');
+    expect(inlineComment).toMatchObject({
+      title: 'текст конец',
+      excerpt: 'текст конец',
+      searchText: 'текст заметка конец',
+      tags: [],
+      links: [],
+    });
+
+    const processingInstruction = extractMetadata(
+      '<? #скрыто [[цель]] ?>\n\n#видно',
+    );
+    expect(processingInstruction).toMatchObject({
+      title: '#видно',
+      searchText: '#скрыто [[цель]] #видно',
+      tags: [{ display: 'видно' }],
+      links: [],
+    });
+
+    const inlineProcessingInstruction = extractMetadata(
+      'текст <? заметка #скрыто [[цель]] ?> конец',
+    );
+    expect(inlineProcessingInstruction).toMatchObject({
+      title: 'текст конец',
+      excerpt: 'текст конец',
+      searchText: 'текст заметка #скрыто [[цель]] конец',
+      tags: [],
+      links: [],
+    });
+
+    const htmlBlock = extractMetadata(
+      '<div>текст <!-- заметка #скрыто [[цель]] --> конец</div>',
+    );
+    expect(htmlBlock).toMatchObject({
+      title: 'текст конец',
+      searchText: 'текст заметка #скрыто [[цель]] конец',
+      tags: [],
+      links: [],
+    });
+  });
+
+  it.each([
+    ['deep blockquotes', '> '.repeat(20_000) + '#тег'],
+    ['deep nested lists', '- '.repeat(5_000) + '#тег'],
+    ['100,000 asterisks', '*'.repeat(100_000)],
+    ['100,000 opening brackets', '['.repeat(100_000)],
+    ['100,000 wiki openers', '[['.repeat(100_000)],
+    ['100,000 invalid tag prefixes', '#a/'.repeat(100_000)],
+    ['1 MiB without spaces', 'x'.repeat(1_048_576)],
+    ['1 MiB seeded Unicode', createSeededUnicodeText(1_048_576)],
+  ])('handles hostile input under 2 seconds: %s', (_name, text) => {
+    const start = performance.now();
+
+    if (_name === '1 MiB seeded Unicode') {
+      expect(text).toContain('🐈');
+      expect(text).toContain('\r');
+      expect(text).toContain('\u0000');
     }
-    const randomText = characters.join('').slice(0, 1_048_576);
-
-    expect(() => extractMetadata(randomText)).not.toThrow();
+    expect(() => extractMetadata(text)).not.toThrow();
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it('parses 50,000 characters within the 250 ms regression limit', () => {
@@ -179,3 +276,19 @@ describe('Markdown metadata', () => {
     expect(duration).toBeLessThan(250);
   });
 });
+
+function createSeededUnicodeText(codeUnitLength: number): string {
+  const alphabet = ['a', 'Ж', '🐈', '𝄞', '\r', '\u0000', '中'];
+  const characters: string[] = [];
+  let seed = 0x5eed1234;
+  let length = 0;
+  while (length < codeUnitLength) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    const character = alphabet[(seed >>> 0) % alphabet.length]!;
+    characters.push(character);
+    length += character.length;
+  }
+  return characters.join('').slice(0, codeUnitLength);
+}

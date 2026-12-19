@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isProtected,
+  INVALID_WIKI_LINK_NODE_NAME,
   markdownParser,
   TAG_MARK_NODE_NAME,
   TAG_NODE_NAME,
@@ -157,7 +158,57 @@ describe('Markdown parser extensions', () => {
       expect(nodes.some((node) => node.name === WIKI_LINK_NODE_NAME)).toBe(
         false,
       );
-      expect(nodes.some((node) => node.name === 'Link')).toBe(false);
+    }
+  });
+
+  it('limits malformed wiki-link nodes to the opening marker', () => {
+    const input = '[[ #тег [[a] #второй]]';
+    const invalidLinks = collectNodes(input)
+      .filter((node) => node.name === INVALID_WIKI_LINK_NODE_NAME)
+      .map(({ from, to }) => ({ from, to }));
+
+    expect(invalidLinks).toEqual([
+      { from: 0, to: 2 },
+      { from: 8, to: 10 },
+    ]);
+  });
+
+  it('limits wiki-link targets to 512 Unicode code points', () => {
+    const validInput = `[[${'🐈'.repeat(512)}]]`;
+    const invalidInput = `[[${'🐈'.repeat(513)}]]`;
+    const validNodes = collectNodes(validInput);
+    const invalidNodes = collectNodes(invalidInput);
+
+    expect(validNodes.some((node) => node.name === WIKI_LINK_NODE_NAME)).toBe(
+      true,
+    );
+    expect(invalidNodes.some((node) => node.name === WIKI_LINK_NODE_NAME)).toBe(
+      false,
+    );
+    expect(
+      invalidNodes
+        .filter((node) => node.name === INVALID_WIKI_LINK_NODE_NAME)
+        .map(({ from, to }) => ({ from, to })),
+    ).toEqual([{ from: 0, to: 2 }]);
+  });
+
+  it('recognizes all Lezer comment and processing-instruction nodes as protected', () => {
+    const input = [
+      '<!-- #block [[target]] -->',
+      '<?block #hidden [[target]]?>',
+      'text <!-- #inline [[target]] --> <?inline #hidden [[target]]?>',
+    ].join('\n');
+    const nodes = collectNodes(input);
+
+    for (const name of [
+      'CommentBlock',
+      'ProcessingInstructionBlock',
+      'Comment',
+      'ProcessingInstruction',
+    ]) {
+      expect(nodes.some((node) => node.name === name && node.protected)).toBe(
+        true,
+      );
     }
   });
 });
