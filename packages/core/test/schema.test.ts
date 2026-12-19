@@ -131,7 +131,7 @@ describe('SQLite schema', () => {
     }
   });
 
-  it('measures FTS5 matching and safely quotes punctuation-only queries', () => {
+  it('measures raw FTS5 matching before search folding and safely quotes punctuation-only queries', () => {
     const database = createDatabase();
     try {
       const measurements = [
