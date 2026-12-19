@@ -22,20 +22,22 @@
 
 ## Изменённые файлы
 
-Снимок `git log --oneline origin/main..HEAD` и `git diff --stat origin/main` после коммита реализации, до коммита этого отчёта:
+`git log --oneline origin/main..HEAD` и `git diff --stat origin/main`:
 
 ```text
+e594b80 docs(stage-1): report 1.2b API cleanup
 cab080c fix(core): isolate UUID generator state and export edit types
 
  CHANGELOG.md                         |  1 +
+ docs/stages/1/report-1.2b.md         | 87 ++++++++++++++++++++++++++++++++++++
  packages/core/src/ids.ts             | 66 +++++++++++++++++++-----------------
  packages/core/src/index.ts           |  3 +-
  packages/core/test/ids.test.ts       | 59 ++++++++++++++++++++++----------
  packages/core/test/text-edit.test.ts |  2 +-
- 5 files changed, 80 insertions(+), 51 deletions(-)
+ 6 files changed, 167 insertions(+), 51 deletions(-)
 ```
 
-Фабрика и exports затронули три исходных файла; два тестовых файла покрывают изменение и импорт через публичный API. Обновлён `CHANGELOG.md`.
+Фабрика и exports затронули три исходных файла; два тестовых файла покрывают изменение и импорт через публичный API. Обновлены `CHANGELOG.md` и этот отчёт.
 
 ## Как проверить
 
