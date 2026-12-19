@@ -100,6 +100,40 @@ describe('Markdown metadata', () => {
     expect(metadata.tags.map((tag) => tag.display)).toEqual(['visible']);
   });
 
+  it('keeps malformed wiki-link syntax visible without extracting links', () => {
+    for (const { source, visible } of [
+      { source: '[[', visible: '[[' },
+      { source: '[[]]', visible: '[[]]' },
+      { source: '[[ ]]', visible: '[[ ]]' },
+      { source: '[[a\nb]]', visible: '[[a b]]' },
+      { source: '[[a]', visible: '[[a]' },
+      { source: '[[[a]]]', visible: '[[[a]]]' },
+    ]) {
+      const metadata = extractMetadata(source);
+
+      expect(metadata.links).toEqual([]);
+      expect(metadata.plainText).toBe(visible);
+    }
+  });
+
+  it('collapses CR, LF, and CRLF in excerpts and search text', () => {
+    for (const text of [
+      '# Заголовок\r\nтекст #метка\r\n',
+      '# Один CR\rтекст #одиночный\r',
+      '# Смешанный\nстрока 1\r\nстрока 2 #метка\rфинал',
+    ]) {
+      const metadata = extractMetadata(text);
+
+      expect(metadata.excerpt).not.toMatch(/[\r\n]/u);
+      expect(metadata.searchText).not.toMatch(/[\r\n]/u);
+      expect(metadata.searchText).toContain(' ');
+    }
+    expect(
+      extractMetadata('# Смешанный\nстрока 1\r\nстрока 2 #метка\rфинал')
+        .searchText,
+    ).toBe('Смешанный строка 1 строка 2 #метка финал');
+  });
+
   it('keeps visible text from protected nodes in text projections', () => {
     const metadata = extractMetadata(
       '[link #hidden](url) ![alt #image](image.png) `code #hidden` #shown',

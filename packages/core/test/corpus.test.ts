@@ -20,6 +20,15 @@ const markdownFiles = corpusFiles.filter(
 const metadataFiles = corpusFiles.filter((name) => name.endsWith('.meta.json'));
 
 describe('Markdown golden corpus', () => {
+  it('retains CRLF bytes in the raw corpus source', () => {
+    const bytes = readFileSync(join(corpusDirectory, '086.md'));
+
+    expect(bytes.includes(0x0d)).toBe(true);
+    expect(
+      bytes.some((byte, index) => byte === 0x0d && bytes[index + 1] === 0x0a),
+    ).toBe(true);
+  });
+
   it('has a metadata pair for every Markdown example', () => {
     expect(metadataFiles).toHaveLength(markdownFiles.length);
     for (const markdownFile of markdownFiles) {
@@ -31,12 +40,13 @@ describe('Markdown golden corpus', () => {
   });
 
   it.each(markdownFiles)('%s', (markdownFile) => {
-    const markdown = readFileSync(join(corpusDirectory, markdownFile), 'utf8');
+    const markdown = readFileSync(join(corpusDirectory, markdownFile)).toString(
+      'utf8',
+    );
     const parsed: unknown = JSON.parse(
       readFileSync(
         join(corpusDirectory, markdownFile.replace(/\.md$/u, '.meta.json')),
-        'utf8',
-      ),
+      ).toString('utf8'),
     );
     if (!isCorpusExpectation(parsed)) {
       throw new Error(`Invalid golden metadata in ${markdownFile}`);
