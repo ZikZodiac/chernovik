@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: локальная часть готова; ожидаются публикация PR и зелёный удалённый `ci-ok`. Ветка перебазирована на `origin/main` после слияния 1.2, все локальные критерии прошли.
+Статус: готово. Ветка перебазирована на `origin/main` после слияния 1.2; локальные критерии и удалённые `ts`, `android`, `schema-compat-3.27`, `ci-ok` прошли. PR открыт и ожидает принятия.
 
 ## Что сделано
 
@@ -75,9 +75,10 @@ pnpm --filter @chernovik/core exec vitest run --config ../../vitest.config.ts --
 - `pnpm --filter @chernovik/core exec vitest run --config ../../vitest.config.ts --project core -t 'retains CRLF bytes'` — успешно после восстановления атрибутов.
 - `git diff --check` — успешно.
 - Временная проверка без `-text`: `git check-attr` показал `text: auto`, Git предупредил `CRLF will be replaced by LF`, тест упал на `expect(bytes.includes(0x0d)).toBe(true)` (`corpus.test.ts:26`). После возврата атрибута raw fixture и индекс содержат CRLF, повторный тест прошёл. Временная мутация не оставлена.
-- Android локально не запускался; flavor build/tests и schema compatibility будут проверены обязательным PR CI.
+- Android локально не запускался; flavor build/tests и schema compatibility проверены обязательным PR CI.
 - `git clean -xfd` не выполнялся, чтобы не удалять неотслеживаемые и игнорируемые данные.
-- PR и удалённый CI: ожидаются после публикации текущего коммита.
+- GitHub Actions run [50542128057](https://github.com/ZikZodiac/chernovik/actions/runs/50542128057) — успешно: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
+- PR: [#8](https://github.com/ZikZodiac/chernovik/pull/8). Актуальный статус последнего прогона после этого отчётного обновления отображается на странице [PR checks](https://github.com/ZikZodiac/chernovik/pull/8/checks).
 
 ## Правки по ревью
 
@@ -118,7 +119,7 @@ packages/core/src/markdown/parser.ts:24:const TRIM_WHITESPACE = /^\p{White_Space
 
 ## Не сделано
 
-- Создание PR и ожидание зелёного `ci-ok`.
+- Слияние PR не выполнялось: промпт 1.3 требует PR и зелёный `ci-ok`, затем чистую редакцию контракта готовит владелец проекта.
 
 ## Новые зависимости
 
@@ -126,4 +127,4 @@ packages/core/src/markdown/parser.ts:24:const TRIM_WHITESPACE = /^\p{White_Space
 
 ## Вопросы и риски
 
-- Нет открытых вопросов. CI может показать инфраструктурные ошибки Android или schema compatibility; до зелёного `ci-ok` готовность не подтверждена.
+- Нет открытых вопросов. После публикации этого отчётного обновления CI запускается повторно; зелёное состояние следует сверять по актуальным PR checks.
