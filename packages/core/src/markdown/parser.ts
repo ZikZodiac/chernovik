@@ -12,6 +12,11 @@ export const TAG_MARK_NODE_NAME = 'TagMark';
 export const WIKI_LINK_NODE_NAME = 'WikiLink';
 export const WIKI_LINK_MARK_NODE_NAME = 'WikiLinkMark';
 export const WIKI_LINK_TARGET_NODE_NAME = 'WikiLinkTarget';
+/**
+ * Keeps malformed `[[...` input from being parsed as a Markdown link. Metadata
+ * extraction (`extractMetadata`) and future editors must ignore it as a link
+ * while preserving its text as visible content.
+ */
 export const INVALID_WIKI_LINK_NODE_NAME = 'InvalidWikiLink';
 
 const TAG_CHARACTER = /^[\p{L}\p{N}\p{M}_/-]$/u;

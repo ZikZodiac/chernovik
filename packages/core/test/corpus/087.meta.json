@@ -1,0 +1,10 @@
+{
+  "title": "Один CR",
+  "excerpt": "текст #одиночный",
+  "tags": [
+    { "key": "одиночный", "display": "одиночный", "from": 16, "to": 26 }
+  ],
+  "links": [],
+  "wordCount": 4,
+  "charCount": 24
+}
