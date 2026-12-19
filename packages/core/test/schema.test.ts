@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { splitSchemaStatements } from '../src/index.js';
 
 const schema = readFileSync(
   fileURLToPath(new URL('../schema.sql', import.meta.url)),
@@ -11,11 +12,26 @@ const schema = readFileSync(
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(':memory:');
   database.exec('PRAGMA foreign_keys = ON');
-  database.exec(schema);
+  for (const statement of splitSchemaStatements(schema)) {
+    database.exec(statement);
+  }
   return database;
 }
 
 describe('SQLite schema', () => {
+  it('splits only at separator lines and keeps trigger statements intact', () => {
+    const statements = splitSchemaStatements(schema);
+    const triggers = statements.filter((statement) =>
+      statement.startsWith('CREATE TRIGGER'),
+    );
+
+    expect(statements).toHaveLength(22);
+    expect(triggers).toHaveLength(3);
+    expect(triggers.map((statement) => statement.match(/;/gu)?.length)).toEqual(
+      [2, 2, 3],
+    );
+  });
+
   it('creates all required tables and enables FTS5', () => {
     const database = createDatabase();
     try {
@@ -34,6 +50,7 @@ describe('SQLite schema', () => {
           'note_tags',
           'note_links',
           'attachments',
+          'note_attachments',
           'settings',
           'notes_fts',
         ]),
@@ -82,6 +99,100 @@ describe('SQLite schema', () => {
     }
   });
 
+  it('keeps the FTS index synchronized on note update and deletion', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare(
+          'INSERT INTO notes (id, created_at, updated_at, search_text) VALUES (?, ?, ?, ?)',
+        )
+        .run('fts-note', 1, 1, 'старое слово');
+
+      const countMatches = (query: string) =>
+        database
+          .prepare(
+            'SELECT count(*) AS count FROM notes_fts WHERE notes_fts MATCH ?',
+          )
+          .get(query)?.count ?? 0;
+
+      expect(countMatches('старое')).toBe(1);
+
+      database
+        .prepare('UPDATE notes SET search_text = ? WHERE id = ?')
+        .run('новое слово', 'fts-note');
+
+      expect(countMatches('старое')).toBe(0);
+      expect(countMatches('новое')).toBe(1);
+
+      database.prepare('DELETE FROM notes WHERE id = ?').run('fts-note');
+      expect(countMatches('новое')).toBe(0);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('measures FTS5 matching and safely quotes punctuation-only queries', () => {
+    const database = createDatabase();
+    try {
+      const measurements = [
+        { query: 'еж', text: 'Ёж', matches: false },
+        { query: 'мои', text: 'мой', matches: false },
+        { query: 'cafe', text: 'Café', matches: true },
+        { query: 'ПРИВЕТ', text: 'привет', matches: true },
+        { query: 'прив*', text: 'Привет', matches: true },
+      ];
+
+      for (const [index, measurement] of measurements.entries()) {
+        database
+          .prepare(
+            'INSERT INTO notes (id, created_at, updated_at, search_text) VALUES (?, ?, ?, ?)',
+          )
+          .run(`note-${index}`, index, index, measurement.text);
+
+        const rows = database
+          .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+          .all(measurement.query);
+        expect(rows.length > 0, measurement.query).toBe(measurement.matches);
+      }
+
+      for (const [index, input] of ['"', '*', '-', ':', '('].entries()) {
+        const escaped = `"${input.replaceAll('"', '""')}"`;
+        expect(() =>
+          database
+            .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+            .all(escaped),
+        ).not.toThrow();
+        expect(
+          database
+            .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+            .all(escaped),
+          `punctuation query ${index}`,
+        ).toHaveLength(0);
+      }
+    } finally {
+      database.close();
+    }
+  });
+
+  it('finds a note by a parent segment in its full-path search tag', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare(
+          'INSERT INTO notes (id, created_at, updated_at, search_tags) VALUES (?, ?, ?, ?)',
+        )
+        .run('tagged-note', 1, 1, 'План/Работа');
+
+      const rows = database
+        .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+        .all('план');
+
+      expect(rows).toHaveLength(1);
+    } finally {
+      database.close();
+    }
+  });
+
   it('enforces foreign keys and cascades note deletion', () => {
     const database = createDatabase();
     try {
@@ -111,6 +222,132 @@ describe('SQLite schema', () => {
         database.prepare('SELECT count(*) AS count FROM note_updates').get()
           ?.count,
       ).toBe(0);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('uses the title-key index for note resolution', () => {
+    const database = createDatabase();
+    try {
+      const plan = database
+        .prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT id FROM notes
+           WHERE title_key = ?
+           ORDER BY created_at, id
+           LIMIT 1`,
+        )
+        .all('черновик')
+        .map((row) => row.detail);
+
+      expect(plan.join('\n')).toContain('idx_notes_title_key');
+    } finally {
+      database.close();
+    }
+  });
+
+  it('selects tag descendants without treating underscores as wildcards', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare('INSERT INTO tags (tag_key, display_name) VALUES (?, ?)')
+        .run('a_b', 'a_b');
+      database
+        .prepare('INSERT INTO tags (tag_key, display_name) VALUES (?, ?)')
+        .run('a_b/child', 'a_b/child');
+      database
+        .prepare('INSERT INTO tags (tag_key, display_name) VALUES (?, ?)')
+        .run('axb', 'axb');
+      database
+        .prepare('INSERT INTO tags (tag_key, display_name) VALUES (?, ?)')
+        .run('a/b', 'a/b');
+
+      const rows = database
+        .prepare(
+          `SELECT tag_key FROM tags
+           WHERE tag_key = ?1
+              OR (tag_key >= ?1 || '/' AND tag_key < ?1 || '0')
+           ORDER BY tag_key`,
+        )
+        .all('a_b')
+        .map((row) => row.tag_key);
+
+      expect(rows).toEqual(['a_b', 'a_b/child']);
+      expect(rows).not.toContain('axb');
+    } finally {
+      database.close();
+    }
+  });
+
+  it('enforces tag color and attachment hash formats', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare(
+          'INSERT INTO tags (tag_key, display_name, color) VALUES (?, ?, ?)',
+        )
+        .run('valid', 'valid', '#aB09Ff');
+
+      expect(() =>
+        database
+          .prepare(
+            'INSERT INTO tags (tag_key, display_name, color) VALUES (?, ?, ?)',
+          )
+          .run('invalid', 'invalid', '#fff'),
+      ).toThrow(/CHECK constraint failed/);
+
+      expect(() =>
+        database
+          .prepare(
+            'INSERT INTO attachments (id, relative_path, mime_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?)',
+          )
+          .run('not-a-hash', 'files/a', 'image/png', 1, 1),
+      ).toThrow(/CHECK constraint failed/);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('cascades note-attachment links without deleting shared attachments', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare(
+          'INSERT INTO notes (id, created_at, updated_at) VALUES (?, ?, ?)',
+        )
+        .run('note-one', 1, 1);
+      database
+        .prepare(
+          'INSERT INTO notes (id, created_at, updated_at) VALUES (?, ?, ?)',
+        )
+        .run('note-two', 2, 2);
+      database
+        .prepare(
+          'INSERT INTO attachments (id, relative_path, mime_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run('a'.repeat(64), 'files/content-hash', 'image/png', 10, 1);
+      database
+        .prepare(
+          'INSERT INTO note_attachments (note_id, attachment_id) VALUES (?, ?)',
+        )
+        .run('note-one', 'a'.repeat(64));
+      database
+        .prepare(
+          'INSERT INTO note_attachments (note_id, attachment_id) VALUES (?, ?)',
+        )
+        .run('note-two', 'a'.repeat(64));
+
+      database.prepare('DELETE FROM notes WHERE id = ?').run('note-one');
+
+      expect(
+        database.prepare('SELECT count(*) AS count FROM note_attachments').get()
+          ?.count,
+      ).toBe(1);
+      expect(
+        database.prepare('SELECT count(*) AS count FROM attachments').get()
+          ?.count,
+      ).toBe(1);
     } finally {
       database.close();
     }

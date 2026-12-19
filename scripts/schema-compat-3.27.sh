@@ -61,7 +61,7 @@ sqlite_327="$sqlite_bin"
 
 database="$work_dir/schema-3.27.sqlite"
 "$sqlite_327" -batch -bail "$database" < "$schema_file"
-matches="$("$sqlite_327" -batch -bail "$database" "
+smoke_output="$("$sqlite_327" -batch -bail "$database" "
   PRAGMA foreign_keys = ON;
   INSERT INTO notes (
     id, title, title_key, created_at, updated_at, search_text
@@ -74,12 +74,18 @@ matches="$("$sqlite_327" -batch -bail "$database" "
     'Молоко и хлеб'
   );
   SELECT count(*) FROM notes_fts WHERE notes_fts MATCH '\"МОЛО\"*';
+  UPDATE notes SET search_text = 'Чай и хлеб'
+    WHERE id = '018f0000-0000-7000-8000-000000000001';
+  SELECT count(*) FROM notes_fts WHERE notes_fts MATCH '\"МОЛО\"*';
+  SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'чай';
+  DELETE FROM notes WHERE id = '018f0000-0000-7000-8000-000000000001';
+  SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'чай';
 ")"
-if [[ "$matches" != "1" ]]; then
-  printf 'SQLite 3.27.0 returned %s matches for the Cyrillic prefix query.\n' "$matches" >&2
+if [[ "$smoke_output" != $'1\n0\n1\n0' ]]; then
+  printf 'SQLite 3.27.0 schema/FTS trigger smoke test returned:\n%s\nExpected:\n1\n0\n1\n0\n' "$smoke_output" >&2
   exit 1
 fi
-printf 'SQLite 3.27.0 schema and Cyrillic prefix search: passed.\n'
+printf 'SQLite 3.27.0 schema, Cyrillic prefix search, and FTS triggers: passed.\n'
 
 error_log="$work_dir/schema-3.26-error.log"
 set +e
