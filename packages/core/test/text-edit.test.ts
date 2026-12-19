@@ -47,7 +47,7 @@ describe('replaceRanges', () => {
       { from: 1, to: 1, insert: 'B' },
     ]);
 
-    expect(getText(doc)).toBe('aBAb');
+    expect(getText(doc)).toBe('aABb');
   });
 
   it('returns an empty update without opening a transaction for no edits', () => {

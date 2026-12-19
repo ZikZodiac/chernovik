@@ -40,7 +40,7 @@ export function replaceRanges(
       (left, right) =>
         right.edit.from - left.edit.from ||
         right.edit.to - left.edit.to ||
-        left.index - right.index,
+        right.index - left.index,
     )
     .map(({ edit }) => edit);
 

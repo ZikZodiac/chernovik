@@ -2,35 +2,56 @@
 
 ## Итог
 
-Статус: частично. Полный набор CI-проверок TypeScript и Android прошёл локально. Удалённый GitHub Actions workflow для этой ветки не запускался.
+Статус: частично до завершения PR и слияния. Реализация и локальные критерии выполнены; удалённый CI ещё должен пройти на опубликованной ветке.
 
 ## Что сделано
 
-1. Добавлены `generateNoteId(clock, random)` и `isNoteId(s)`: UUIDv7 в нижнем регистре, внедряемые часы и источник случайных байтов, счётчик обеспечивает монотонность на одном источнике в пределах миллисекунды.
-2. Реализована модель `Y.Doc` с `guid = id`, `gc: true` и единственным общим `Y.Text` типа `content`, а также кодирование, применение, объединение обновлений и восстановление документа.
-3. Реализован `replaceRanges`: проверки границ и пересечений, единая транзакция, применение диапазонов с конца к началу; запрет разрезать суррогатную пару.
-4. Публичный API экспортирован из `packages/core/src/index.ts`; добавлены тесты UUID, сходимости и идемпотентности Yjs, а также редактирования Unicode-строк.
-5. Добавлена зависимость `yjs` версии `13.6.27` и обновлены lock-файл и `CHANGELOG.md`.
+1. UUIDv7 сохраняет последнюю временную метку при откате часов, монотонно увеличивает счётчик и при переполнении переводит метку на 1 мс вперёд.
+2. `replaceRanges` проверяет весь список до открытия Yjs-транзакции: целочисленные границы, `from <= to`, длину исходного текста, пересечения и границы суррогатных пар. Ошибки представлены `TextEditError` с кодами `OUT_OF_RANGE`, `OVERLAP`, `SURROGATE_SPLIT`, `INVALID_RANGE`. Пустой список — no-op с пустым обновлением; вставки в одну позицию применяются в порядке входного списка.
+3. Критерии Yjs покрыты тестами офлайн-сходимости, объединения и порядка обновлений, идемпотентности и редактирования Unicode-текста.
+4. Публичный API для модели добавлен в `packages/core/src/index.ts`; типы `TextEdit` и `TextEditErrorCode` не реэкспортируются из корневого API. Вызовы `createNoteDoc`, `applyUpdate` и `replaceRanges` типизированы через `Y.Doc`, а редактору нужен `Y.Text` из типа `content`; сами классы `Y.Doc` и `Y.Text` отдельно из `index.ts` не экспортируются.
+5. Существовавшие до задачи API схемы SQLite и entitlement не удалялись, чтобы не нарушать ранее принятый контракт ядра.
+6. Обновлён `CHANGELOG.md`; зависимость `yjs` закреплена на `13.6.27` (MIT).
+
+Имена тестов по критериям:
+
+- UUID: `keeps IDs monotonic and holds the last timestamp if the clock moves backwards`; `increments the UUIDv7 counter monotonically within one millisecond`; `advances the UUIDv7 timestamp when the monotonic counter overflows`.
+- Сходимость двух офлайн-документов с кириллицей, emoji вне BMP и вставками в одну позицию: `converges offline same-position insertions with Cyrillic and non-BMP text`.
+- `mergeUpdates` против последовательного применения (текст и вектор состояния): `merges encoded updates to the same state as applying them sequentially`.
+- Повторное применение: `makes repeated application of the same update idempotent`.
+- Восстановление при любом порядке: `reconstructs the same document from updates in any order`.
+- Несколько диапазонов, вставка в конец, удаление всего текста: `applies multiple ranges in original-text coordinates in one update`; `inserts at the end and deletes the complete original text`.
+- До транзакции и без изменения текста/вектора состояния при ошибке: `rejects invalid and out-of-bounds ranges before changing document state`; `rejects edits that split an emoji surrogate pair without changing state`.
+- Сохранение порядка одинаковых вставок и no-op пустого списка: `accepts same-position insertions and executes them in list order`; `returns an empty update without opening a transaction for no edits`.
+
+Проверка регрессии выполнялась временным изменением кода, которое не оставлено в рабочей копии:
+
+- Возврат к `timestamp = now` дал падение `keeps IDs monotonic...`: `expected false to be true`, строка 43 `ids.test.ts`.
+- Возврат к прямому порядку применения одинаковых вставок дал падение `accepts same-position insertions...`: ожидалось `aABb`, получено `aBAb`, строка 50 `text-edit.test.ts`.
 
 ## Изменённые файлы
 
-Сводка реализации до добавления этого отчёта (`git diff --stat origin/main...c09856a`):
+Сводка реализации относительно `origin/main` до обновления этого отчёта:
 
 ```text
- CHANGELOG.md                         |  1 +
- packages/core/package.json           |  3 ++
- packages/core/src/ids.ts             | 69 +++++++++++++++++++++++++++
- packages/core/src/index.ts           | 16 +++++++
- packages/core/src/note-doc.ts        | 51 ++++++++++++++++++++
- packages/core/src/text-edit.ts       | 82 ++++++++++++++++++++++++++++++++
- packages/core/test/ids.test.ts       | 48 +++++++++++++++++++
- packages/core/test/note-doc.test.ts  | 92 ++++++++++++++++++++++++++++++++++++
- packages/core/test/text-edit.test.ts | 60 +++++++++++++++++++++++
- pnpm-lock.yaml                       | 28 ++++++++++-
- 10 files changed, 449 insertions(+), 1 deletion(-)
+ CHANGELOG.md                         |   1 +
+ packages/core/package.json           |   3 +
+ packages/core/src/ids.ts             |  69 ++++++++++++++++
+ packages/core/src/index.ts           |  15 ++++
+ packages/core/src/note-doc.ts        |  51 ++++++++++++
+ packages/core/src/text-edit.ts       | 123 +++++++++++++++++++++++++++
+ packages/core/test/ids.test.ts       |  67 +++++++++++++++
+ packages/core/test/note-doc.test.ts  | 155 +++++++++++++++++++++++++++++++++++
+ packages/core/test/text-edit.test.ts | 150 +++++++++++++++++++++++++++++++++
+ pnpm-lock.yaml                       |  28 ++++++-
+ 10 files changed, 661 insertions(+), 1 deletion(-)
 ```
 
-Коммит реализации: `c09856a feat(core): add Yjs note model`.
+Финальная реализация включает изменение порядка одинаковых вставок и целевой тест; отчёт добавлен отдельно. Сводка ветки и коммиты:
+
+```text
+<будет заполнено после фиксации ветки>
+```
 
 ## Как проверить
 
@@ -41,21 +62,18 @@ pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
 pnpm format:check
-pnpm tokens:check
 pnpm test
 pnpm build
+pnpm tokens:check
 ```
 
-Для Android CI:
+Для точечных тестов core:
 
 ```sh
-export ANDROID_HOME=/home/void/Android/Sdk
-export ANDROID_SDK_ROOT=/home/void/Android/Sdk
-cd apps/android
-./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
-  :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest \
-  :app:lintRustoreDebug :app:lintGooglePlayDebug
+pnpm --filter @chernovik/core test
 ```
+
+Удалённый CI запускается PR и включает `ts`, `android`, `schema-compat-3.27` и агрегирующий `ci-ok`.
 
 ## Результаты проверок
 
@@ -63,27 +81,29 @@ cd apps/android
 - `pnpm typecheck` — успешно для всех четырёх TypeScript-пакетов.
 - `pnpm lint` — успешно для всех четырёх TypeScript-пакетов.
 - `pnpm format:check` — успешно для корня и всех пакетов.
-- `pnpm tokens:check` — успешно; сгенерированные токены совпадают с исходными.
-- `pnpm test` — успешно: core 4 файла / 16 тестов, остальные пакеты также прошли.
+- `pnpm test` — успешно: core 5 файлов / 35 тестов; остальные пакеты также прошли.
 - `pnpm build` — успешно для всех четырёх TypeScript-пакетов.
-- Android Gradle build, unit tests и lint для обоих flavors — успешно (`BUILD SUCCESSFUL`; 107 actionable tasks, 2 выполнены, остальные актуальны). SDK найден в `/home/void/Android/Sdk`; для запуска были выставлены `ANDROID_HOME` и `ANDROID_SDK_ROOT`.
-- `apps/android/scripts/check-no-google-in-rustore.sh` — успешно; Google-зависимости в RuStore не найдены.
-- Удалённый GitHub Actions CI не запускался, так как ветка не отправлялась и PR не создавался.
-- `git clean -xfd` не выполнялся: команда удаляет все игнорируемые и неотслеживаемые файлы в рабочем дереве.
+- `pnpm tokens:check` — успешно; сгенерированные токены совпадают с исходными.
+- Временные mutation-проверки дали ожидаемые падения; изменения для них восстановлены, после чего `pnpm --filter @chernovik/core test` прошёл: 5 файлов / 35 тестов.
+- `git diff --check` — успешно.
+- Android и `schema-compat-3.27` в этой ветке локально не запускались; они входят в удалённый CI.
+- `git clean -xfd` не выполнялся: команда удаляет игнорируемые и неотслеживаемые файлы в рабочей копии.
+- Ссылка на PR и CI: `<будет заполнено после запуска CI>`.
 
 ## Отклонения и принятые решения
 
-- Монотонный счётчик UUID хранится отдельно для каждого внедрённого объекта `RandomSource`; разные источники не разделяют последовательность.
-- Версия и лицензия зависимости проверены через npm: `yjs@13.6.27`, MIT. `lib0` и `isomorphic.js` присутствуют в lock-файле как транзитивные зависимости Yjs, отдельно не добавлялись.
+- Счётчик UUID хранит состояние отдельно для каждого внедрённого объекта `RandomSource`; это сохраняет сигнатуру `Clock`/`RandomSource`.
+- Существовавшие экспортируемые API схемы и entitlement сохранены; удаление было бы несовместимым изменением вне задачи.
+- `Y.Doc` требуется потребителям для создания и редактирования документа; `Y.Text` — редактору для доступа к содержимому. Корневой API не экспортирует их классы отдельно.
 
 ## Не сделано
 
-- Не подтверждён полный CI: Android-сборка и удалённый GitHub Actions workflow недоступны в текущем окружении.
+- Ожидается публикация ветки, PR, зелёный удалённый CI и слияние в `main`.
 
 ## Новые зависимости
 
-- `yjs` `13.6.27` — Yjs-документы и CRDT-обновления; лицензия MIT.
+- `yjs` `13.6.27` — документы и CRDT-обновления; MIT. Добавлена в исходной реализации 1.2, в доводке новых зависимостей нет.
 
 ## Вопросы и риски
 
-- Нет.
+- Нет открытых вопросов. До прохождения `ci-ok` и слияния задача считается частично завершённой.
