@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml
+AGENTS.md
+docs/spec.md
+docs/plan.md
+docs/design/
