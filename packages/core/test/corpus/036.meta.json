@@ -1,0 +1,15 @@
+{
+  "title": "Заметка",
+  "excerpt": "[[Заметка]]",
+  "tags": [],
+  "links": [
+    {
+      "target": "Заметка",
+      "targetKey": "заметка",
+      "from": 0,
+      "to": 11
+    }
+  ],
+  "wordCount": 1,
+  "charCount": 7
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Ёж",
+  "excerpt": "[[еж]]",
+  "tags": [],
+  "links": [
+    {
+      "target": "еж",
+      "targetKey": "еж",
+      "from": 5,
+      "to": 11
+    }
+  ],
+  "wordCount": 2,
+  "charCount": 5
+}

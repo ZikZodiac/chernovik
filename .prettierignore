@@ -8,3 +8,4 @@ docs/plan.md
 docs/design/
 packages/tokens/generated/tokens.css
 packages/tokens/generated/tokens.ts
+packages/core/test/corpus/[0-9][0-9][0-9].md
