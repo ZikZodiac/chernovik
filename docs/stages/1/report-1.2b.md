@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: локальные критерии выполнены; ожидаются публикация PR и зелёный удалённый CI. Генератор UUIDv7 теперь хранит состояние в замыкании отдельного экземпляра, а типы редактирования экспортируются из публичного API.
+Статус: реализация и локальные критерии выполнены; PR открыт, первый удалённый CI прошёл. Финальный отчётный коммит запускает CI повторно.
 
 ## Что сделано
 
@@ -22,19 +22,20 @@
 
 ## Изменённые файлы
 
-`git log --oneline origin/main..HEAD` и `git diff --stat origin/main`:
+Снимок `git log --oneline origin/main..HEAD` и `git diff --stat origin/main` до заключительного обновления этого отчёта:
 
 ```text
+191b1d9 docs(stage-1): include complete 1.2b diff summary
 e594b80 docs(stage-1): report 1.2b API cleanup
 cab080c fix(core): isolate UUID generator state and export edit types
 
  CHANGELOG.md                         |  1 +
- docs/stages/1/report-1.2b.md         | 87 ++++++++++++++++++++++++++++++++++++
+ docs/stages/1/report-1.2b.md         | 89 ++++++++++++++++++++++++++++++++++++
  packages/core/src/ids.ts             | 66 +++++++++++++++++++-----------------
  packages/core/src/index.ts           |  3 +-
  packages/core/test/ids.test.ts       | 59 ++++++++++++++++++++++----------
  packages/core/test/text-edit.test.ts |  2 +-
- 6 files changed, 167 insertions(+), 51 deletions(-)
+ 6 files changed, 169 insertions(+), 51 deletions(-)
 ```
 
 Фабрика и exports затронули три исходных файла; два тестовых файла покрывают изменение и импорт через публичный API. Обновлены `CHANGELOG.md` и этот отчёт.
@@ -69,7 +70,8 @@ rg 'generateNoteId' packages/core/src packages/core/test
 - `git diff --check` — успешно.
 - `rg 'WeakMap|^let |^var ' packages/core/src` — совпадений нет (`rg` завершился кодом 1, ожидаемый результат при отсутствии совпадений).
 - `rg 'generateNoteId' packages/core/src packages/core/test` — совпадений нет (`rg` завершился кодом 1, старое имя удалено).
-- Удалённый CI ещё не запускался: PR будет открыт после фиксации отчёта.
+- GitHub Actions run [50547797880](https://github.com/ZikZodiac/chernovik/actions/runs/50547797880) — успешно: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
+- PR: [#9](https://github.com/ZikZodiac/chernovik/pull/9). Заключительное обновление отчёта вызовет ещё один прогон; итоговый статус будет доступен на странице [PR checks](https://github.com/ZikZodiac/chernovik/pull/9/checks).
 - `git clean -xfd` не выполнялся, чтобы не удалять игнорируемые и неотслеживаемые данные.
 
 ## Отклонения и принятые решения
@@ -78,7 +80,7 @@ rg 'generateNoteId' packages/core/src packages/core/test
 
 ## Не сделано
 
-- Публикация ветки, открытие PR и проверка удалённого CI.
+- Заключительный CI после обновления отчёта.
 
 ## Новые зависимости
 
@@ -86,4 +88,4 @@ rg 'generateNoteId' packages/core/src packages/core/test
 
 ## Вопросы и риски
 
-- Нет открытых вопросов. До зелёного `ci-ok` готовность не подтверждена.
+- Нет открытых вопросов. PR открыт; готовность подтверждается финальным `ci-ok`.
