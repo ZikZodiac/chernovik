@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: частично до слияния. Реализация, локальные критерии и удалённый CI пройдены; PR ожидает финальную проверку после обновления отчёта и слияние.
+Статус: готово к слиянию. Реализация, локальные критерии и два удалённых CI-прогона прошли; после этого отчётного обновления PR проверяется ещё раз.
 
 ## Что сделано
 
@@ -50,6 +50,7 @@
 Финальная реализация включает изменение порядка одинаковых вставок и целевой тест; отчёт добавлен отдельно. Сводка ветки и коммиты:
 
 ```text
+d3081a4 docs(stage-1): record 1.2 CI result
 42a23fb fix(core): preserve note ID and text edit guarantees
 009c675 fix(core): harden UUID monotonicity and text edits
 6fafe62 docs(stage-1): update Android validation result
@@ -57,7 +58,7 @@
 590a60a feat(core): add Yjs note model
 
  CHANGELOG.md                         |   1 +
- docs/stages/1/report-1.2.md          | 109 ++++++++++++++++++++++++
+ docs/stages/1/report-1.2.md          | 127 ++++++++++++++++++++++++++++
  packages/core/package.json           |   3 +
  packages/core/src/ids.ts             |  69 ++++++++++++++++
  packages/core/src/index.ts           |  15 ++++
@@ -67,8 +68,10 @@
  packages/core/test/note-doc.test.ts  | 155 +++++++++++++++++++++++++++++++++++
  packages/core/test/text-edit.test.ts | 150 +++++++++++++++++++++++++++++++++
  pnpm-lock.yaml                       |  28 ++++++-
- 11 files changed, 770 insertions(+), 1 deletion(-)
+ 11 files changed, 788 insertions(+), 1 deletion(-)
 ```
+
+Это снимок `git log --oneline origin/main..HEAD` и `git diff --stat origin/main` непосредственно перед заключительным отчётным коммитом.
 
 ## Как проверить
 
@@ -104,7 +107,9 @@ pnpm --filter @chernovik/core test
 - Временные mutation-проверки дали ожидаемые падения; изменения для них восстановлены, после чего `pnpm --filter @chernovik/core test` прошёл: 5 файлов / 35 тестов.
 - `git diff --check` — успешно.
 - GitHub Actions run [50539985509](https://github.com/ZikZodiac/chernovik/actions/runs/50539985509) — успешно: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
-- PR: [#7](https://github.com/ZikZodiac/chernovik/pull/7). Проверка после этого обновления отчёта будет запущена новым коммитом.
+- GitHub Actions run [50540390486](https://github.com/ZikZodiac/chernovik/actions/runs/50540390486) — успешно на коммите `d3081a4`: `ts`, `android`, `schema-compat-3.27`, `ci-ok`.
+- PR: [#7](https://github.com/ZikZodiac/chernovik/pull/7); актуальный статус последнего прогона доступен на странице [PR checks](https://github.com/ZikZodiac/chernovik/pull/7/checks).
+- Заключительное обновление отчёта отправляется отдельным коммитом; соответствующий CI будет виден по ссылке PR checks.
 - В CI есть предупреждение о переводе некоторых GitHub Actions с Node.js 20 на Node.js 24; оно не повлияло на результат.
 - `git clean -xfd` не выполнялся: команда удаляет игнорируемые и неотслеживаемые файлы в рабочей копии.
 
@@ -116,7 +121,7 @@ pnpm --filter @chernovik/core test
 
 ## Не сделано
 
-- Ожидаются повторный зелёный CI после обновления этого отчёта и слияние PR #7 в `main`.
+- Ожидаются зелёный CI на заключительном отчётном коммите и слияние PR #7 в `main`.
 
 ## Новые зависимости
 
@@ -124,4 +129,4 @@ pnpm --filter @chernovik/core test
 
 ## Вопросы и риски
 
-- Нет открытых вопросов. До повторного прохождения `ci-ok` и слияния задача считается частично завершённой.
+- Нет открытых вопросов. PR готов к слиянию после прохождения заключительного `ci-ok`.
