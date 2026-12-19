@@ -1,0 +1,15 @@
+{
+  "title": "Заголовок",
+  "excerpt": "абзац #метка",
+  "tags": [
+    {
+      "key": "метка",
+      "display": "метка",
+      "from": 18,
+      "to": 24
+    }
+  ],
+  "links": [],
+  "wordCount": 3,
+  "charCount": 22
+}

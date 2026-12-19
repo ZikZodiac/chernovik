@@ -1,0 +1,21 @@
+{
+  "title": "#fff #1st #123",
+  "excerpt": "#fff #1st #123",
+  "tags": [
+    {
+      "key": "fff",
+      "display": "fff",
+      "from": 0,
+      "to": 4
+    },
+    {
+      "key": "1st",
+      "display": "1st",
+      "from": 5,
+      "to": 9
+    }
+  ],
+  "links": [],
+  "wordCount": 3,
+  "charCount": 14
+}

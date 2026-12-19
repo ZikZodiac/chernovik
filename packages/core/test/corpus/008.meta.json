@@ -1,0 +1,15 @@
+{
+  "title": "слово #тег",
+  "excerpt": "слово #тег",
+  "tags": [
+    {
+      "key": "тег",
+      "display": "тег",
+      "from": 6,
+      "to": 10
+    }
+  ],
+  "links": [],
+  "wordCount": 2,
+  "charCount": 10
+}
