@@ -10,6 +10,7 @@ import {
   mergeUpdates,
   NOTE_CONTENT_TYPE,
 } from '../src/note-doc.js';
+import { replaceRanges } from '../src/text-edit.js';
 
 const noteId = '018bcfe5-6800-7000-8000-000000000001';
 
@@ -53,6 +54,38 @@ describe('Yjs note documents', () => {
     expect(getText(left)).toContain('заметка');
   });
 
+  it('converges offline same-position insertions with Cyrillic and non-BMP text', () => {
+    const initial = createNoteDoc(noteId, 'Основа');
+    const initialUpdate = encodeFullState(initial);
+    const initialVector = encodeStateVector(initial);
+    const left = createNoteDoc(noteId);
+    const right = createNoteDoc(noteId);
+    applyUpdate(left, initialUpdate);
+    applyUpdate(right, initialUpdate);
+    left.clientID = 0x111;
+    right.clientID = 0x222;
+
+    replaceRanges(left, [
+      { from: 6, to: 6, insert: ' — заметка' },
+      { from: 6, to: 6, insert: ' 🐈' },
+    ]);
+    replaceRanges(right, [
+      { from: 6, to: 6, insert: ' — ёж' },
+      { from: 6, to: 6, insert: ' 🦊' },
+    ]);
+
+    const leftUpdate = encodeDiff(left, initialVector);
+    const rightUpdate = encodeDiff(right, initialVector);
+    applyUpdate(left, rightUpdate);
+    applyUpdate(right, leftUpdate);
+
+    expect(getText(left)).toBe(getText(right));
+    expect(getText(left)).toContain('заметка');
+    expect(getText(left)).toContain('ёж');
+    expect(getText(left)).toContain('🐈');
+    expect(getText(left)).toContain('🦊');
+  });
+
   it('merges encoded updates to the same state as applying them sequentially', () => {
     const first = createNoteDoc(noteId, 'начало');
     const second = createNoteDoc(noteId);
@@ -67,6 +100,36 @@ describe('Yjs note documents', () => {
 
     expect(getText(merged)).toBe(getText(sequential));
     expect(encodeStateVector(merged)).toEqual(encodeStateVector(sequential));
+  });
+
+  it('reconstructs the same document from updates in any order', () => {
+    const initial = createNoteDoc(noteId, 'Основа');
+    const initialUpdate = encodeFullState(initial);
+    const initialVector = encodeStateVector(initial);
+    const left = createNoteDoc(noteId);
+    const right = createNoteDoc(noteId);
+    applyUpdate(left, initialUpdate);
+    applyUpdate(right, initialUpdate);
+    left.clientID = 0x333;
+    right.clientID = 0x444;
+    left.getText(NOTE_CONTENT_TYPE).insert(6, ' 🐈');
+    right.getText(NOTE_CONTENT_TYPE).insert(6, ' — заметка');
+    const leftUpdate = encodeDiff(left, initialVector);
+    const rightUpdate = encodeDiff(right, initialVector);
+
+    const forward = docFromUpdates(noteId, [
+      initialUpdate,
+      leftUpdate,
+      rightUpdate,
+    ]);
+    const reversed = docFromUpdates(noteId, [
+      rightUpdate,
+      leftUpdate,
+      initialUpdate,
+    ]);
+
+    expect(getText(forward)).toBe(getText(reversed));
+    expect(encodeStateVector(forward)).toEqual(encodeStateVector(reversed));
   });
 
   it('makes repeated application of the same update idempotent', () => {

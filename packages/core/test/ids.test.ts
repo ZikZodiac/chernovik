@@ -23,21 +23,36 @@ describe('note IDs', () => {
   it('increments the UUIDv7 counter monotonically within one millisecond', () => {
     const clock = { now: () => 1_700_000_000_000 };
     const random = fixedRandom(0);
-    const ids = Array.from({ length: 4 }, () => generateNoteId(clock, random));
+    const ids = Array.from({ length: 100 }, () =>
+      generateNoteId(clock, random),
+    );
 
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('keeps IDs monotonic if the injected clock moves backwards', () => {
+  it('keeps IDs monotonic and holds the last timestamp if the clock moves backwards', () => {
     let timestamp = 1_700_000_000_001;
     const clock = { now: () => timestamp };
     const random = fixedRandom(0);
     const first = generateNoteId(clock, random);
     timestamp -= 1;
     const second = generateNoteId(clock, random);
+    const third = generateNoteId(clock, random);
 
     expect(second > first).toBe(true);
+    expect(third > second).toBe(true);
+    expect(getTimestamp(second)).toBe(getTimestamp(first));
+  });
+
+  it('advances the UUIDv7 timestamp when the monotonic counter overflows', () => {
+    const clock = { now: () => 1_700_000_000_000 };
+    const random = fixedRandom(0xff);
+    const first = generateNoteId(clock, random);
+    const second = generateNoteId(clock, random);
+
+    expect(second > first).toBe(true);
+    expect(getTimestamp(second)).toBe(getTimestamp(first) + 1);
   });
 
   it('rejects IDs that are not lowercase UUIDv7 values', () => {
@@ -46,3 +61,7 @@ describe('note IDs', () => {
     expect(isNoteId('018bcfe5-6800-4000-8000-000000000001')).toBe(false);
   });
 });
+
+function getTimestamp(id: string): number {
+  return Number.parseInt(`${id.slice(0, 8)}${id.slice(9, 13)}`, 16);
+}

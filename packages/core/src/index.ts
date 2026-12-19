@@ -11,8 +11,8 @@ export {
   getText,
   mergeUpdates,
 } from './note-doc.js';
-export { replaceRanges } from './text-edit.js';
-export type { TextEdit } from './text-edit.js';
+export { replaceRanges, TextEditError } from './text-edit.js';
+export type { TextEdit, TextEditErrorCode } from './text-edit.js';
 
 export type Entitlement = {
   plan: 'free' | 'pro';
