@@ -1,3 +1,19 @@
+export { generateNoteId, isNoteId } from './ids.js';
+export type { Clock, RandomSource } from './ids.js';
+export {
+  NOTE_CONTENT_TYPE,
+  applyUpdate,
+  createNoteDoc,
+  docFromUpdates,
+  encodeDiff,
+  encodeFullState,
+  encodeStateVector,
+  getText,
+  mergeUpdates,
+} from './note-doc.js';
+export { replaceRanges } from './text-edit.js';
+export type { TextEdit } from './text-edit.js';
+
 export type Entitlement = {
   plan: 'free' | 'pro';
   source: 'none' | 'local' | 'server';
