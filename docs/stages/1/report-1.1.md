@@ -124,7 +124,7 @@ git diff --check
 - `bash -n scripts/schema-compat-3.27.sh` — успешно.
 - `bash scripts/schema-compat-3.27.sh` — успешно: версия 3.27 создала схему и прошла поисковые smoke-тесты; версия 3.26 ожидаемо отклонила `remove_diacritics = 2`.
 - Поиск упоминаний снятой версии вне истории и `CHANGELOG.md` — пустой результат.
-- CI run будет указан после push.
+- GitHub Actions run [`50528975044`](https://github.com/ZikZodiac/chernovik/actions/runs/50528975044) — `ts`, `android`, `schema-compat-3.27`, `ci-ok` успешно.
 
 ## Отклонения и принятые решения
 
