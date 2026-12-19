@@ -1,4 +1,4 @@
-import type { SyntaxNode } from '@lezer/common';
+import type { SyntaxNode, Tree } from '@lezer/common';
 import {
   isProtected,
   markdownParser,
@@ -45,9 +45,12 @@ export function extractMetadata(text: string): NoteMetadata {
   const tags: NoteMetadata['tags'] = [];
   const links: NoteMetadata['links'] = [];
 
-  visit(tree.topNode, (node) => {
+  visit(tree, (node) => {
     if (HEADING_NODE_NAMES.has(node.name)) {
       headings.push(node);
+    }
+    if (node.name !== TAG_NODE_NAME && node.name !== WIKI_LINK_NODE_NAME) {
+      return;
     }
     if (isProtected(node)) {
       return;
@@ -130,11 +133,11 @@ export function extractMetadata(text: string): NoteMetadata {
   };
 }
 
-function visit(node: SyntaxNode, callback: (node: SyntaxNode) => void): void {
-  callback(node);
-  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-    visit(child, callback);
-  }
+function visit(tree: Tree, callback: (node: SyntaxNode) => void): void {
+  const cursor = tree.cursor();
+  do {
+    callback(cursor.node);
+  } while (cursor.next());
 }
 
 function collapseWhitespace(value: string): string {
