@@ -1,0 +1,15 @@
+{
+  "title": "текст #текст",
+  "excerpt": "текст #текст",
+  "tags": [
+    {
+      "key": "текст",
+      "display": "текст",
+      "from": 20,
+      "to": 26
+    }
+  ],
+  "links": [],
+  "wordCount": 2,
+  "charCount": 12
+}

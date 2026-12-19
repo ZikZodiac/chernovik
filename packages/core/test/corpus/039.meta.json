@@ -1,0 +1,15 @@
+{
+  "title": "тег #внутри",
+  "excerpt": "[[тег #внутри]]",
+  "tags": [],
+  "links": [
+    {
+      "target": "тег #внутри",
+      "targetKey": "тег #внутри",
+      "from": 0,
+      "to": 15
+    }
+  ],
+  "wordCount": 2,
+  "charCount": 11
+}

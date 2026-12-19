@@ -1,0 +1,15 @@
+{
+  "title": "Моя заметка",
+  "excerpt": "[[Моя заметка]]",
+  "tags": [],
+  "links": [
+    {
+      "target": "Моя   заметка",
+      "targetKey": "моя заметка",
+      "from": 14,
+      "to": 31
+    }
+  ],
+  "wordCount": 4,
+  "charCount": 23
+}

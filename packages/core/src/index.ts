@@ -13,6 +13,26 @@ export {
 } from './note-doc.js';
 export { replaceRanges, TextEditError } from './text-edit.js';
 export type { TextEdit, TextEditErrorCode } from './text-edit.js';
+export {
+  extractMetadata,
+  foldForSearch,
+  normalizeKey,
+} from './markdown/metadata.js';
+export type { NoteMetadata } from './markdown/metadata.js';
+export {
+  INVALID_WIKI_LINK_NODE_NAME,
+  isProtected,
+  markdownParser,
+  tagExtension,
+  TAG_MARK_NODE_NAME,
+  TAG_NODE_NAME,
+  wikiLinkExtension,
+  WIKI_LINK_MARK_NODE_NAME,
+  WIKI_LINK_NODE_NAME,
+  WIKI_LINK_TARGET_NODE_NAME,
+} from './markdown/parser.js';
+export { toPlainText } from './markdown/plain-text.js';
+export type { PlainTextMode, PlainTextOptions } from './markdown/plain-text.js';
 
 export type Entitlement = {
   plan: 'free' | 'pro';

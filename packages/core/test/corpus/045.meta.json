@@ -1,0 +1,22 @@
+{
+  "title": "Заголовок",
+  "excerpt": "#тег [[цель]]",
+  "tags": [
+    {
+      "key": "тег",
+      "display": "тег",
+      "from": 13,
+      "to": 17
+    }
+  ],
+  "links": [
+    {
+      "target": "цель",
+      "targetKey": "цель",
+      "from": 18,
+      "to": 26
+    }
+  ],
+  "wordCount": 3,
+  "charCount": 19
+}
