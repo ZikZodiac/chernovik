@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: частично. Модель, API и тесты реализованы; все TypeScript-проверки проходят. Полный CI не подтверждён: локальная Android-сборка не стартовала без Android SDK, удалённый workflow для этой ветки не запускался.
+Статус: частично. Полный набор CI-проверок TypeScript и Android прошёл локально. Удалённый GitHub Actions workflow для этой ветки не запускался.
 
 ## Что сделано
 
@@ -49,6 +49,8 @@ pnpm build
 Для Android CI:
 
 ```sh
+export ANDROID_HOME=/home/void/Android/Sdk
+export ANDROID_SDK_ROOT=/home/void/Android/Sdk
 cd apps/android
 ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest \
@@ -64,8 +66,8 @@ cd apps/android
 - `pnpm tokens:check` — успешно; сгенерированные токены совпадают с исходными.
 - `pnpm test` — успешно: core 4 файла / 16 тестов, остальные пакеты также прошли.
 - `pnpm build` — успешно для всех четырёх TypeScript-пакетов.
+- Android Gradle build, unit tests и lint для обоих flavors — успешно (`BUILD SUCCESSFUL`; 107 actionable tasks, 2 выполнены, остальные актуальны). SDK найден в `/home/void/Android/Sdk`; для запуска были выставлены `ANDROID_HOME` и `ANDROID_SDK_ROOT`.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно; Google-зависимости в RuStore не найдены.
-- Android Gradle-команда выше — не выполнена: `SDK location not found`; `ANDROID_HOME` и `apps/android/local.properties` не настроены.
 - Удалённый GitHub Actions CI не запускался, так как ветка не отправлялась и PR не создавался.
 - `git clean -xfd` не выполнялся: команда удаляет все игнорируемые и неотслеживаемые файлы в рабочем дереве.
 
