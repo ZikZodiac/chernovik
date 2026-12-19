@@ -32,27 +32,27 @@
 
 ## Изменённые файлы
 
-Снимок `git diff --stat main` на коммите `bd7f895`, до этого обновления результатов измерений:
+Снимок `git diff --stat main` на коммите `cca1183`, до этого обновления отчёта:
 
 ```text
  .github/workflows/ci.yml                   |  43 +++-
- CHANGELOG.md                               |   3 +
+ CHANGELOG.md                               |   4 +
  docs/adr/0003-note-data-model.md           |  21 ++
  docs/adr/0004-update-log-and-compaction.md |  23 ++
  docs/adr/0005-sqlite-schema.md             |  77 ++++++
- docs/contracts/markdown-metadata.md        | 173 +++++++++++++
+ docs/contracts/markdown-metadata.md        | 175 +++++++++++++
  docs/contracts/tag-operations.md           |  38 +++
  docs/contracts/wiki-link-rename.md         |  15 ++
  docs/decisions.md                          |  19 +-
  docs/plan.md                               |   6 +-
  docs/spec.md                               |   4 +-
- docs/stages/1/report-1.1.md                | 121 +++++++++
+ docs/stages/1/report-1.1.md                | 123 +++++++++
  packages/core/schema.sql                  | 148 +++++++++++
  packages/core/src/index.ts                |  28 +++
  packages/core/test/schema.test.ts         | 387 +++++++++++++++++++++++++++++
  scripts/check-schema-sqlite-3.22.mjs      | 159 ++++++++++++
  scripts/schema-compat-3.27.sh              | 102 ++++++++
- 17 files changed, 1353 insertions(+), 14 deletions(-)
+ 17 files changed, 1358 insertions(+), 14 deletions(-)
 ```
 
 ## Как проверить
@@ -84,7 +84,7 @@ git diff --check
 - SHA-256 архивов: SQLite 3.22.0 — `0db7cb47613475c5060ce47ad24dc73875cddeda4d13196ab3a98b356326ac72`; 3.26.0 — `2ac2ac24bdd63229fc1f7b00ddc4fd497a97448c2cc4ca067d600be53ce56ea5`; 3.27.0 — `7e4f294e01fe693e406402349367617ecf5cd0dcb7cb92b3d04d327f7e69dfb6`.
 - FTS5-измерения выполнены тестом `node:sqlite` на SQLite 3.54.1; значения перечислены в ADR-0005. `ёж` не находит `Ёж`, `мои` не находит `мой`, `cafe` находит `Café`, регистр и префикс работают; экранированная пунктуация не вызывает ошибки.
 - По результатам FTS-измерений принято: `Ё → Е` и `ё → е` применяется к `search_text` и пользовательскому запросу; исходный текст и ключи остаются без изменений.
-- GitHub Actions run [`50525341914`](https://github.com/ZikZodiac/chernovik/actions/runs/50525341914): `ts`, `android`, `schema-compat`, `ci-ok` — success.
+- GitHub Actions run [`50526247640`](https://github.com/ZikZodiac/chernovik/actions/runs/50526247640): `ts`, `android`, `schema-compat`, `ci-ok` — success.
 - `git diff --check` — успешно.
 
 ## Отклонения и принятые решения
@@ -108,10 +108,11 @@ git diff --check
 
 ## Git
 
-Снимок на коммите `bd7f895`, до этого обновления отчёта:
+Снимок на коммите `cca1183`, до этого обновления отчёта:
 
 ```text
 git log --oneline main..HEAD
+cca1183 docs(core): record FTS search normalization decision
 bd7f895 docs(stage-1): report 1.1b review corrections
 a964944 fix(core): align data contracts with review
 918fa1a docs(stage-1): record final schema CI result
