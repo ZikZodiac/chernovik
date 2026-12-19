@@ -178,11 +178,30 @@ describe('Markdown metadata', () => {
     );
   });
 
-  it('records current leading BOM title and tag-boundary behavior', () => {
+  it('ignores one leading BOM only when checking the tag boundary', () => {
     const metadata = extractMetadata('\uFEFF#тег');
+    const withoutBom = extractMetadata('#тег');
 
-    expect(metadata.title).toBe('#тег');
-    expect(metadata.tags).toEqual([]);
+    expect(metadata).toMatchObject({
+      title: '#тег',
+      excerpt: '#тег',
+      tags: [{ key: 'тег', display: 'тег', from: 1, to: 5 }],
+      wordCount: 1,
+      charCount: 4,
+    });
+    expect({
+      title: metadata.title,
+      excerpt: metadata.excerpt,
+      wordCount: metadata.wordCount,
+      charCount: metadata.charCount,
+    }).toEqual({
+      title: withoutBom.title,
+      excerpt: withoutBom.excerpt,
+      wordCount: withoutBom.wordCount,
+      charCount: withoutBom.charCount,
+    });
+    expect(extractMetadata('\uFEFF\uFEFF#тег').tags).toEqual([]);
+    expect(extractMetadata('а\uFEFF#тег').tags).toEqual([]);
   });
 
   it('separates table cells with spaces in the search projection', () => {

@@ -126,6 +126,10 @@ function hasTagBoundary(context: InlineContext, position: number): boolean {
   }
 
   const previous = context.char(position - 1);
+  if (position === 1 && previous === 0xfeff) {
+    // Ignore only a single BOM at source offset 0 for the line-start boundary.
+    return true;
+  }
   if (!Number.isFinite(previous) || previous < 0) {
     return true;
   }
