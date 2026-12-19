@@ -9,6 +9,7 @@
 
 ### Добавлено
 
+- GitHub Actions CI для TypeScript-пакетов, сгенерированных токенов и Android flavors; Dependabot и шаблон pull request.
 - Android-каркас на Kotlin и Compose с flavors RuStore/Google Play, no-op интерфейсами магазинов и экраном проверки дизайн-токенов.
 - Единые дизайн-токены CSS, TypeScript и Compose с контрастными текстовыми цветами, состояниями акцента и семантическими статусами.
 - Начальный каркас pnpm-монорепозитория и документы для работы агентов.
