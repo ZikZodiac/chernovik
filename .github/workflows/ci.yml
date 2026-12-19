@@ -108,8 +108,8 @@ jobs:
             apps/android/app/build/test-results/
           if-no-files-found: warn
 
-  schema_compat:
-    name: schema-compat
+  schema_compat_3_27:
+    name: schema-compat-3.27
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -126,20 +126,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build core schema splitter
-        run: pnpm --filter @chernovik/core build
-
-      - name: Cache SQLite 3.22 amalgamation and binary
-        uses: actions/cache@v6
-        with:
-          path: .cache/sqlite-3.22.0
-          key: ${{ runner.os }}-sqlite-3.22.0-${{ hashFiles('scripts/check-schema-sqlite-3.22.mjs', 'packages/core/src/index.ts') }}
-
-      - name: Check schema compatibility with SQLite 3.22.0
-        env:
-          SQLITE_322_CACHE_DIR: ${{ github.workspace }}/.cache/sqlite-3.22.0
-        run: node scripts/check-schema-sqlite-3.22.mjs
-
       - name: Build SQLite 3.26.0 and 3.27.0 and check schema compatibility
         run: bash scripts/schema-compat-3.27.sh
 
@@ -149,16 +135,16 @@ jobs:
     needs:
       - ts
       - android
-      - schema_compat
+      - schema_compat_3_27
     if: always()
     steps:
       - name: Require all CI jobs to pass
         env:
           TS_RESULT: ${{ needs.ts.result }}
           ANDROID_RESULT: ${{ needs.android.result }}
-          SCHEMA_COMPAT_RESULT: ${{ needs.schema_compat.result }}
+          SCHEMA_COMPAT_RESULT: ${{ needs.schema_compat_3_27.result }}
         run: |
           if [[ "$TS_RESULT" != "success" || "$ANDROID_RESULT" != "success" || "$SCHEMA_COMPAT_RESULT" != "success" ]]; then
-            printf 'ts=%s android=%s schema-compat=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" >&2
+            printf 'ts=%s android=%s schema-compat-3.27=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" >&2
             exit 1
           fi

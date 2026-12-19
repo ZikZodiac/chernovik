@@ -14,6 +14,7 @@ CREATE TABLE notes (
   is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
   is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
   trashed_at INTEGER,
+  search_title TEXT NOT NULL DEFAULT '',
   search_text TEXT NOT NULL DEFAULT '',
   search_tags TEXT NOT NULL DEFAULT ''
 );
@@ -116,7 +117,7 @@ CREATE TABLE settings (
 --#
 
 CREATE VIRTUAL TABLE notes_fts USING fts5(
-  title,
+  search_title,
   search_text,
   search_tags,
   content='notes',
@@ -127,22 +128,22 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
 --#
 
 CREATE TRIGGER notes_fts_insert AFTER INSERT ON notes BEGIN
-  INSERT INTO notes_fts (rowid, title, search_text, search_tags)
-  VALUES (new.fts_id, new.title, new.search_text, new.search_tags);
+  INSERT INTO notes_fts (rowid, search_title, search_text, search_tags)
+  VALUES (new.fts_id, new.search_title, new.search_text, new.search_tags);
 END;
 --#
 
 CREATE TRIGGER notes_fts_delete AFTER DELETE ON notes BEGIN
-  INSERT INTO notes_fts (notes_fts, rowid, title, search_text, search_tags)
-  VALUES ('delete', old.fts_id, old.title, old.search_text, old.search_tags);
+  INSERT INTO notes_fts (notes_fts, rowid, search_title, search_text, search_tags)
+  VALUES ('delete', old.fts_id, old.search_title, old.search_text, old.search_tags);
 END;
 --#
 
 CREATE TRIGGER notes_fts_update
-AFTER UPDATE OF title, search_text, search_tags ON notes BEGIN
-  INSERT INTO notes_fts (notes_fts, rowid, title, search_text, search_tags)
-  VALUES ('delete', old.fts_id, old.title, old.search_text, old.search_tags);
-  INSERT INTO notes_fts (rowid, title, search_text, search_tags)
-  VALUES (new.fts_id, new.title, new.search_text, new.search_tags);
+AFTER UPDATE OF search_title, search_text, search_tags ON notes BEGIN
+  INSERT INTO notes_fts (notes_fts, rowid, search_title, search_text, search_tags)
+  VALUES ('delete', old.fts_id, old.search_title, old.search_text, old.search_tags);
+  INSERT INTO notes_fts (rowid, search_title, search_text, search_tags)
+  VALUES (new.fts_id, new.search_title, new.search_text, new.search_tags);
 END;
 --#

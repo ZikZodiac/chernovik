@@ -131,6 +131,39 @@ describe('SQLite schema', () => {
     }
   });
 
+  it('searches folded title and tag projections and updates the title projection', () => {
+    const database = createDatabase();
+    try {
+      database
+        .prepare(
+          `INSERT INTO notes (
+            id, title, created_at, updated_at, search_title, search_text, search_tags
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('folded-search-note', 'Ёж', 1, 1, 'Еж', 'мой', 'елка');
+
+      const countMatches = (query: string) =>
+        database
+          .prepare(
+            'SELECT count(*) AS count FROM notes_fts WHERE notes_fts MATCH ?',
+          )
+          .get(query)?.count ?? 0;
+
+      expect(countMatches('еж')).toBe(1);
+      expect(countMatches('елка')).toBe(1);
+      expect(countMatches('мои')).toBe(0);
+
+      database
+        .prepare('UPDATE notes SET search_title = ? WHERE id = ?')
+        .run('другой', 'folded-search-note');
+
+      expect(countMatches('еж')).toBe(0);
+      expect(countMatches('другой')).toBe(1);
+    } finally {
+      database.close();
+    }
+  });
+
   it('measures raw FTS5 matching before search folding and safely quotes punctuation-only queries', () => {
     const database = createDatabase();
     try {
