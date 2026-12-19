@@ -1,4 +1,4 @@
-export { generateNoteId, isNoteId } from './ids.js';
+export { createNoteIdGenerator, isNoteId } from './ids.js';
 export type { Clock, RandomSource } from './ids.js';
 export {
   NOTE_CONTENT_TYPE,
@@ -12,6 +12,7 @@ export {
   mergeUpdates,
 } from './note-doc.js';
 export { replaceRanges, TextEditError } from './text-edit.js';
+export type { TextEdit, TextEditErrorCode } from './text-edit.js';
 
 export type Entitlement = {
   plan: 'free' | 'pro';
