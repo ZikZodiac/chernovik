@@ -55,6 +55,11 @@ export interface AppendUpdateOptions {
   touch?: boolean;
 }
 
+export interface CreateNoteOptions {
+  createdAt?: number;
+  updatedAt?: number;
+}
+
 export interface AppendUpdateResult {
   changed: boolean;
   textChanged: boolean;
@@ -164,9 +169,27 @@ export class NoteStore {
     return this.driver.transaction(fn);
   }
 
-  createNote(initialText = ''): string {
+  createNote(initialText = '', options: CreateNoteOptions = {}): string {
+    const fallbackTimestamp =
+      options.createdAt === undefined || options.updatedAt === undefined
+        ? this.now()
+        : undefined;
+    const createdAt = options.createdAt ?? fallbackTimestamp;
+    const updatedAt = options.updatedAt ?? fallbackTimestamp;
+    if (
+      createdAt === undefined ||
+      updatedAt === undefined ||
+      !Number.isSafeInteger(createdAt) ||
+      createdAt < 0 ||
+      !Number.isSafeInteger(updatedAt) ||
+      updatedAt < createdAt
+    ) {
+      throw new RangeError(
+        'Note timestamps must be non-negative safe integers with updatedAt >= createdAt.',
+      );
+    }
+
     const id = this.generateId();
-    const timestamp = this.now();
     const doc = createNoteDoc(id, initialText);
     const update = encodeFullState(doc);
     const metadata = extractMetadata(initialText);
@@ -184,8 +207,8 @@ export class NoteStore {
           metadata.title,
           metadata.titleKey,
           metadata.excerpt,
-          timestamp,
-          timestamp,
+          createdAt,
+          updatedAt,
           metadata.searchTitle,
           metadata.searchText,
           metadata.searchTags,
@@ -195,7 +218,7 @@ export class NoteStore {
           `INSERT INTO note_updates (note_id, sequence, update_blob, created_at)
            VALUES (?, ?, ?, ?)`,
         )
-        .run(id, 1, update, timestamp);
+        .run(id, 1, update, createdAt);
       this.replaceTags(id, metadata);
       this.replaceLinks(id, metadata);
     });
