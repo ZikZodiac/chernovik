@@ -61,7 +61,9 @@ export ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 - `pnpm --filter @chernovik/core test` — 14 файлов, 268 тестов пройдены.
 - TypeScript spike проверен командой `pnpm --filter @chernovik/editor exec tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --strict --noUncheckedIndexedAccess --lib ES2022,DOM,DOM.Iterable ../../apps/android/spikes/src/vite-env.d.ts ../../apps/android/spikes/src/benchmark.ts ../../apps/android/spikes/src/bridge-driver.ts` — код 0.
 - `pnpm exec eslint apps/android/spikes/src/benchmark.ts apps/android/spikes/src/bridge-driver.ts` — код 0; Android lint XML не содержит issues.
-- Targeted `prettier --check` для изменённых Markdown/TS/HTML/JS — прошёл; `git diff --check` — ошибок нет.
+- `pnpm format:check` — прошёл после исправления форматирования `apps/android/spikes/bench/node-run.mjs`, выявленного первым запуском CI; `git diff --check` — ошибок нет.
+- PR [#18](https://github.com/ZikZodiac/chernovik/pull/18) открыт с базой `main`, не слит. Итоговый [CI run](https://github.com/ZikZodiac/chernovik/actions/runs/50677549132) зелёный: `ts`, `android`, `schema-compat-3.27`, `editor-e2e`, `ci-ok` — `pass`. Сводка проверок: [PR checks](https://github.com/ZikZodiac/chernovik/pull/18/checks).
+- `./apps/android/gradlew -p apps/android projects --console=plain` без Gradle property — `BUILD SUCCESSFUL`; в дереве только `:app`, проекта `:spikes` нет. Android job в CI тоже прошёл с командой только для `:app` и без `-PincludeAndroidSpikes`.
 - System SQLite эмулятора не содержит FTS5 (`no such module: fts5`). Для одинакового workload во всех трёх runtime применена обычная таблица с поисковыми проекциями; FTS5-поиск и пересчёт полного FTS5-индекса не проверялись.
 - Проверка Android 8–10 и физического устройства не проводилась: доступен только API 36 AVD. Среда не подтвердила доступность системных образов API 26–29.
 - `pnpm lint`, общий `pnpm format:check`, полный `pnpm test` и общий `pnpm build` не запускались. Core tests, targeted formatting/typecheck, Node runner и обе Android flavor-сборки проверены отдельно.
@@ -71,7 +73,8 @@ export ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 - Заданный синхронный `SqlDriver` нельзя напрямую реализовать поверх асинхронного WebView bridge. Для измерения границ использован sync callback bridge; он не является целевой архитектурой. ADR выбирает WebView + будущий асинхронный batch API с атомарным native commit и version check.
 - В SQLite spike-схеме FTS5 заменён обычной таблицей, поскольку SQLite эмулятора не поддерживает FTS5. Релизная БД должна использовать FTS5 согласно ADR-0005.
 - Быстрая сборка Gradle не включает `:spikes`; экспериментальная сборка требует явного `-PincludeAndroidSpikes=true`.
-- PR не создавался и не сливался.
+- Первый CI run обнаружил только несоответствие Prettier в Node runner; файл отформатирован, повторный CI прошёл полностью.
+- PR #18 создан и оставлен открытым; слияние не выполнялось.
 
 ## Не сделано
 
