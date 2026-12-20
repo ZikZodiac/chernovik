@@ -1,5 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -113,6 +113,36 @@ describe('Markdown import and export', () => {
     expect(
       Array.from(basename(longPath ?? '').replace(/\.md$/u, '')).length,
     ).toBe(120);
+
+    const nulId = store.createNote(`# NUL${'.'.repeat(150)}`);
+    const nulPath = await exportNote(store, nulId, port, directory);
+    expect(basename(nulPath ?? '')).toBe('_NUL.md');
+
+    const comTitle = `COM1.${'c'.repeat(130)}`;
+    const comId = store.createNote(`# ${comTitle}`);
+    const comPath = await exportNote(store, comId, port, directory);
+    const comFilename = basename(comPath ?? '').replace(/\.md$/u, '');
+    expect(comFilename.startsWith('_COM1.')).toBe(true);
+    expect(Array.from(comFilename)).toHaveLength(120);
+
+    const duplicateTitle = 'z'.repeat(130);
+    const duplicateIds = [
+      store.createNote(`# ${duplicateTitle}`),
+      store.createNote(`# ${duplicateTitle}`),
+      store.createNote(`# ${duplicateTitle}`),
+    ];
+    const duplicatePaths: string[] = [];
+    for (const id of duplicateIds) {
+      duplicatePaths.push((await exportNote(store, id, port, directory)) ?? '');
+    }
+    const duplicateNames = duplicatePaths.map((path) =>
+      basename(path).replace(/\.md$/u, ''),
+    );
+    expect(duplicateNames.map((name) => Array.from(name).length)).toEqual([
+      120, 120, 120,
+    ]);
+    expect(duplicateNames[1]).toBe(`${'z'.repeat(116)} (2)`);
+    expect(duplicateNames[2]).toBe(`${'z'.repeat(116)} (3)`);
 
     const firstCase = store.createNote('# Duplicate');
     const secondCase = store.createNote('# duplicate');
@@ -307,6 +337,27 @@ describe('Markdown import and export', () => {
     }
     expect(store.listNotes({ filter: 'all' }).notes).toHaveLength(1);
   });
+
+  it('lists files once for a single export and at most once for 2,000 notes', async () => {
+    const { store: singleStore } = createStore();
+    const singleNote = singleStore.createNote('# Single');
+    const singlePort = new CountingMemoryFileSystemPort();
+    await exportNote(singleStore, singleNote, singlePort, '/memory/single');
+    expect(singlePort.listFilesCalls).toBe(1);
+
+    const { store } = createStore();
+    for (let index = 0; index < 2_000; index += 1) {
+      store.createNote(`# Bulk note ${index}`);
+    }
+    const port = new CountingMemoryFileSystemPort();
+    const startedAt = performance.now();
+    const exported = await exportAll(store, port, '/memory/bulk');
+    const elapsedMilliseconds = performance.now() - startedAt;
+
+    expect(exported).toHaveLength(2_000);
+    expect(port.listFilesCalls).toBe(1);
+    expect(elapsedMilliseconds).toBeLessThan(5_000);
+  });
 });
 
 function createStore(): { driver: NodeSqliteDriver; store: NoteStore } {
@@ -335,4 +386,47 @@ function createTemporaryDirectory(): string {
 
 function normalizeText(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes).replace(/\r\n/gu, '\n');
+}
+
+class CountingMemoryFileSystemPort implements FileSystemPort {
+  private readonly files = new Map<string, Uint8Array>();
+  listFilesCalls = 0;
+
+  async readFile(path: string): Promise<Uint8Array> {
+    const bytes = this.files.get(path);
+    if (bytes === undefined) {
+      throw new Error(`Missing test file: ${path}`);
+    }
+    return bytes;
+  }
+
+  async writeFile(path: string, bytes: Uint8Array): Promise<void> {
+    this.files.set(path, bytes);
+  }
+
+  async listFiles(directory: string): Promise<readonly string[]> {
+    this.listFilesCalls += 1;
+    return [...this.files.keys()]
+      .filter((path) => dirname(path) === directory)
+      .map((path) => basename(path));
+  }
+
+  async stat(): Promise<{ mtime: number }> {
+    return { mtime: 0 };
+  }
+
+  async mkdir(): Promise<void> {}
+
+  async rename(from: string, to: string): Promise<void> {
+    const bytes = this.files.get(from);
+    if (bytes === undefined) {
+      throw new Error(`Missing temporary file: ${from}`);
+    }
+    this.files.set(to, bytes);
+    this.files.delete(from);
+  }
+
+  async removeFile(path: string): Promise<void> {
+    this.files.delete(path);
+  }
 }

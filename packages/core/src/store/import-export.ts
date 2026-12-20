@@ -1,6 +1,6 @@
 import { getText } from '../note-doc.js';
 import { NoteNotFoundError } from './note-store.js';
-import type { NoteStore } from './note-store.js';
+import type { NoteRecord, NoteStore } from './note-store.js';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const MAX_FILENAME_CODE_POINTS = 120;
@@ -62,7 +62,20 @@ export async function exportNote(
     return undefined;
   }
 
-  const text = getText(store.loadDoc(id));
+  await port.mkdir(directory);
+  const usedNames = createUsedNames(await port.listFiles(directory));
+  return exportNoteWithNames(store, note, port, directory, options, usedNames);
+}
+
+async function exportNoteWithNames(
+  store: NoteStore,
+  note: NoteRecord,
+  port: FileSystemPort,
+  directory: string,
+  options: ExportOptions,
+  usedNames: Set<string>,
+): Promise<string> {
+  const text = getText(store.loadDoc(note.id));
   const content =
     options.includeFrontmatter === true
       ? formatFrontmatter(
@@ -75,9 +88,8 @@ export async function exportNote(
         )
       : text;
 
-  await port.mkdir(directory);
-  const existingFiles = await port.listFiles(directory);
-  const filename = uniqueFilename(note.title, existingFiles);
+  const filename = uniqueFilename(note.title, usedNames);
+  usedNames.add(filename.toLowerCase());
   const destination = joinPath(directory, filename);
   await writeExport(
     port,
@@ -85,6 +97,7 @@ export async function exportNote(
     filename,
     destination,
     encodeUtf8(content),
+    usedNames,
   );
   return destination;
 }
@@ -100,15 +113,23 @@ export async function exportAll(
       ? (['all', 'archive', 'trash'] as const)
       : (['all', 'archive'] as const);
   const exported: string[] = [];
+  await port.mkdir(directory);
+  const usedNames = createUsedNames(await port.listFiles(directory));
 
   for (const filter of filters) {
     let page = store.listNotes({ filter, sort: 'created', limit: 100 });
     while (true) {
       for (const note of page.notes) {
-        const path = await exportNote(store, note.id, port, directory, options);
-        if (path !== undefined) {
-          exported.push(path);
-        }
+        exported.push(
+          await exportNoteWithNames(
+            store,
+            note,
+            port,
+            directory,
+            options,
+            usedNames,
+          ),
+        );
       }
       if (page.nextCursor === undefined) {
         break;
@@ -199,6 +220,7 @@ async function writeExport(
   filename: string,
   destination: string,
   bytes: Uint8Array,
+  usedNames: Set<string>,
 ): Promise<void> {
   if (port.rename === undefined || port.removeFile === undefined) {
     try {
@@ -221,13 +243,11 @@ async function writeExport(
     return;
   }
 
-  const existing = new Set(
-    (await port.listFiles(directory)).map((file) => file.toLowerCase()),
-  );
   let temporaryFilename: string;
   do {
     temporaryFilename = `.${filename}.tmp-${temporaryFileSequence++}`;
-  } while (existing.has(temporaryFilename.toLowerCase()));
+  } while (usedNames.has(temporaryFilename.toLowerCase()));
+  usedNames.add(temporaryFilename.toLowerCase());
   const temporaryPath = joinPath(directory, temporaryFilename);
 
   try {
@@ -251,14 +271,16 @@ async function writeExport(
     throw new Error('Export write or rename failed.', {
       cause: writeOrRenameError,
     });
+  } finally {
+    usedNames.delete(temporaryFilename.toLowerCase());
   }
 }
 
-function uniqueFilename(
-  title: string,
-  existingFiles: readonly string[],
-): string {
-  const used = new Set(existingFiles.map((filename) => filename.toLowerCase()));
+function createUsedNames(existingFiles: readonly string[]): Set<string> {
+  return new Set(existingFiles.map((filename) => filename.toLowerCase()));
+}
+
+function uniqueFilename(title: string, usedNames: Set<string>): string {
   const base = sanitizeFilename(title);
   let suffixNumber = 1;
   while (true) {
@@ -269,9 +291,9 @@ function uniqueFilename(
         : truncateCodePoints(
             base,
             MAX_FILENAME_CODE_POINTS - Array.from(suffix).length,
-          ) + suffix;
+          ).replace(/[. ]+$/gu, '') + suffix;
     const filename = `${candidateBase}.md`;
-    if (!used.has(filename.toLowerCase())) {
+    if (!usedNames.has(filename.toLowerCase())) {
       return filename;
     }
     suffixNumber += 1;
@@ -279,18 +301,20 @@ function uniqueFilename(
 }
 
 function sanitizeFilename(title: string): string {
-  let filename = truncateCodePoints(
-    title.replace(INVALID_FILENAME_CHARACTERS, '_').replace(/[. ]+$/gu, ''),
-    MAX_FILENAME_CODE_POINTS,
-  );
-  filename = filename.replace(/[. ]+$/gu, '');
+  let filename = title
+    .replace(INVALID_FILENAME_CHARACTERS, '_')
+    .replace(/[. ]+$/gu, '');
   if (filename.length === 0) {
     filename = 'Без названия';
   }
   if (WINDOWS_RESERVED_NAME.test(filename)) {
     filename = `_${filename}`;
   }
-  return filename;
+  filename = truncateCodePoints(filename, MAX_FILENAME_CODE_POINTS).replace(
+    /[. ]+$/gu,
+    '',
+  );
+  return filename.length === 0 ? 'Без названия' : filename;
 }
 
 function truncateCodePoints(value: string, maximum: number): string {
