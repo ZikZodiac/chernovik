@@ -23,6 +23,12 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'editor-host',
+          include: ['test/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
           name: 'desktop',
           include: ['test/**/*.test.ts'],
         },

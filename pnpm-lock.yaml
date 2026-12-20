@@ -266,6 +266,22 @@ importers:
         specifier: 8.4.4
         version: 8.4.4
 
+  packages/editor-host:
+    dependencies:
+      '@chernovik/core':
+        specifier: workspace:*
+        version: link:../core
+      '@chernovik/editor':
+        specifier: workspace:*
+        version: link:../editor
+      yjs:
+        specifier: 13.6.27
+        version: 13.6.27
+    devDependencies:
+      vite:
+        specifier: 8.4.4
+        version: 8.4.4
+
   packages/tokens: {}
 
 packages:

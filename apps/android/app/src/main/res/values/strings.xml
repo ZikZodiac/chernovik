@@ -13,4 +13,20 @@
     <string name="color_warning">Предупреждение</string>
     <string name="color_error">Ошибка</string>
     <string name="color_info">Информация</string>
+    <string name="action_bold">Жирный</string>
+    <string name="action_italic">Курсив</string>
+    <string name="action_heading">Заголовок</string>
+    <string name="action_list">Список</string>
+    <string name="action_checklist">Чекбокс</string>
+    <string name="action_undo">Отмена</string>
+    <string name="action_redo">Повтор</string>
+    <string name="action_theme">Тема</string>
+    <string name="action_diagnostics">Диагностика</string>
+    <string name="action_back">Назад</string>
+    <string name="action_copy_report">Скопировать отчёт</string>
+    <string name="action_insert_20k">Вставить заметку 20 000 знаков</string>
+    <string name="action_insert_50k">Вставить 50 000 знаков</string>
+    <string name="action_clear_journal">Очистить журнал</string>
+    <string name="action_compact">Сжать журнал</string>
+    <string name="action_self_test">Самотест</string>
 </resources>

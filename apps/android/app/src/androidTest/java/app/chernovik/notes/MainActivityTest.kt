@@ -11,8 +11,8 @@ class MainActivityTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun screenShowsAppNameAndStoreFlavor() {
-        composeRule.onNodeWithText("Черновик").assertIsDisplayed()
-        composeRule.onNodeWithText("Сборка: ${BuildConfig.STORE}").assertIsDisplayed()
+    fun editorScreenShowsCommandBar() {
+        composeRule.onNodeWithText("Жирный").assertIsDisplayed()
+        composeRule.onNodeWithText("Диагностика").assertIsDisplayed()
     }
 }

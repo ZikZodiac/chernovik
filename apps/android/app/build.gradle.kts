@@ -42,6 +42,7 @@ android {
 
     sourceSets.named("main") {
         kotlin.directories.add("../../../packages/tokens/generated/kotlin")
+        assets.srcDir("build/generated/editor-assets")
     }
 
     compileOptions {
@@ -75,9 +76,29 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.webkit)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.junit)
+}
+
+val syncEditorAssets by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Build editor-host and copy its dist assets for Android"
+    val repositoryRoot = layout.projectDirectory.dir("../../..")
+    workingDir(repositoryRoot)
+    doFirst {
+        layout.projectDirectory.dir("build/generated/editor-assets/editor-assets").asFile.mkdirs()
+    }
+    commandLine(
+        "sh",
+        "-lc",
+        "command -v pnpm >/dev/null 2>&1 || { echo 'pnpm not found; install pnpm 12.29.0' >&2; exit 1; }; pnpm --filter @chernovik/editor-host build || { echo 'editor-host build failed' >&2; exit 1; }; cp -R packages/editor-host/dist/. apps/android/app/build/generated/editor-assets/editor-assets/",
+    )
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncEditorAssets)
 }
