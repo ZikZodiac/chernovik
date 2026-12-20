@@ -2,9 +2,10 @@
 
 ## Итог
 
-Статус: **частично** — прототип проверен на доступном эмуляторе API 36, полный
-самотест пройден. CI для исходного PR SHA был зелёным; новые изменения ещё
-нужно отправить и проверить в CI. PR не слит.
+Статус: **готово** — критерии эмулятора пройдены на доступном API 36, полный
+самотест пройден, а все обязательные CI jobs прошли на кодовом коммите
+`9aba6fa`. PR остаётся открытым и не слит. Физическое устройство и старые
+WebView остаются для отдельной проверки.
 
 ## Что сделано
 
@@ -90,8 +91,53 @@ world`. Вместо `adb shell am kill <package>` использован PID-в
 
 ## Изменённые файлы
 
-Вывод `git diff --stat` относительно `main` и перечень коммитов будут обновлены
-после отправки финальных изменений.
+Изменены TypeScript host/регрессионный тест, Android bridge/host/lifecycle/UI и
+тесты, ADR-0007, отчёт задачи и CHANGELOG.
+
+Снимок `git log --oneline origin/main..HEAD` перед финальным обновлением этого
+отчёта:
+
+```text
+9aba6fa fix(android): complete WebView prototype validation
+fb88305 docs(android): add stage 2.3 report details
+564c9f1 feat(android): add WebView editor prototype
+```
+
+`git diff --stat origin/main...HEAD`:
+
+```text
+ .github/workflows/ci.yml                           |  14 +
+ CHANGELOG.md                                       |   3 +
+ apps/android/README.md                             |  28 ++
+ apps/android/app/build.gradle.kts                  |  21 +
+ .../java/app/chernovik/notes/MainActivityTest.kt   |   6 +-
+ apps/android/app/src/main/AndroidManifest.xml      |   3 +-
+ .../main/java/app/chernovik/notes/MainActivity.kt  |  80 +++-
+ .../java/app/chernovik/notes/bridge/Protocol.kt    | 111 +++++
+ .../java/app/chernovik/notes/editor/EditorHost.kt  | 495 +++++++++++++++++++++
+ .../java/app/chernovik/notes/store/JournalStore.kt | 103 +++++
+ .../java/app/chernovik/notes/ui/ChernovikApp.kt    | 256 ++++++++---
+ apps/android/app/src/main/res/values/strings.xml   |  27 ++
+ .../chernovik/notes/bridge/ProtocolCodecTest.kt    |  33 ++
+ .../app/chernovik/notes/store/JournalRulesTest.kt  |  12 +
+ apps/android/gradle/libs.versions.toml             |   2 +
+ docs/adr/0007-android-bridge.md                    |  54 +++
+ docs/stages/2/g1-matrix.md                         |  26 ++
+ docs/stages/2/report-2.3.md                        | 211 +++++++++
+ packages/editor-host/index.html                    |  21 +
+ packages/editor-host/package.json                  |  22 +
+ .../editor-host/scripts/copy-editor-assets.mjs     |  15 +
+ packages/editor-host/src/globals.d.ts              |  26 ++
+ packages/editor-host/src/host.ts                   | 349 +++++++++++++++
+ packages/editor-host/src/yjs.ts                    |   8 +
+ packages/editor-host/test/host.test.ts             |  78 ++++
+ packages/editor-host/tsconfig.json                 |   8 +
+ packages/editor-host/vite.config.ts                |  21 +
+ packages/editor-host/vite.yjs.config.ts            |  14 +
+ pnpm-lock.yaml                                     |  16 +
+ vitest.config.ts                                   |   6 +
+ 30 files changed, 1998 insertions(+), 71 deletions(-)
+```
 
 ## Как проверить
 
@@ -118,8 +164,9 @@ cd apps/android
   dependencies в RuStore runtime classpath не найдены.
 - `:app:connectedRustoreDebugAndroidTest`: Gradle завершился успешно; logcat
   подтвердил `run finished: 1 tests, 0 failed, 0 ignored`.
-- CI исходного SHA PR #17: `ts`, `android`, `schema-compat-3.27`, `editor-e2e`,
-  `ci-ok` — все `SUCCESS`. Для финального SHA требуется новый прогон.
+- CI run [50663153286](https://github.com/ZikZodiac/chernovik/actions/runs/50663153286)
+  для `9aba6fa`: `ts`, `android`, `schema-compat-3.27`, `editor-e2e`, `ci-ok` —
+  все `SUCCESS`. Последующее изменение этого отчёта не затрагивает код.
 - Connected instrumentation command:
 
   ```sh
@@ -151,7 +198,6 @@ cd apps/android
   Клавиатурой.
 - Проверка Android 8 / API 26 и старого WebView: соответствующий image не
   удалось скачать.
-- Re-run CI на финальном SHA и обновление его ссылки/результатов в этом отчёте.
 
 ## Новые зависимости
 
