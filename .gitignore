@@ -3,6 +3,9 @@ dist/
 coverage/
 **/.gradle/
 **/build/
+packages/editor/test-results/
+packages/editor/playwright-report/
+packages/editor/playground/public/
 local.properties
 .DS_Store
 Thumbs.db

@@ -1,1 +1,230 @@
-export {};
+import * as Y from 'yjs';
+import { EditorSelection, EditorState } from '@codemirror/state';
+import { defaultKeymap } from '@codemirror/commands';
+import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
+import { syntaxTree } from '@codemirror/language';
+import { EditorView, keymap } from '@codemirror/view';
+import type { isProtected, YText } from '@chernovik/core/markdown';
+import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+import { buildCommandEdit } from './commands.js';
+import { semanticDecorationPlugin } from './decorations.js';
+import { markdownHighlighting, markdownLanguage } from './language.js';
+import type { CommandName, SelectionInfo } from './types.js';
+
+export interface ChangeEvent {
+  docChanged: boolean;
+}
+
+export interface EditorOptions {
+  ytext: YText;
+  theme: 'light' | 'dark';
+  onChange?: (event: ChangeEvent) => void;
+  onSelectionChange?: (selection: SelectionInfo) => void;
+  readOnly?: boolean;
+  lang?: string;
+  cspNonce?: string;
+}
+
+export interface EditorHandle {
+  execCommand(name: CommandName): boolean;
+  setSelection(anchor: number, head?: number): void;
+  getSelection(): SelectionInfo;
+  focus(): void;
+  setTheme(theme: 'light' | 'dark'): void;
+  scrollToPosition(offset: number): void;
+  destroy(): void;
+}
+
+type SyntaxNode = Parameters<typeof isProtected>[0];
+
+declare global {
+  interface Window {
+    Y: typeof Y;
+  }
+
+  const ChernovikEditor: {
+    createEditor: typeof createEditor;
+  };
+}
+
+const undoCommands = new Set(['Mod-z', 'Mod-y', 'Mod-Shift-z']);
+const baseKeymap = defaultKeymap.filter(
+  (binding) => !undoCommands.has(binding.key ?? ''),
+);
+
+export function createEditor(
+  parent: HTMLElement,
+  options: EditorOptions,
+): EditorHandle {
+  const ytext = options.ytext;
+  const undoManager = new Y.UndoManager(ytext, {
+    trackedOrigins: new Set(),
+  });
+  const readOnly = options.readOnly ?? false;
+  const lang = options.lang ?? 'ru';
+
+  const keyBindings = [
+    { key: 'Enter', run: insertNewlineContinueMarkup },
+    {
+      key: 'Tab',
+      run: (editorView: EditorView) =>
+        isListLine(editorView)
+          ? runCommand(editorView, 'indent', undoManager, readOnly)
+          : false,
+    },
+    {
+      key: 'Shift-Tab',
+      run: (editorView: EditorView) =>
+        isListLine(editorView)
+          ? runCommand(editorView, 'outdent', undoManager, readOnly)
+          : false,
+    },
+    ...yUndoManagerKeymap,
+    ...baseKeymap,
+  ];
+
+  const extensions = [
+    markdownLanguage.extension,
+    markdownHighlighting,
+    EditorView.lineWrapping,
+    keymap.of(keyBindings),
+    yCollab(ytext, null, { undoManager }),
+    semanticDecorationPlugin,
+    EditorView.contentAttributes.of({
+      autocapitalize: 'sentences',
+      autocorrect: 'on',
+      spellcheck: 'true',
+      enterkeyhint: 'enter',
+      lang,
+    }),
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    ...(options.cspNonce === undefined
+      ? []
+      : [EditorView.cspNonce.of(options.cspNonce)]),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        options.onChange?.({ docChanged: true });
+      }
+      if (update.selectionSet) {
+        options.onSelectionChange?.({
+          anchor: update.state.selection.main.anchor,
+          head: update.state.selection.main.head,
+        });
+      }
+    }),
+  ];
+
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({ doc: ytext.toString(), extensions }),
+  });
+  view.dom.classList.add('chernovik-editor');
+  view.dom.dataset.chernovikTheme = options.theme;
+
+  let destroyed = false;
+  return {
+    execCommand(name) {
+      return runCommand(view, name, undoManager, readOnly);
+    },
+    setSelection(anchor, head = anchor) {
+      view.dispatch({
+        selection: EditorSelection.range(
+          clampOffset(anchor, view.state.doc.length),
+          clampOffset(head, view.state.doc.length),
+        ),
+      });
+    },
+    getSelection() {
+      const selection = view.state.selection.main;
+      return { anchor: selection.anchor, head: selection.head };
+    },
+    focus() {
+      view.focus();
+    },
+    setTheme(nextTheme) {
+      if (destroyed) {
+        return;
+      }
+      view.dom.dataset.chernovikTheme = nextTheme;
+    },
+    scrollToPosition(offset) {
+      view.dispatch({
+        effects: EditorView.scrollIntoView(
+          clampOffset(offset, view.state.doc.length),
+          {
+            y: 'center',
+          },
+        ),
+      });
+    },
+    destroy() {
+      if (destroyed) {
+        return;
+      }
+      destroyed = true;
+      view.destroy();
+      undoManager.destroy();
+    },
+  };
+}
+
+function runCommand(
+  view: EditorView,
+  name: CommandName,
+  undoManager: Y.UndoManager,
+  readOnly: boolean,
+): boolean {
+  if (readOnly) {
+    return false;
+  }
+  if (name === 'undo') {
+    undoManager.undo();
+    return true;
+  }
+  if (name === 'redo') {
+    undoManager.redo();
+    return true;
+  }
+
+  const selection = view.state.selection.main;
+  const edit = buildCommandEdit(view.state.doc.toString(), selection, name);
+  if (edit.changes.length === 0) {
+    return false;
+  }
+  view.dispatch({
+    changes: edit.changes,
+    ...(edit.selection === undefined
+      ? {}
+      : {
+          selection: EditorSelection.range(
+            edit.selection.anchor,
+            edit.selection.head,
+          ),
+        }),
+  });
+  return true;
+}
+
+function clampOffset(offset: number, length: number): number {
+  return Number.isFinite(offset)
+    ? Math.max(0, Math.min(length, Math.trunc(offset)))
+    : 0;
+}
+
+function isListLine(view: EditorView): boolean {
+  const position = view.state.selection.main.head;
+  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(
+    position,
+    -1,
+  );
+  while (node !== null) {
+    if (node.name === 'ListItem') {
+      return true;
+    }
+    node = node.parent;
+  }
+  return false;
+}
+
+export type { CommandName, SelectionInfo } from './types.js';

@@ -1,0 +1,125 @@
+@import '@chernovik/tokens/tokens.css';
+
+:root {
+  color: var(--chernovik-text-primary);
+  background: var(--chernovik-bg-canvas);
+  font-family: var(--chernovik-type-body-font), sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 20rem;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--chernovik-bg-canvas);
+}
+
+main {
+  display: grid;
+  gap: var(--chernovik-space-4);
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: var(--chernovik-space-4);
+}
+
+.playground-header,
+.insert-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--chernovik-space-3);
+}
+
+.playground-header h1,
+.playground-header p {
+  margin: 0;
+}
+
+.playground-header p,
+.status {
+  color: var(--chernovik-text-secondary);
+}
+
+.controls {
+  display: grid;
+  gap: var(--chernovik-space-3);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--chernovik-space-3);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border-radius: var(--chernovik-radius-medium);
+}
+
+legend {
+  padding: 0 var(--chernovik-space-1);
+}
+
+.command-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--chernovik-space-2);
+}
+
+button,
+input {
+  min-height: 3rem;
+  padding: var(--chernovik-space-2) var(--chernovik-space-3);
+  color: var(--chernovik-text-primary);
+  background: var(--chernovik-bg-subtle);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border-radius: var(--chernovik-radius-medium);
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--chernovik-accent-muted);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: var(--chernovik-icon-stroke-min) solid
+    var(--chernovik-accent-primary);
+  outline-offset: var(--chernovik-space-1);
+}
+
+input {
+  width: 8rem;
+}
+
+.insert-controls {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.status {
+  margin: 0;
+}
+
+#editor {
+  height: min(65vh, 42rem);
+  min-height: 20rem;
+  overflow: hidden;
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border-radius: var(--chernovik-radius-medium);
+}
+
+#editor .chernovik-editor {
+  height: 100%;
+}
+
+@media (max-width: 48rem) {
+  .playground-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
