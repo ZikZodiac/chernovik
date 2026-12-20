@@ -3,7 +3,7 @@
 ## Итог
 
 Статус: готово. Реализация и все локальные проверки прошли. Все обязательные
-jobs GitHub Actions зелёные в [run 50599265950](https://github.com/ZikZodiac/chernovik/actions/runs/50599265950).
+jobs GitHub Actions зелёные в [run 50599578024](https://github.com/ZikZodiac/chernovik/actions/runs/50599578024).
 [PR #14](https://github.com/ZikZodiac/chernovik/pull/14) открыт и не слит.
 
 ## Что сделано
@@ -55,9 +55,9 @@ pnpm tokens:check
 - `pnpm build` — успешно.
 - `pnpm tokens:check` — успешно: generated tokens совпадают с `tokens.json`.
 - `git diff --check` — успешно.
-- GitHub Actions [run 50599265950](https://github.com/ZikZodiac/chernovik/actions/runs/50599265950) — успешно:
-  `ts` (33 с), `android` (1 мин 18 с), `schema-compat-3.27` (1 мин 45 с),
-  `ci-ok` (3 с).
+- GitHub Actions [run 50599578024](https://github.com/ZikZodiac/chernovik/actions/runs/50599578024) — успешно:
+  `ts` (36 с), `android` (1 мин 47 с), `schema-compat-3.27` (2 мин 11 с),
+  `ci-ok` (2 с).
 - `git clean -xfd` не запускался, чтобы не удалять неотслеживаемые и игнорируемые
   данные рабочего дерева.
 
@@ -86,9 +86,10 @@ pnpm tokens:check
 
 ## История и diff относительно `origin/main`
 
-Состояние истории до отдельного коммита этого обновления отчёта:
+Состояние истории до фиксации этого обновления отчёта:
 
 ```text
+5d34433 docs(stage-1): link PR and CI results
 40b8e43 docs(stage-1): report markdown import-export
 f83233f feat(core): add markdown import and export
 ```
@@ -97,27 +98,12 @@ f83233f feat(core): add markdown import and export
 
 ```text
  CHANGELOG.md                                       |   1 +
- docs/stages/1/report-1.7.md                        | 123 +++++++
+ docs/stages/1/report-1.7.md                        | 109 +++++++
  packages/core/README.md                            |  41 +++
  packages/core/src/index.ts                         |   9 +
  packages/core/src/store/import-export.ts           | 378 +++++++++++++++++++++
  packages/core/src/store/note-store.ts              |  33 +-
  packages/core/test/import-export.test.ts           | 338 ++++++++++++++++++
  .../core/test/support/node-file-system-port.ts     |  40 +++
- 8 files changed, 958 insertions(+), 5 deletions(-)
- CHANGELOG.md                                       |   3 +
- docs/contracts/wiki-link-rename.md                 |   2 +
- docs/stages/1/report-1.6.md                        | 123 +++++
- docs/stages/1/report-1.7.md                        | 117 +++++
- packages/core/README.md                            |  62 +++
- packages/core/bench/wiki-links.mjs                 | 122 +++++
- packages/core/src/index.ts                         |  18 +
- packages/core/src/markdown/parser.ts               |  45 +-
- packages/core/src/store/import-export.ts           | 378 ++++++++++++++++
- packages/core/src/store/note-store.ts              | 255 ++++++++++-
- packages/core/src/store/wiki-links.ts              | 150 +++++++
- packages/core/test/import-export.test.ts           | 338 ++++++++++++++
- .../core/test/support/node-file-system-port.ts     |  40 ++
- packages/core/test/wiki-links.test.ts              | 493 +++++++++++++++++++++
- 14 files changed, 2128 insertions(+), 18 deletions(-)
+ 8 files changed, 944 insertions(+), 5 deletions(-)
 ```
