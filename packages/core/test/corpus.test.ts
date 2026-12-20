@@ -20,6 +20,47 @@ const markdownFiles = corpusFiles.filter(
 const metadataFiles = corpusFiles.filter((name) => name.endsWith('.meta.json'));
 
 describe('Markdown golden corpus', () => {
+  it('covers the stage 1 acceptance cases', () => {
+    expect(markdownFiles.length).toBeGreaterThanOrEqual(120);
+
+    const long20k = readFileSync(join(corpusDirectory, '104.md'), 'utf8');
+    const long50k = readFileSync(join(corpusDirectory, '105.md'), 'utf8');
+    const manyTags = JSON.parse(
+      readFileSync(join(corpusDirectory, '106.meta.json'), 'utf8'),
+    ) as { tags?: unknown };
+    const zwjEmoji = readFileSync(join(corpusDirectory, '102.md'), 'utf8');
+    const nestedLists = readFileSync(join(corpusDirectory, '097.md'), 'utf8');
+    const checkboxes = readFileSync(join(corpusDirectory, '098.md'), 'utf8');
+    const alignedTable = readFileSync(join(corpusDirectory, '099.md'), 'utf8');
+    const rtlText = readFileSync(join(corpusDirectory, '103.md'), 'utf8');
+    const incompleteMarkup = readFileSync(
+      join(corpusDirectory, '108.md'),
+      'utf8',
+    );
+    const htmlComment = readFileSync(join(corpusDirectory, '109.md'), 'utf8');
+    const mixedEndings = readFileSync(join(corpusDirectory, '107.md'));
+    const bom = readFileSync(join(corpusDirectory, '110.md'));
+
+    expect([...long20k].length).toBe(20_000);
+    expect([...long50k].length).toBe(50_000);
+    expect(Array.isArray(manyTags.tags) ? manyTags.tags.length : 0).toBe(200);
+    expect(zwjEmoji).toContain('👩‍💻');
+    expect(nestedLists).toContain('Уровень 5');
+    expect(checkboxes).toContain('[x]');
+    expect(alignedTable).toContain(':---:');
+    expect(rtlText).toContain('العربية');
+    expect(incompleteMarkup).toContain('[[незакрытая');
+    expect(htmlComment).toContain('<!--');
+    expect(mixedEndings.includes(0x0d)).toBe(true);
+    expect(mixedEndings.includes(0x0a)).toBe(true);
+    expect(
+      mixedEndings.some(
+        (byte, index) => byte === 0x0d && mixedEndings[index + 1] !== 0x0a,
+      ),
+    ).toBe(true);
+    expect(bom.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+  });
+
   it('retains CRLF bytes in the raw corpus source', () => {
     const bytes = readFileSync(join(corpusDirectory, '086.md'));
 
