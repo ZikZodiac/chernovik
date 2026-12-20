@@ -141,6 +141,96 @@ describe('NoteStore core operations', () => {
     );
   });
 
+  it('rolls back three nested appendUpdate calls with the outer transaction', () => {
+    const { driver, store } = createStore();
+    const ids = Array.from({ length: 3 }, (_, index) =>
+      store.createNote(
+        `# Старое\n\nЗаметка ${index} #старое/метка [[старое имя]]`,
+      ),
+    );
+    const updates = ids.map((id) =>
+      replaceNoteText(
+        store,
+        id,
+        '# Новое\n\nИзменённый текст #новое/метка [[новое имя]]',
+      ),
+    );
+    const snapshots = ids.map((id) => snapshotNoteState(driver, id));
+
+    expect(() =>
+      store.runInTransaction(() => {
+        for (const [index, id] of ids.entries()) {
+          const update = updates[index];
+          if (update === undefined) {
+            throw new Error('Missing fixture update.');
+          }
+          store.appendUpdate(id, update);
+        }
+        throw new Error('abort outer transaction');
+      }),
+    ).toThrow('abort outer transaction');
+
+    for (const [index, id] of ids.entries()) {
+      expect(snapshotNoteState(driver, id)).toEqual(snapshots[index]);
+    }
+    expect(ftsMatchCount(driver, 'старое')).toBe(3);
+    expect(ftsMatchCount(driver, 'новое')).toBe(0);
+  });
+
+  it('rolls back a caught nested runInTransaction error but commits outer work', () => {
+    const { driver, store, clock } = createStore();
+    const ids = Array.from({ length: 3 }, (_, index) =>
+      store.createNote(
+        `# Старое\n\nЗаметка ${index} #старое/метка [[старое имя]]`,
+      ),
+    );
+    const updates = ids.map((id) =>
+      replaceNoteText(
+        store,
+        id,
+        '# Новое\n\nИзменённый текст #новое/метка [[новое имя]]',
+      ),
+    );
+    const faultDriver = new FaultInjectingDriver(driver);
+    const transactionalStore = new NoteStore(
+      faultDriver,
+      () => 'unused-id',
+      clock,
+    );
+
+    transactionalStore.runInTransaction(() => {
+      const firstUpdate = updates[0];
+      const secondUpdate = updates[1];
+      const thirdUpdate = updates[2];
+      if (
+        firstUpdate === undefined ||
+        secondUpdate === undefined ||
+        thirdUpdate === undefined
+      ) {
+        throw new Error('Missing fixture update.');
+      }
+
+      transactionalStore.appendUpdate(ids[0]!, firstUpdate);
+      expect(() =>
+        transactionalStore.runInTransaction(() => {
+          transactionalStore.appendUpdate(ids[1]!, secondUpdate);
+          throw new Error('abort nested transaction');
+        }),
+      ).toThrow('abort nested transaction');
+      transactionalStore.appendUpdate(ids[2]!, thirdUpdate);
+    });
+
+    expect(faultDriver.transactionCount).toBe(1);
+    expect(updateCount(driver, ids[0]!)).toBe(2);
+    expect(updateCount(driver, ids[1]!)).toBe(1);
+    expect(updateCount(driver, ids[2]!)).toBe(2);
+    expect(getText(transactionalStore.loadDoc(ids[0]!))).toContain('# Новое');
+    expect(getText(transactionalStore.loadDoc(ids[1]!))).toContain('# Старое');
+    expect(getText(transactionalStore.loadDoc(ids[2]!))).toContain('# Новое');
+    expect(ftsMatchCount(driver, 'старое')).toBe(1);
+    expect(ftsMatchCount(driver, 'новое')).toBe(2);
+  });
+
   it('rolls back every appendUpdate write failure, including journal and FTS changes', () => {
     const successfulFixture = createUpdateFixture();
     successfulFixture.store.appendUpdate(
@@ -756,6 +846,18 @@ function createUpdateFixture(failAtMutation?: number): {
     id,
     update: Y.encodeStateAsUpdate(doc),
   };
+}
+
+function replaceNoteText(
+  store: NoteStore,
+  id: string,
+  replacement: string,
+): Uint8Array {
+  const doc = store.loadDoc(id);
+  const text = doc.getText('content');
+  text.delete(0, text.length);
+  text.insert(0, replacement);
+  return Y.encodeStateAsUpdate(doc);
 }
 
 function snapshotNoteState(

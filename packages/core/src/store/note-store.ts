@@ -136,6 +136,14 @@ export class NoteStore {
     private readonly clock: Clock,
   ) {}
 
+  /**
+   * Runs synchronous NoteStore operations in one transaction. Each nested
+   * NoteStore operation participates through the driver's savepoints.
+   */
+  runInTransaction<T>(fn: () => T): T {
+    return this.driver.transaction(fn);
+  }
+
   createNote(initialText = ''): string {
     const id = this.generateId();
     const timestamp = this.now();

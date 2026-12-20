@@ -89,13 +89,19 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 Android-сборка и unit tests выполняются GitHub Actions job `android`; локальный Android SDK для проверки не требуется.
 
+## Правка по ревью
+
+Контракт `SqlDriver.transaction` уточнён: вызовы вложены через savepoints, ошибка откатывает только текущий вложенный уровень и пробрасывается вызывающему коду. Реализации адаптеров в `test/support/` покрывают внешние транзакции и вложенные savepoints. Публичный `NoteStore.runInTransaction(fn)` атомарно группирует вызовы хранилища. Добавлены тесты полного отката трёх `appendUpdate` и перехвата ошибки вложенного `runInTransaction`; `pnpm --filter @chernovik/core test` — 10 файлов, 201 тест прошёл.
+
+Зелёный CI для правки по ревью: ожидается после push этой правки.
+
 ## Результаты проверок
 
 - `node --version`: `v26.15.0`; runtime SQLite `3.54.1`. Проверено создание FTS5 virtual table с `unicode61 remove_diacritics 2`.
 - `pnpm typecheck` — успешно для core, editor, desktop и tokens.
 - `pnpm lint` — успешно для всех TypeScript-пакетов.
 - `pnpm format:check` — успешно, все файлы соответствуют Prettier.
-- `pnpm test` — успешно: core 10 файлов / 199 тестов; tokens 1 / 8; desktop 1 / 1; editor 1 / 1.
+- `pnpm test` — успешно: core 10 файлов / 201 тест; tokens 1 / 8; desktop 1 / 1; editor 1 / 1.
 - `pnpm build` — успешно для всех TypeScript-пакетов.
 - `pnpm tokens:check` — успешно: `Generated tokens match tokens.json.`
 - `bash scripts/schema-compat-3.27.sh` — успешно: схема, folded Cyrillic search и FTS-триггеры прошли на SQLite 3.27.0; SQLite 3.26.0 ожидаемо отклонил `remove_diacritics=2`.
@@ -105,11 +111,12 @@ Android-сборка и unit tests выполняются GitHub Actions job `an
 - GitHub Actions run [50592404481](https://github.com/ZikZodiac/chernovik/actions/runs/50592404481) — зелёный: `ts` pass (24s), `android` pass (1m40s), `schema-compat-3.27` pass (1m46s), `ci-ok` pass (3s). Android assemble/unit tests прошли в job `android`. Первоначальная локальная попытка до уточнения остановилась до сборки из-за отсутствующего SDK; при завершении PR локально Android не запускал.
 - `pnpm install --frozen-lockfile` не запускал вручную после изменений, так как манифесты и lockfile не менялись; frozen install прошёл в CI jobs `ts` и `schema-compat-3.27`. `git clean -xfd` не запускался, чтобы не удалять игнорируемые данные окружения.
 
-## Отклонения и принятые решения
+## Отклонения
 
 - При compaction найденные в Yjs незавершённые `pendingStructs`/`pendingDs` не теряются: операция явно завершается ошибкой до удаления журнала. Это сохраняет исходные данные и не позволяет записать снимок, который отбросил бы pending update.
 - `NodeSqliteDriver` и инъекция ошибок находятся только в `test/support/`; production-код зависит лишь от `SqlDriver`.
 - Схема БД и контракты не менялись; новые зависимости не добавлялись.
+- `NoteStore` остаётся синхронным; async-обёртка размещается на границе IPC.
 
 ## Не сделано
 

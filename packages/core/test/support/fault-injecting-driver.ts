@@ -6,6 +6,9 @@ import type {
 
 export class FaultInjectingDriver implements SqlDriver {
   mutationCount = 0;
+  transactionCount = 0;
+  private transactionDepth = 0;
+  private savepointSequence = 0;
 
   constructor(
     private readonly driver: SqlDriver,
@@ -34,7 +37,19 @@ export class FaultInjectingDriver implements SqlDriver {
   }
 
   transaction<Result>(operation: () => Result): Result {
-    return this.driver.transaction(operation);
+    if (this.transactionDepth > 0) {
+      return this.runNestedTransaction(operation);
+    }
+
+    this.transactionCount += 1;
+    return this.driver.transaction(() => {
+      this.transactionDepth = 1;
+      try {
+        return operation();
+      } finally {
+        this.transactionDepth = 0;
+      }
+    });
   }
 
   close(): void {
@@ -45,6 +60,31 @@ export class FaultInjectingDriver implements SqlDriver {
     this.mutationCount += 1;
     if (this.mutationCount === this.failAtMutation) {
       throw new Error(`Injected SQL write failure: ${sql}`);
+    }
+  }
+
+  private runNestedTransaction<Result>(operation: () => Result): Result {
+    const savepoint = `fault_driver_${++this.savepointSequence}`;
+    this.driver.exec(`SAVEPOINT ${savepoint}`);
+    this.transactionDepth += 1;
+    try {
+      const result = operation();
+      this.driver.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      return result;
+    } catch (error) {
+      try {
+        this.driver.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        this.driver.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          'Nested transaction failed and savepoint rollback also failed.',
+          { cause: rollbackError },
+        );
+      }
+      throw error;
+    } finally {
+      this.transactionDepth -= 1;
     }
   }
 }
