@@ -33,6 +33,25 @@ export {
 } from './markdown/parser.js';
 export { toPlainText } from './markdown/plain-text.js';
 export type { PlainTextMode, PlainTextOptions } from './markdown/plain-text.js';
+export { splitSchemaStatements } from './db/schema-statements.js';
+export { INITIAL_SCHEMA_VERSION, openDatabase } from './db/migrations.js';
+export type { Migration } from './db/migrations.js';
+export type { SqlDriver, SqlRunResult, SqlStatement } from './db/sql-driver.js';
+export { NoteNotFoundError, NoteStore } from './store/note-store.js';
+export type {
+  AppendUpdateOptions,
+  AppendUpdateResult,
+  NoteFlags,
+  NoteListCursor,
+  NoteListFilter,
+  NoteListPage,
+  NoteListQuery,
+  NoteRecord,
+  NoteSortOrder,
+  SearchOptions,
+  SearchResult,
+  TagTreeNode,
+} from './store/note-store.js';
 
 export type Entitlement = {
   plan: 'free' | 'pro';
@@ -43,34 +62,6 @@ export type Entitlement = {
 export interface EntitlementProvider {
   getEntitlement(): Promise<Entitlement>;
   subscribe(listener: (e: Entitlement) => void): () => void;
-}
-
-export function splitSchemaStatements(sql: string): string[] {
-  const statements: string[] = [];
-  let currentLines: string[] = [];
-
-  for (const line of sql.split(/\r?\n/u)) {
-    if (line === '--#') {
-      const statement = currentLines.join('\n').trim();
-      if (statement.length === 0) {
-        throw new Error(
-          'Schema statement separator follows an empty statement.',
-        );
-      }
-      statements.push(statement);
-      currentLines = [];
-    } else {
-      currentLines.push(line);
-    }
-  }
-
-  if (currentLines.some((line) => line.trim().length > 0)) {
-    throw new Error(
-      'Every schema statement must end with a --# separator line.',
-    );
-  }
-
-  return statements;
 }
 
 export class FreeEntitlementProvider implements EntitlementProvider {
