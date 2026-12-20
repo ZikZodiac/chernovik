@@ -2,9 +2,9 @@
 
 ## Итог
 
-Статус: частично. Экспорт и импорт реализованы, все локальные проверки
-workspace прошли. GitHub Actions не проверялись: ветка не отправлялась в GitHub
-и PR не создавался.
+Статус: готово. Реализация и все локальные проверки прошли. Все обязательные
+jobs GitHub Actions зелёные в [run 50599265950](https://github.com/ZikZodiac/chernovik/actions/runs/50599265950).
+[PR #14](https://github.com/ZikZodiac/chernovik/pull/14) открыт и не слит.
 
 ## Что сделано
 
@@ -27,9 +27,10 @@ workspace прошли. GitHub Actions не проверялись: ветка �
 
 ## Изменённые файлы
 
-Полный `git diff --stat origin/main` приведён ниже. Он также содержит файлы
-этапа 1.6: текущая ветка создана от `stage-1/1.6-wiki-links`, так как
-`origin/main` пока не содержит этот предшествующий этап.
+После `git fetch origin` ветка перебазирована с пропуском четырёх коммитов
+этапа 1.6, уже включённых в squash-коммит `origin/main`. `git diff --stat
+origin/main` содержит только восемь файлов задачи 1.7; полный вывод приведён
+ниже.
 
 ## Как проверить
 
@@ -54,7 +55,9 @@ pnpm tokens:check
 - `pnpm build` — успешно.
 - `pnpm tokens:check` — успешно: generated tokens совпадают с `tokens.json`.
 - `git diff --check` — успешно.
-- GitHub Actions — не запускались: ветка не отправлялась, PR не создавался.
+- GitHub Actions [run 50599265950](https://github.com/ZikZodiac/chernovik/actions/runs/50599265950) — успешно:
+  `ts` (33 с), `android` (1 мин 18 с), `schema-compat-3.27` (1 мин 45 с),
+  `ci-ok` (3 с).
 - `git clean -xfd` не запускался, чтобы не удалять неотслеживаемые и игнорируемые
   данные рабочего дерева.
 
@@ -66,14 +69,12 @@ pnpm tokens:check
   поддерживает обе операции и проходит сценарий сбоя с очисткой временного
   файла.
 - Схема БД и контракты не менялись. Новых зависимостей нет.
-- Ветка основана на 1.6, а не на `origin/main`: иначе diff задачи не содержал
-  бы текущий код предыдущего этапа. Это будет видно в истории и статистике
-  изменений.
+- Выполнен `git rebase --onto origin/main 788ca04 stage-1/1.7-export-import`.
+  Коммиты 1.6 пропущены; в диффе относительно `origin/main` файлов 1.6 нет.
 
 ## Не сделано
 
-- Не проверен CI GitHub Actions; критерий «CI зелёные» остаётся непроверенным.
-- PR не создавался и не сливался.
+Нет. PR оставлен открытым и не слит согласно задаче.
 
 ## Новые зависимости
 
@@ -81,24 +82,29 @@ pnpm tokens:check
 
 ## Вопросы и риски
 
-Открытых вопросов нет. Перед созданием PR следует дождаться включения этапа 1.6
-в `main` либо согласовать stacked PR.
+Открытых вопросов и новых рисков нет.
 
 ## История и diff относительно `origin/main`
 
-Состояние истории до отдельного коммита этого отчёта:
+Состояние истории до отдельного коммита этого обновления отчёта:
 
 ```text
-d641061 feat(core): add markdown import and export
-788ca04 docs: record wiki target review fix
-2dea7f8 fix(core): reject invalid wiki rename targets
-88bcb3c docs: finalize 1.6 wiki-link report
-73e652e feat(core): add wiki link resolution and propagation
+40b8e43 docs(stage-1): report markdown import-export
+f83233f feat(core): add markdown import and export
 ```
 
 `git diff --stat origin/main`:
 
 ```text
+ CHANGELOG.md                                       |   1 +
+ docs/stages/1/report-1.7.md                        | 123 +++++++
+ packages/core/README.md                            |  41 +++
+ packages/core/src/index.ts                         |   9 +
+ packages/core/src/store/import-export.ts           | 378 +++++++++++++++++++++
+ packages/core/src/store/note-store.ts              |  33 +-
+ packages/core/test/import-export.test.ts           | 338 ++++++++++++++++++
+ .../core/test/support/node-file-system-port.ts     |  40 +++
+ 8 files changed, 958 insertions(+), 5 deletions(-)
  CHANGELOG.md                                       |   3 +
  docs/contracts/wiki-link-rename.md                 |   2 +
  docs/stages/1/report-1.6.md                        | 123 +++++
