@@ -12,6 +12,7 @@ import {
   foldForSearch,
   normalizeKey,
 } from '../markdown/metadata.js';
+import { isValidWikiTarget } from '../markdown/parser.js';
 import type { NoteMetadata } from '../markdown/metadata.js';
 import type { SqlDriver } from '../db/sql-driver.js';
 import { editNoteText } from './edit-note-text.js';
@@ -568,6 +569,14 @@ export class NoteStore {
       return { affectedNoteCount: 0, affectedLinkCount: 0 };
     }
 
+    if (!isValidWikiTarget(input.newTitle)) {
+      return {
+        affectedNoteCount: 0,
+        affectedLinkCount: 0,
+        warning: 'invalid_target',
+      };
+    }
+
     if (this.hasAmbiguousTitleChange(input.noteId, oldKey, newKey)) {
       return {
         affectedNoteCount: 0,
@@ -600,6 +609,9 @@ export class NoteStore {
       const newKey = normalizeKey(input.newTitle);
       if (oldKey.length === 0 || newKey.length === 0 || oldKey === newKey) {
         return { affectedNoteIds: [] };
+      }
+      if (!isValidWikiTarget(input.newTitle)) {
+        return { affectedNoteIds: [], warning: 'invalid_target' };
       }
       if (this.hasAmbiguousTitleChange(input.noteId, oldKey, newKey)) {
         return { affectedNoteIds: [], warning: 'ambiguous' };

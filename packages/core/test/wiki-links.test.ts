@@ -217,6 +217,76 @@ describe('NoteStore wiki links', () => {
     );
   });
 
+  it.each([
+    ['bracketed title', '[x] Купить молоко'],
+    ['closing bracket', 'a]b'],
+    ['LF line break', 'line one\nline two'],
+    ['CR line break', 'line one\rline two'],
+    ['513 Unicode code points', '😀'.repeat(513)],
+  ])('does not propagate an invalid target: %s', (_description, newTitle) => {
+    const { driver, store } = createStore();
+    const target = store.createNote('# Old');
+    store.createNote('# Old');
+    const source = store.createNote('# Source\n\n[[Old]]');
+    replaceNoteText(store, target, '# New');
+    const beforeUpdates = getUpdateRows(driver);
+    const input = { noteId: target, oldTitle: 'Old', newTitle };
+
+    expect(store.planPropagateTitleChange(input)).toEqual({
+      affectedNoteCount: 0,
+      affectedLinkCount: 0,
+      warning: 'invalid_target',
+    });
+    expect(getUpdateRows(driver)).toEqual(beforeUpdates);
+    expect(store.propagateTitleChange(input)).toEqual({
+      affectedNoteIds: [],
+      warning: 'invalid_target',
+    });
+    expect(getUpdateRows(driver)).toEqual(beforeUpdates);
+    expect(getText(store.loadDoc(source))).toBe('# Source\n\n[[Old]]');
+  });
+
+  it('accepts 512 code points and titles containing pipe and hash', () => {
+    const { store } = createStore();
+    const target = store.createNote('# Old');
+    const source = store.createNote('# Source\n\n[[Old]]');
+    replaceNoteText(store, target, '# New');
+    const boundaryTitle = 'a'.repeat(512);
+    const boundaryInput = {
+      noteId: target,
+      oldTitle: 'Old',
+      newTitle: boundaryTitle,
+    };
+
+    expect(store.planPropagateTitleChange(boundaryInput)).toEqual({
+      affectedNoteCount: 1,
+      affectedLinkCount: 1,
+    });
+    expect(store.propagateTitleChange(boundaryInput)).toEqual({
+      affectedNoteIds: [source],
+    });
+    expect(store.resolveLinks(source)).toEqual([
+      expect.objectContaining({ target: boundaryTitle }),
+    ]);
+
+    const secondTarget = store.createNote('# Old section');
+    const secondSource = store.createNote(
+      '# Another source\n\n[[Old section]]',
+    );
+    replaceNoteText(store, secondTarget, '# Changed');
+    const ordinaryTitle = 'New | section #anchor';
+    expect(
+      store.propagateTitleChange({
+        noteId: secondTarget,
+        oldTitle: 'Old section',
+        newTitle: ordinaryTitle,
+      }),
+    ).toEqual({ affectedNoteIds: [secondSource] });
+    expect(getText(store.loadDoc(secondSource))).toBe(
+      `# Another source\n\n[[${ordinaryTitle}]]`,
+    );
+  });
+
   it('returns an ambiguous warning for old or new active title collisions', () => {
     const { store } = createStore();
     const target = store.createNote('# Old');

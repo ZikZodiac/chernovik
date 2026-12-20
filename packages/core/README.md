@@ -94,7 +94,9 @@ savepoint-уровни. `NoteStore` синхронный. Асинхронная
 `appendUpdate`, затем явно вызывают `planPropagateTitleChange` и
 `propagateTitleChange`. План сообщает количество затронутых заметок и ссылок.
 Распространение атомарно, сохраняет `updated_at` и выдаёт `warning: 'ambiguous'`
-при конфликте заголовков; обычный `appendUpdate` ссылки не переписывает.
+при конфликте заголовков или `warning: 'invalid_target'`, если новый заголовок
+не может быть целью ссылки по правилам парсера. Обычный `appendUpdate` ссылки
+не переписывает.
 Бенчмарк 1 000 ссылок запускается после сборки командой
 `node packages/core/bench/wiki-links.mjs`.
 

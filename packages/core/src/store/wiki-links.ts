@@ -48,12 +48,12 @@ export interface PropagateTitleChangeInput {
 export interface PropagateTitleChangePlan {
   affectedNoteCount: number;
   affectedLinkCount: number;
-  warning?: 'ambiguous';
+  warning?: 'ambiguous' | 'invalid_target';
 }
 
 export interface PropagateTitleChangeResult {
   affectedNoteIds: string[];
-  warning?: 'ambiguous';
+  warning?: 'ambiguous' | 'invalid_target';
 }
 
 export function buildTitleChangeEdits(
