@@ -97,3 +97,35 @@ export ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 - Интеграция A заблокирована до выполнения gate ADR: p95 ≤ 3 000 ms на 1 000 заметок на самом слабом устройстве, атомарность, FTS5 и проверка Android 8–10.
 - QuickJS быстрее запускается, но измеренные массовые операции существенно медленнее; отсутствие `TextDecoder` требует отдельного решения для импорта.
 - Удерживать пользовательские данные в SQLite неизменными до успешной одной транзакции; не использовать FTS fallback из spike в приложении.
+
+## Git-состояние перед фиксацией этого отчёта
+
+Снимок основной реализации до отдельного документационного коммита:
+
+```text
+$ git log --oneline origin/main..HEAD
+99e4c0c feat(android): add isolated headless JS spike
+```
+
+```text
+$ git diff --stat origin/main...HEAD
+ CHANGELOG.md                                       |   1 +
+ apps/android/settings.gradle.kts                   |   4 +
+ apps/android/spikes/README.md                      |  56 ++++
+ apps/android/spikes/bench/node-run.mjs             | 248 ++++++++++++++++
+ apps/android/spikes/build.gradle.kts               |  88 ++++++
+ apps/android/spikes/src/benchmark.ts               | 323 +++++++++++++++++++++
+ apps/android/spikes/src/bridge-driver.ts           | 197 +++++++++++++
+ apps/android/spikes/src/main/AndroidManifest.xml   |  15 +
+ apps/android/spikes/src/main/assets/index.html     |  17 ++
+ apps/android/spikes/src/main/assets/run.js         |   2 +
+ .../main/java/app/chernovik/spikes/MainActivity.kt | 226 ++++++++++++++
+ .../java/app/chernovik/spikes/SpikeDatabase.kt     | 245 ++++++++++++++++
+ apps/android/spikes/src/vite-env.d.ts              |  11 +
+ apps/android/spikes/vite.benchmark.config.ts       |  19 ++
+ apps/android/spikes/vite.core.config.ts            |  19 ++
+ docs/adr/0008-android-headless-js.md               |  73 +++++
+ docs/plan.md                                       |   2 +-
+ docs/stages/2/report-2.4.md                        |  99 +++++++
+ 18 files changed, 1644 insertions(+), 1 deletion(-)
+```
