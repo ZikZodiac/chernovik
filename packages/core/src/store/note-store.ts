@@ -688,17 +688,37 @@ export class NoteStore {
       }
     }
 
-    const countByKey = this.driver.prepare(
-      `SELECT count(DISTINCT nt.note_id) AS count
+    const activeTagRows = this.driver
+      .prepare(
+        `SELECT nt.note_id, nt.tag_key
        FROM note_tags AS nt
        JOIN notes AS n ON n.id = nt.note_id
-       WHERE (nt.tag_key = ?1
-              OR (nt.tag_key >= ?1 || '/' AND nt.tag_key < ?1 || '0'))
-         AND n.trashed_at IS NULL
-         AND n.is_archived = 0`,
-    );
-    for (const node of nodes.values()) {
-      node.count = countByKey.get<{ count: number }>(node.key)?.count ?? 0;
+       WHERE n.trashed_at IS NULL AND n.is_archived = 0`,
+      )
+      .all<{ note_id: string; tag_key: string }>();
+    const tagsByNote = new Map<string, Set<string>>();
+    for (const row of activeTagRows) {
+      let noteTags = tagsByNote.get(row.note_id);
+      if (noteTags === undefined) {
+        noteTags = new Set();
+        tagsByNote.set(row.note_id, noteTags);
+      }
+
+      const segments = row.tag_key.split('/');
+      let ancestorKey = '';
+      for (const segment of segments) {
+        ancestorKey =
+          ancestorKey.length === 0 ? segment : `${ancestorKey}/${segment}`;
+        noteTags.add(ancestorKey);
+      }
+    }
+    for (const noteTags of tagsByNote.values()) {
+      for (const key of noteTags) {
+        const node = nodes.get(key);
+        if (node !== undefined) {
+          node.count += 1;
+        }
+      }
     }
 
     const roots: MutableTagTreeNode[] = [];

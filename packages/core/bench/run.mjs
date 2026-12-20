@@ -599,7 +599,7 @@ ${goals.join('\n')}
 - Индекс сравнивается отдельно от основной схемы, без изменений схемы приложения. Решение о токенайзере остаётся за ADR-0005.
 - Это результат одной машины и одной версии Node/SQLite; он не является гарантией для пользовательских устройств.
 
-У \`getTagTree\` нет целевого значения в задаче 1.8; его p95 публикуется для наблюдения. При значении выше одной секунды стоит профилировать сбор дерева до подключения вызова к интерактивной навигации этапа 4.
+Цель \`getTagTree\` ≤ 100 мс добавлена по результатам ревью PR #15. Сравнение предыдущего и нового алгоритмов выполняется seeded property-тестом.
 `;
 }
 
@@ -611,6 +611,7 @@ function buildGoalRows(storage) {
   const searchScenarios = [...byName.values()].filter((entry) =>
     entry.name.startsWith('Поиск ·'),
   );
+  const tagTree = byName.get('Дерево тегов · getTagTree');
   const appendScenarios = appendMeasurements.filter(
     (entry) => !entry.compacted,
   );
@@ -627,6 +628,7 @@ function buildGoalRows(storage) {
       maxP95(searchScenarios),
       200,
     ),
+    goalRow('Дерево тегов getTagTree ≤ 100 мс', tagTree?.p95 ?? Infinity, 100),
     goalRow(
       'appendUpdate на 50 000 символов до порога сжатия ≤ 50 мс',
       maxP95(appendScenarios),
