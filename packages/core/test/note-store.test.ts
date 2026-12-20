@@ -666,6 +666,126 @@ describe('NoteStore lists, search, and tags', () => {
     );
   });
 
+  it('counts shared ancestors once and excludes archived and trashed notes', () => {
+    const { store } = createStore();
+    const active = store.createNote(
+      '# Активная\n\n#parent/left\n#parent/right',
+    );
+    const archived = store.createNote('# Архивная\n\n#parent/archived');
+    const trashed = store.createNote('# В корзине\n\n#parent/trashed');
+    store.setFlags([archived], {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    store.trashNotes([trashed]);
+
+    expect(store.getTagTree()).toContainEqual({
+      key: 'parent',
+      displayName: 'parent',
+      color: null,
+      count: 1,
+      children: [
+        {
+          key: 'parent/archived',
+          displayName: 'parent/archived',
+          color: null,
+          count: 0,
+          children: [],
+        },
+        {
+          key: 'parent/left',
+          displayName: 'parent/left',
+          color: null,
+          count: 1,
+          children: [],
+        },
+        {
+          key: 'parent/right',
+          displayName: 'parent/right',
+          color: null,
+          count: 1,
+          children: [],
+        },
+        {
+          key: 'parent/trashed',
+          displayName: 'parent/trashed',
+          color: null,
+          count: 0,
+          children: [],
+        },
+      ],
+    });
+    expect(store.getTagKeysForNote(active)).toEqual([
+      'parent/left',
+      'parent/right',
+    ]);
+  });
+
+  it('matches the legacy per-node counts on seeded tag data', () => {
+    const { driver, store } = createStore();
+    const random = seededRandom(20261221);
+    const tagPaths = [
+      'alpha/left',
+      'alpha/right',
+      'alpha/left/deep',
+      'beta/one',
+      'beta/two',
+      'beta/two/deep',
+      'gamma',
+      'gamma/child/grandchild',
+      'delta/child',
+    ];
+    const archivedIds: string[] = [];
+    const trashedIds: string[] = [];
+    store.runInTransaction(() => {
+      for (let index = 0; index < 80; index += 1) {
+        const noteTags = new Set<string>();
+        const tagCount = 1 + Math.floor(random() * 4);
+        while (noteTags.size < tagCount) {
+          const tag = tagPaths[Math.floor(random() * tagPaths.length)];
+          if (tag !== undefined) {
+            noteTags.add(tag);
+          }
+        }
+        const text = `# Seeded ${index}\n\n${[...noteTags]
+          .map((tag) => `#${tag}`)
+          .join('\n')}`;
+        const id = store.createNote(text);
+        if (index % 9 === 0) {
+          archivedIds.push(id);
+        } else if (index % 11 === 0) {
+          trashedIds.push(id);
+        }
+      }
+    });
+    store.setFlags(archivedIds, {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    store.trashNotes(trashedIds);
+
+    const actual = store.getTagTree();
+    const legacyCount = driver.prepare(
+      `SELECT count(DISTINCT nt.note_id) AS count
+       FROM note_tags AS nt
+       JOIN notes AS n ON n.id = nt.note_id
+       WHERE (nt.tag_key = ?1
+              OR (nt.tag_key >= ?1 || '/' AND nt.tag_key < ?1 || '0'))
+         AND n.trashed_at IS NULL
+         AND n.is_archived = 0`,
+    );
+    const withLegacyCounts = (nodes: typeof actual): typeof actual =>
+      nodes.map((node) => ({
+        ...node,
+        count: legacyCount.get<{ count: number }>(node.key)?.count ?? 0,
+        children: withLegacyCounts(node.children),
+      }));
+
+    expect(actual).toEqual(withLegacyCounts(actual));
+  });
+
   it('uses tag and active-list indexes for the default and descendant queries', () => {
     const { driver } = createStore();
     const defaultPlan = driver
