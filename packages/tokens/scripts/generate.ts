@@ -176,7 +176,7 @@ function kotlinColor(value: string): string {
 
 function cssArtifacts(tokens: Tokens): string {
   const lines = [
-    ':root {',
+    ':root, [data-chernovik-theme="light"] {',
     ...Object.entries(tokens.color).map(
       ([name, pair]) => `  --chernovik-${name}: ${pair.light};`,
     ),
@@ -209,7 +209,7 @@ function cssArtifacts(tokens: Tokens): string {
     ),
     '}',
     '',
-    ':root[data-theme="dark"] {',
+    ':root[data-theme="dark"], [data-chernovik-theme="dark"] {',
     ...Object.entries(tokens.color).map(
       ([name, pair]) => `  --chernovik-${name}: ${pair.dark};`,
     ),

@@ -1,0 +1,15 @@
+export type { Text as YText } from 'yjs';
+export { extractMetadata } from './metadata.js';
+export type { NoteMetadata } from './metadata.js';
+export {
+  INVALID_WIKI_LINK_NODE_NAME,
+  isProtected,
+  markdownParser,
+  tagExtension,
+  TAG_MARK_NODE_NAME,
+  TAG_NODE_NAME,
+  wikiLinkExtension,
+  WIKI_LINK_MARK_NODE_NAME,
+  WIKI_LINK_NODE_NAME,
+  WIKI_LINK_TARGET_NODE_NAME,
+} from './parser.js';

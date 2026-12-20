@@ -12,7 +12,7 @@ pnpm --filter @chernovik/tokens test
 
 ## Подключение
 
-- **CSS (Desktop и редактор):** импортируйте `@chernovik/tokens/tokens.css` из CSS-бандла. Токены доступны как `var(--chernovik-bg-canvas)`, `var(--chernovik-space-4)` и `var(--chernovik-type-body-size)`. Тему задавайте атрибутом `data-theme="light"` или `data-theme="dark"` на `:root`; без явного выбора применяется системная тема.
+- **CSS (Desktop и редактор):** импортируйте `@chernovik/tokens/tokens.css` из CSS-бандла. Токены доступны как `var(--chernovik-bg-canvas)`, `var(--chernovik-space-4)` и `var(--chernovik-type-body-size)`. Тему приложения задавайте атрибутом `data-theme="light"` или `data-theme="dark"` на `:root`; отдельный компонент может выбрать тему через `data-chernovik-theme="light"` или `data-chernovik-theme="dark"`. Без явного выбора применяется системная тема.
 - **TypeScript:** импортируйте `tokens` из `@chernovik/tokens/tokens`. Константа типизирована через `as const` и содержит все значения, включая обе темы.
 - **Compose:** добавьте `generated/kotlin` как исходную Kotlin-папку Android-модуля. Используйте `ChernovikColors.light` / `dark`, `ChernovikSpacing`, `ChernovikRadius`, `ChernovikType` и `ChernovikMotion` из `app.chernovik.notes.ui.tokens`.
 

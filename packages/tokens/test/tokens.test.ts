@@ -257,6 +257,13 @@ it('matches generated files to the deterministic source artifacts', async () => 
   }
 });
 
+it('provides scoped light and dark token themes for embedded editors', async () => {
+  const artifacts = await generateArtifacts();
+  const css = artifacts['tokens.css'];
+  expect(css).toContain('[data-chernovik-theme="light"]');
+  expect(css).toContain('[data-chernovik-theme="dark"]');
+});
+
 it('uses the WCAG relative luminance formula and preserves known violations only', () => {
   expect(contrastRatio('#85827C', '#FAF9F6')).toBe(3.64);
   expect(contrastRatio('#85827C', '#F0EEE9')).toBe(3.3);

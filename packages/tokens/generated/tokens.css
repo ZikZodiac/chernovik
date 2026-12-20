@@ -1,4 +1,4 @@
-:root {
+:root, [data-chernovik-theme="light"] {
   --chernovik-bg-canvas: #FAF9F6;
   --chernovik-bg-surface: #FFFFFF;
   --chernovik-bg-subtle: #F0EEE9;
@@ -94,7 +94,7 @@
   --chernovik-shadow-floating: 0 4px 16px rgba(36, 35, 33, 0.12);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"], [data-chernovik-theme="dark"] {
   --chernovik-bg-canvas: #1D1D1B;
   --chernovik-bg-surface: #272724;
   --chernovik-bg-subtle: #32322E;
