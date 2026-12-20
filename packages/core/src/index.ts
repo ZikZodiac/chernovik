@@ -34,6 +34,24 @@ export {
 export { toPlainText } from './markdown/plain-text.js';
 export type { PlainTextMode, PlainTextOptions } from './markdown/plain-text.js';
 export { splitSchemaStatements } from './db/schema-statements.js';
+export { INITIAL_SCHEMA_VERSION, openDatabase } from './db/migrations.js';
+export type { Migration } from './db/migrations.js';
+export type { SqlDriver, SqlRunResult, SqlStatement } from './db/sql-driver.js';
+export { NoteNotFoundError, NoteStore } from './store/note-store.js';
+export type {
+  AppendUpdateOptions,
+  AppendUpdateResult,
+  NoteFlags,
+  NoteListCursor,
+  NoteListFilter,
+  NoteListPage,
+  NoteListQuery,
+  NoteRecord,
+  NoteSortOrder,
+  SearchOptions,
+  SearchResult,
+  TagTreeNode,
+} from './store/note-store.js';
 
 export type Entitlement = {
   plan: 'free' | 'pro';

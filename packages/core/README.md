@@ -1,5 +1,67 @@
 # @chernovik/core
 
+## SQLite и хранилище заметок
+
+Ядро предоставляет `SqlDriver` без привязки к Node, DOM или конкретному
+SQLite-модулю. Драйвер выполняет синхронные запросы и атомарные транзакции:
+
+```ts
+interface SqlDriver {
+  exec(sql: string): void;
+  prepare(sql: string): {
+    run(...parameters: readonly unknown[]): {
+      changes: number | bigint;
+      lastInsertRowid: number | bigint;
+    };
+    get<Row extends object = Record<string, unknown>>(
+      ...parameters: readonly unknown[]
+    ): Row | undefined;
+    all<Row extends object = Record<string, unknown>>(
+      ...parameters: readonly unknown[]
+    ): Row[];
+  };
+  transaction<Result>(operation: () => Result): Result;
+  close(): void;
+}
+```
+
+Хост читает `schema.sql` и передаёт SQL вместе с драйвером в
+`openDatabase(driver, schemaSql)`. Инициализация включает WAL, foreign keys и
+`synchronous=NORMAL`, затем применяет схему версии 1 через
+`splitSchemaStatements`. Миграция выполняется вперёд и транзакционно; база с
+`user_version` выше последней поддерживаемой версии отклоняется. Для будущих
+версий функция принимает третий аргумент — упорядочиваемый список миграций.
+
+Создайте `NoteStore`, передав ему драйвер, отдельный экземпляр генератора
+`createNoteIdGenerator` и `Clock`. Идентификаторы и время не берутся из
+глобального состояния. Хранилище поддерживает создание/загрузку Yjs-заметок,
+транзакционную запись обновлений и сжатие журнала, флаги, корзину, выборки,
+FTS5-поиск и дерево тегов. `appendUpdate` обновляет журнал, метаданные, теги,
+ссылки и поисковый индекс в одной транзакции; повторное применение уже
+сохранённого состояния не добавляет строк в журнал.
+
+```ts
+const createId = createNoteIdGenerator({ clock, random });
+const notes = new NoteStore(driver, createId, clock);
+const id = notes.createNote('# Черновик');
+const page = notes.listNotes({ filter: 'all', sort: 'updated' });
+```
+
+`listNotes` использует курсорную пагинацию; по умолчанию сортирует по
+`updated_at` по убыванию, с закреплёнными заметками сверху. Фильтр `all`
+исключает архив и корзину. Фильтры `favorite`, `archive`, `trash` и `{ tag }`
+доступны отдельно; тег выбирается вместе с потомками. Отдельного фильтра
+«недавние» нет: это `filter: 'all'` с `sort: 'updated'`. Счётчики в `getTagTree`
+считают заметки тега и потомков среди активных заметок, исключая архив и
+корзину.
+
+FTS5-запросы экранируются ядром; для префиксного поиска используйте
+`search(text, { prefix: true })`. Результат включает сниппет с границами
+совпадения, обозначенными символами U+0002 и U+0003.
+
+Node-адаптер `node:sqlite` находится только в `test/support/` и не входит в
+публичный API. Приложения должны предоставлять собственные адаптеры SQLite.
+
 ## Markdown
 
 Для редактора доступны `markdownParser`, расширения `tagExtension` (TagExtension) и `wikiLinkExtension` (WikiLinkExtension), функция `isProtected(node)` и имена узлов: `TAG_NODE_NAME`, `TAG_MARK_NODE_NAME`, `WIKI_LINK_NODE_NAME`, `WIKI_LINK_MARK_NODE_NAME`, `WIKI_LINK_TARGET_NODE_NAME`, `INVALID_WIKI_LINK_NODE_NAME`. `InvalidWikiLink` остаётся видимым исходным текстом и не считается ссылкой.
