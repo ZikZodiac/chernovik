@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "ChernovikAndroid"
 include(":app")
+
+if (providers.gradleProperty("includeAndroidSpikes").orNull == "true") {
+    include(":spikes")
+}
