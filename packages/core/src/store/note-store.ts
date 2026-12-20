@@ -7,7 +7,11 @@ import {
   encodeFullState,
   getText,
 } from '../note-doc.js';
-import { extractMetadata } from '../markdown/metadata.js';
+import {
+  extractMetadata,
+  foldForSearch,
+  normalizeKey,
+} from '../markdown/metadata.js';
 import type { NoteMetadata } from '../markdown/metadata.js';
 import type { SqlDriver } from '../db/sql-driver.js';
 
@@ -42,6 +46,50 @@ export interface NoteFlags {
   archived: boolean;
 }
 
+export type NoteListFilter =
+  'all' | 'favorite' | 'archive' | 'trash' | { tag: string };
+
+export type NoteSortOrder = 'title' | 'created' | 'updated';
+
+export interface NoteListCursor {
+  filter: string;
+  sort: NoteSortOrder | 'trash';
+  pinned: number;
+  sortValue: number | string;
+  updatedAt?: number;
+  ftsId: number;
+}
+
+export interface NoteListQuery {
+  filter?: NoteListFilter;
+  sort?: NoteSortOrder;
+  limit?: number;
+  cursor?: NoteListCursor;
+}
+
+export interface NoteListPage {
+  notes: NoteRecord[];
+  nextCursor?: NoteListCursor;
+}
+
+export interface SearchOptions {
+  filter?: NoteListFilter;
+  limit?: number;
+  prefix?: boolean;
+}
+
+export interface SearchResult extends NoteRecord {
+  snippet: string;
+}
+
+export interface TagTreeNode {
+  key: string;
+  displayName: string;
+  color: string | null;
+  count: number;
+  children: TagTreeNode[];
+}
+
 interface UpdateRow {
   sequence: number;
   update_blob: Uint8Array;
@@ -58,6 +106,20 @@ interface NoteRow {
   is_favorite: number;
   is_archived: number;
   trashed_at: number | null;
+}
+
+interface ListRow extends NoteRow {
+  fts_id: number;
+}
+
+interface TagRow {
+  tag_key: string;
+  display_name: string;
+  color: string | null;
+}
+
+interface MutableTagTreeNode extends TagTreeNode {
+  children: MutableTagTreeNode[];
 }
 
 export class NoteNotFoundError extends Error {
@@ -162,7 +224,10 @@ export class NoteStore {
       const alreadyJournaled = rows.some((row) =>
         bytesEqual(row.update_blob, update),
       );
-      if (!stateChanged && alreadyJournaled) {
+      const hasPendingUpdate =
+        nextDoc.store.pendingStructs !== null ||
+        nextDoc.store.pendingDs !== null;
+      if (!stateChanged && (!hasPendingUpdate || alreadyJournaled)) {
         return { changed: false, textChanged: false };
       }
 
@@ -268,6 +333,199 @@ export class NoteStore {
       this.deleteOrphanTags();
       return Number(result.changes);
     });
+  }
+
+  /**
+   * Lists notes with stable keyset pagination. The "all" filter excludes both
+   * archived and trashed notes; "recent" is represented by all + updated sort.
+   */
+  listNotes(query: NoteListQuery = {}): NoteListPage {
+    const filter = query.filter ?? 'all';
+    const filterKey = getFilterKey(filter);
+    const sort: NoteSortOrder | 'trash' =
+      filter === 'trash' ? 'trash' : (query.sort ?? 'updated');
+    const limit = validateLimit(query.limit);
+    if (
+      query.cursor !== undefined &&
+      (query.cursor.filter !== filterKey || query.cursor.sort !== sort)
+    ) {
+      throw new Error(
+        'List cursor does not match the requested filter and sort.',
+      );
+    }
+    if (query.cursor !== undefined) {
+      validateCursor(query.cursor);
+    }
+
+    const where: string[] = [];
+    const parameters: unknown[] = [];
+    addFilterConditions(filter, where, parameters);
+    if (query.cursor !== undefined) {
+      addCursorCondition(query.cursor, where, parameters);
+    }
+
+    const rows = this.driver
+      .prepare(
+        `SELECT n.id, n.title, n.title_key, n.excerpt, n.created_at,
+                n.updated_at, n.is_pinned, n.is_favorite, n.is_archived,
+                n.trashed_at, n.fts_id
+         FROM notes AS n
+         WHERE ${where.join(' AND ')}
+         ORDER BY ${getOrderBy(sort)}
+         LIMIT ?`,
+      )
+      .all<ListRow>(...parameters, limit + 1);
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const notes = pageRows.map(mapNote);
+    const lastRow = pageRows.at(-1);
+    const nextCursor =
+      hasMore && lastRow !== undefined
+        ? {
+            filter: filterKey,
+            sort,
+            pinned: lastRow.is_pinned,
+            sortValue:
+              sort === 'title'
+                ? lastRow.title_key
+                : sort === 'trash'
+                  ? (lastRow.trashed_at ?? 0)
+                  : sort === 'created'
+                    ? lastRow.created_at
+                    : lastRow.updated_at,
+            ...(sort === 'trash' ? { updatedAt: lastRow.updated_at } : {}),
+            ftsId: lastRow.fts_id,
+          }
+        : undefined;
+    return {
+      notes,
+      ...(nextCursor === undefined ? {} : { nextCursor }),
+    };
+  }
+
+  search(text: string, options: SearchOptions = {}): SearchResult[] {
+    const limit = validateLimit(options.limit);
+    const match = createMatchExpression(text, options.prefix ?? false);
+    if (match === undefined) {
+      return [];
+    }
+    const filter = options.filter ?? 'all';
+    const where: string[] = ['notes_fts MATCH ?'];
+    const parameters: unknown[] = [match];
+    addFilterConditions(filter, where, parameters, 'n');
+
+    const rows = this.driver
+      .prepare(
+        `SELECT n.id, n.title, n.title_key, n.excerpt, n.created_at,
+                n.updated_at, n.is_pinned, n.is_favorite, n.is_archived,
+                n.trashed_at,
+                snippet(notes_fts, -1, char(2), char(3), '…', 18) AS snippet
+         FROM notes_fts
+         JOIN notes AS n ON n.fts_id = notes_fts.rowid
+         WHERE ${where.join(' AND ')}
+         ORDER BY bm25(notes_fts), n.fts_id DESC
+         LIMIT ?`,
+      )
+      .all<NoteRow & { snippet: string }>(...parameters, limit);
+    return rows.map((row) => ({
+      ...mapNote(row),
+      snippet: row.snippet,
+    }));
+  }
+
+  /**
+   * Builds all tag paths; each count includes descendants and only active
+   * notes. Thus archived and trashed notes are excluded from "all" counts.
+   */
+  getTagTree(): TagTreeNode[] {
+    const rows = this.driver
+      .prepare('SELECT tag_key, display_name, color FROM tags ORDER BY tag_key')
+      .all<TagRow>();
+    const nodes = new Map<string, MutableTagTreeNode>();
+    for (const row of rows) {
+      const keySegments = row.tag_key.split('/');
+      const displaySegments = row.display_name.split('/');
+      for (let index = 0; index < keySegments.length; index += 1) {
+        const key = keySegments.slice(0, index + 1).join('/');
+        if (!nodes.has(key)) {
+          nodes.set(key, {
+            key,
+            displayName: displaySegments.slice(0, index + 1).join('/'),
+            color: null,
+            count: 0,
+            children: [],
+          });
+        }
+      }
+      const node = nodes.get(row.tag_key);
+      if (node !== undefined) {
+        node.displayName = row.display_name;
+        node.color = row.color;
+      }
+    }
+
+    const countByKey = this.driver.prepare(
+      `SELECT count(DISTINCT nt.note_id) AS count
+       FROM note_tags AS nt
+       JOIN notes AS n ON n.id = nt.note_id
+       WHERE (nt.tag_key = ?1
+              OR (nt.tag_key >= ?1 || '/' AND nt.tag_key < ?1 || '0'))
+         AND n.trashed_at IS NULL
+         AND n.is_archived = 0`,
+    );
+    for (const node of nodes.values()) {
+      node.count = countByKey.get<{ count: number }>(node.key)?.count ?? 0;
+    }
+
+    const roots: MutableTagTreeNode[] = [];
+    for (const node of nodes.values()) {
+      const parentKey = node.key.includes('/')
+        ? node.key.slice(0, node.key.lastIndexOf('/'))
+        : undefined;
+      const parent = parentKey === undefined ? undefined : nodes.get(parentKey);
+      if (parent === undefined) {
+        roots.push(node);
+      } else {
+        parent.children.push(node);
+      }
+    }
+    return roots;
+  }
+
+  setTagColor(key: string, color: string | null): void {
+    const normalizedKey = normalizeKey(key.replace(/^#/u, ''));
+    if (normalizedKey.length === 0) {
+      throw new Error('Tag key must not be empty.');
+    }
+    this.driver.transaction(() => {
+      if (color === null) {
+        this.driver
+          .prepare('UPDATE tags SET color = NULL WHERE tag_key = ?')
+          .run(normalizedKey);
+      } else {
+        this.driver
+          .prepare(
+            `INSERT INTO tags (tag_key, display_name, color)
+             VALUES (?, ?, ?)
+             ON CONFLICT(tag_key) DO NOTHING`,
+          )
+          .run(normalizedKey, key.trim().replace(/^#/u, ''), color);
+        this.driver
+          .prepare('UPDATE tags SET color = ? WHERE tag_key = ?')
+          .run(color, normalizedKey);
+      }
+      this.deleteOrphanTags();
+    });
+  }
+
+  getTagKeysForNote(id: string): string[] {
+    this.ensureNoteExists(id);
+    return this.driver
+      .prepare(
+        'SELECT tag_key FROM note_tags WHERE note_id = ? ORDER BY tag_key',
+      )
+      .all<{ tag_key: string }>(id)
+      .map((row) => row.tag_key);
   }
 
   private saveMetadata(
@@ -417,6 +675,155 @@ export class NoteStore {
     }
     return timestamp;
   }
+}
+
+function getFilterKey(filter: NoteListFilter): string {
+  return typeof filter === 'string'
+    ? filter
+    : `tag:${normalizeKey(filter.tag.replace(/^#/u, ''))}`;
+}
+
+function addFilterConditions(
+  filter: NoteListFilter,
+  where: string[],
+  parameters: unknown[],
+  alias = 'n',
+): void {
+  if (typeof filter === 'string') {
+    switch (filter) {
+      case 'all':
+        where.push(`${alias}.trashed_at IS NULL`, `${alias}.is_archived = 0`);
+        return;
+      case 'favorite':
+        where.push(
+          `${alias}.trashed_at IS NULL`,
+          `${alias}.is_archived = 0`,
+          `${alias}.is_favorite = 1`,
+        );
+        return;
+      case 'archive':
+        where.push(`${alias}.trashed_at IS NULL`, `${alias}.is_archived = 1`);
+        return;
+      case 'trash':
+        where.push(`${alias}.trashed_at IS NOT NULL`);
+        return;
+      default:
+        throw new Error(`Unknown note filter: ${filter satisfies never}`);
+    }
+  }
+
+  const tagKey = normalizeKey(filter.tag.replace(/^#/u, ''));
+  if (tagKey.length === 0) {
+    throw new Error('Tag filter key must not be empty.');
+  }
+  where.push(
+    `${alias}.trashed_at IS NULL`,
+    `${alias}.is_archived = 0`,
+    `${alias}.id IN (
+       SELECT nt.note_id FROM note_tags AS nt
+       WHERE nt.tag_key = ?
+          OR (nt.tag_key >= ? || '/' AND nt.tag_key < ? || '0')
+     )`,
+  );
+  parameters.push(tagKey, tagKey, tagKey);
+}
+
+function addCursorCondition(
+  cursor: NoteListCursor,
+  where: string[],
+  parameters: unknown[],
+): void {
+  if (cursor.sort === 'trash') {
+    where.push(
+      `(n.trashed_at < ?
+        OR (n.trashed_at = ? AND n.updated_at < ?)
+        OR (n.trashed_at = ? AND n.updated_at = ? AND n.fts_id < ?))`,
+    );
+    parameters.push(
+      cursor.sortValue,
+      cursor.sortValue,
+      cursor.updatedAt,
+      cursor.sortValue,
+      cursor.updatedAt,
+      cursor.ftsId,
+    );
+    return;
+  }
+
+  const column =
+    cursor.sort === 'title'
+      ? 'n.title_key'
+      : cursor.sort === 'created'
+        ? 'n.created_at'
+        : 'n.updated_at';
+  const comparator = cursor.sort === 'title' ? '>' : '<';
+  where.push(
+    `(n.is_pinned < ? OR
+      (n.is_pinned = ? AND
+        (${column} ${comparator} ?
+         OR (${column} = ? AND n.fts_id < ?))))`,
+  );
+  parameters.push(
+    cursor.pinned,
+    cursor.pinned,
+    cursor.sortValue,
+    cursor.sortValue,
+    cursor.ftsId,
+  );
+}
+
+function getOrderBy(sort: NoteSortOrder | 'trash'): string {
+  switch (sort) {
+    case 'title':
+      return 'n.is_pinned DESC, n.title_key ASC, n.fts_id DESC';
+    case 'created':
+      return 'n.is_pinned DESC, n.created_at DESC, n.fts_id DESC';
+    case 'updated':
+      return 'n.is_pinned DESC, n.updated_at DESC, n.fts_id DESC';
+    case 'trash':
+      return 'n.trashed_at DESC, n.updated_at DESC, n.fts_id DESC';
+    default:
+      throw new Error(`Unknown note sort: ${sort satisfies never}`);
+  }
+}
+
+function validateLimit(limit: number | undefined): number {
+  const value = limit ?? 50;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new RangeError('Query limit must be a positive safe integer.');
+  }
+  return value;
+}
+
+function validateCursor(cursor: NoteListCursor): void {
+  const validSortValue =
+    cursor.sort === 'title'
+      ? typeof cursor.sortValue === 'string'
+      : typeof cursor.sortValue === 'number' &&
+        Number.isSafeInteger(cursor.sortValue);
+  if (
+    !validSortValue ||
+    !Number.isSafeInteger(cursor.ftsId) ||
+    cursor.ftsId < 0 ||
+    (cursor.pinned !== 0 && cursor.pinned !== 1) ||
+    (cursor.sort === 'trash' &&
+      (!Number.isSafeInteger(cursor.updatedAt) || (cursor.updatedAt ?? -1) < 0))
+  ) {
+    throw new Error('List cursor contains invalid values.');
+  }
+}
+
+function createMatchExpression(
+  text: string,
+  prefix: boolean,
+): string | undefined {
+  const tokens = foldForSearch(text).match(/[\p{L}\p{N}]+/gu);
+  if (tokens === null || tokens.length === 0) {
+    return undefined;
+  }
+  return tokens
+    .map((token) => `"${token.replaceAll('"', '""')}"${prefix ? '*' : ''}`)
+    .join(' AND ');
 }
 
 function mapNote(row: NoteRow): NoteRecord {

@@ -1,12 +1,17 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as Y from 'yjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createNoteIdGenerator } from '../src/ids.js';
 import { openDatabase } from '../src/db/migrations.js';
+import { extractMetadata } from '../src/markdown/metadata.js';
 import { getText } from '../src/note-doc.js';
 import { NoteStore } from '../src/store/note-store.js';
 import type { Clock } from '../src/ids.js';
+import { FaultInjectingDriver } from './support/fault-injecting-driver.js';
 import { NodeSqliteDriver } from './support/node-sqlite-driver.js';
 
 const schema = readFileSync(
@@ -41,6 +46,37 @@ describe('NoteStore core operations', () => {
     ).toBe(1);
   });
 
+  it('reopens a file-backed database with the same note text and SQLite modes', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'chernovik-store-'));
+    const databasePath = join(directory, 'notes.sqlite');
+    let driver = new NodeSqliteDriver(databasePath);
+    try {
+      openDatabase(driver, schema);
+      const clock = new TestClock();
+      const generateId = createNoteIdGenerator({
+        clock,
+        random: { fill: (bytes) => bytes.fill(2) },
+      });
+      const id = new NoteStore(driver, generateId, clock).createNote(
+        '# Перезапуск\n\nДанные сохранены',
+      );
+      driver.close();
+
+      driver = new NodeSqliteDriver(databasePath);
+      openDatabase(driver, schema);
+      expect(
+        getText(new NoteStore(driver, generateId, clock).loadDoc(id)),
+      ).toBe('# Перезапуск\n\nДанные сохранены');
+      expect(driver.prepare('PRAGMA journal_mode').get()?.journal_mode).toBe(
+        'wal',
+      );
+      expect(driver.prepare('PRAGMA synchronous').get()?.synchronous).toBe(1);
+    } finally {
+      driver.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('extracts metadata from initial text and restores text from the update journal', () => {
     const { store } = createStore();
     const id = store.createNote('# Привет\n\nТекст #Работа/дом [[Друг]]');
@@ -53,6 +89,18 @@ describe('NoteStore core operations', () => {
     expect(getText(store.loadDoc(id))).toBe(
       '# Привет\n\nТекст #Работа/дом [[Друг]]',
     );
+  });
+
+  it('deduplicates tag keys while keeping the first display spelling', () => {
+    const { driver, store } = createStore();
+    const id = store.createNote('#Метка #метка #МЕТКА');
+
+    expect(store.getTagKeysForNote(id)).toEqual(['метка']);
+    expect(
+      driver
+        .prepare('SELECT display_name FROM tags WHERE tag_key = ?')
+        .get('метка')?.display_name,
+    ).toBe('Метка');
   });
 
   it('appends a text change once and preserves metadata for a duplicate update', () => {
@@ -94,6 +142,28 @@ describe('NoteStore core operations', () => {
     );
   });
 
+  it('rolls back every appendUpdate write failure, including journal and FTS changes', () => {
+    const successfulFixture = createUpdateFixture();
+    successfulFixture.store.appendUpdate(
+      successfulFixture.id,
+      successfulFixture.update,
+    );
+    const writeCount = successfulFixture.faultDriver.mutationCount;
+    expect(writeCount).toBe(8);
+
+    for (let failAt = 1; failAt <= writeCount; failAt += 1) {
+      const fixture = createUpdateFixture(failAt);
+      const before = snapshotNoteState(fixture.driver, fixture.id);
+
+      expect(() =>
+        fixture.store.appendUpdate(fixture.id, fixture.update),
+      ).toThrow('Injected SQL write failure');
+      expect(snapshotNoteState(fixture.driver, fixture.id)).toEqual(before);
+      expect(ftsMatchCount(fixture.driver, 'старое')).toBe(1);
+      expect(ftsMatchCount(fixture.driver, 'новое')).toBe(0);
+    }
+  });
+
   it('does not touch updated_at when touch is false', () => {
     const { driver, store } = createStore();
     const id = store.createNote('Первый текст');
@@ -115,15 +185,48 @@ describe('NoteStore core operations', () => {
     const id = store.createNote('исходный текст');
     const before = store.loadDoc(id);
     before.getText('content').insert(before.getText('content').length, '!');
-    store.appendUpdate(id, Y.encodeStateAsUpdate(before));
+    const update = Y.encodeStateAsUpdate(before);
+    store.appendUpdate(id, update);
     const updatedAt = store.getNote(id)?.updatedAt;
     const expectedText = getText(store.loadDoc(id));
+    const noteBeforeDuplicate = store.getNote(id);
 
     store.compactNote(id);
 
     expect(updateCount(driver, id)).toBe(1);
     expect(getText(store.loadDoc(id))).toBe(expectedText);
     expect(store.getNote(id)?.updatedAt).toBe(updatedAt);
+    expect(store.appendUpdate(id, update)).toEqual({
+      changed: false,
+      textChanged: false,
+    });
+    expect(updateCount(driver, id)).toBe(1);
+    expect(store.getNote(id)).toEqual(noteBeforeDuplicate);
+    expect(store.appendUpdate(id, new Uint8Array([0, 0]))).toEqual({
+      changed: false,
+      textChanged: false,
+    });
+    expect(updateCount(driver, id)).toBe(1);
+  });
+
+  it('automatically compacts after the update count exceeds the ADR threshold', () => {
+    const { driver, store } = createStore();
+    const id = store.createNote();
+    const doc = store.loadDoc(id);
+    for (let index = 0; index < 200; index += 1) {
+      doc.getText('content').insert(index, 'x');
+      store.appendUpdate(id, Y.encodeStateAsUpdate(doc));
+    }
+
+    expect(updateCount(driver, id)).toBe(1);
+    expect(getText(store.loadDoc(id))).toBe('x'.repeat(200));
+    expect(
+      driver
+        .prepare(
+          'SELECT sequence FROM note_updates WHERE note_id = ? ORDER BY sequence',
+        )
+        .get(id)?.sequence,
+    ).toBe(202);
   });
 
   it('keeps pending Yjs updates in the journal until their dependencies arrive', () => {
@@ -181,7 +284,7 @@ describe('NoteStore core operations', () => {
 
   it('trashes and restores notes without changing their content timestamps', () => {
     const { store, clock } = createStore();
-    const firstId = store.createNote('# #');
+    const firstId = store.createNote('# Заголовок');
     const secondId = store.createNote('Вторая');
     const updatedAt = store.getNote(firstId)?.updatedAt;
 
@@ -268,6 +371,334 @@ describe('NoteStore core operations', () => {
   });
 });
 
+describe('NoteStore lists, search, and tags', () => {
+  it('filters active, favorite, archived, trashed, and descendant-tag notes', () => {
+    const { store } = createStore();
+    const active = store.createNote('# Активная\n\n#проект/работа');
+    const favorite = store.createNote('# Избранная\n\n#проект/дом');
+    const archived = store.createNote('# Архивная\n\n#проект/работа');
+    const trashed = store.createNote('# Удалённая\n\n#проект/работа');
+    store.setFlags([favorite], {
+      pinned: false,
+      favorite: true,
+      archived: false,
+    });
+    store.setFlags([archived], {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    store.trashNotes([trashed]);
+
+    expect(store.listNotes().notes.map((note) => note.id)).toEqual([
+      favorite,
+      active,
+    ]);
+    expect(
+      store.listNotes({ filter: 'favorite' }).notes.map((note) => note.id),
+    ).toEqual([favorite]);
+    expect(
+      store.listNotes({ filter: 'archive' }).notes.map((note) => note.id),
+    ).toEqual([archived]);
+    expect(
+      store.listNotes({ filter: 'trash' }).notes.map((note) => note.id),
+    ).toEqual([trashed]);
+    expect(
+      store
+        .listNotes({ filter: { tag: 'проект' } })
+        .notes.map((note) => note.id),
+    ).toEqual([favorite, active]);
+    expect(
+      store
+        .listNotes({ filter: 'all', sort: 'updated' })
+        .notes.map((note) => note.id),
+    ).toEqual([favorite, active]);
+  });
+
+  it('paginates equal sort keys stably and keeps pinned notes first', () => {
+    const { driver, store } = createStore();
+    const ids = Array.from({ length: 5 }, () =>
+      store.createNote('# Одинаково'),
+    );
+    driver
+      .prepare('UPDATE notes SET updated_at = ? WHERE id = ?')
+      .run(10, ids[0]);
+    const setEqualDates = driver.prepare(
+      'UPDATE notes SET updated_at = ? WHERE id = ?',
+    );
+    for (const id of ids) {
+      setEqualDates.run(10, id);
+    }
+    store.setFlags([ids[1]!], {
+      pinned: true,
+      favorite: false,
+      archived: false,
+    });
+
+    const pages = [];
+    let page = store.listNotes({ sort: 'updated', limit: 2 });
+    pages.push(...page.notes.map((note) => note.id));
+    while (page.nextCursor !== undefined) {
+      page = store.listNotes({
+        sort: 'updated',
+        limit: 2,
+        cursor: page.nextCursor,
+      });
+      pages.push(...page.notes.map((note) => note.id));
+    }
+
+    expect(pages).toHaveLength(5);
+    expect(new Set(pages).size).toBe(5);
+    expect(pages[0]).toBe(ids[1]);
+    expect(pages.slice(1)).toEqual(
+      ids
+        .slice(0, 5)
+        .filter((id) => id !== ids[1])
+        .reverse(),
+    );
+    expect(() =>
+      store.listNotes({
+        sort: 'title',
+        cursor: {
+          filter: 'all',
+          sort: 'updated',
+          pinned: 0,
+          sortValue: 1,
+          ftsId: 1,
+        },
+      }),
+    ).toThrow('List cursor does not match');
+  });
+
+  it('sorts titles by key and creation dates newest-first', () => {
+    const { store } = createStore();
+    const first = store.createNote('# Ёж');
+    const second = store.createNote('# Абажур');
+    const third = store.createNote('# Середина');
+
+    expect(
+      store.listNotes({ sort: 'title' }).notes.map((note) => note.id),
+    ).toEqual([second, third, first]);
+    expect(
+      store.listNotes({ sort: 'created' }).notes.map((note) => note.id),
+    ).toEqual([third, second, first]);
+  });
+
+  it('searches Cyrillic case-insensitively, by prefix, and folds ё to е', () => {
+    const { store } = createStore();
+    const id = store.createNote('# Ёлка\n\nПриветствие и слово AND');
+
+    expect(store.search('ЕЛКА')[0]?.id).toBe(id);
+    expect(store.search('прив', { prefix: true })[0]?.id).toBe(id);
+    expect(store.search('елк', { prefix: true })[0]?.id).toBe(id);
+    expect(store.search('AND')[0]?.id).toBe(id);
+    expect(store.search('елка')[0]?.snippet).toContain('\u0002');
+  });
+
+  it('handles FTS operators and punctuation as literal input without errors', () => {
+    const { store } = createStore();
+    store.createNote('Текст для поиска');
+
+    for (const query of ['"', '*', '-', ':', '(', 'AND', 'NEAR', '']) {
+      expect(() => store.search(query)).not.toThrow();
+    }
+    expect(store.search('"')).toEqual([]);
+    expect(store.search('*')).toEqual([]);
+    expect(store.search('')).toEqual([]);
+  });
+
+  it('treats underscores and percent signs in tag filters as literals', () => {
+    const { driver, store } = createStore();
+    const underscore = store.createNote('#a_b');
+    const other = store.createNote('#axb');
+    const percent = store.createNote('процент');
+    driver
+      .prepare('INSERT INTO tags (tag_key, display_name) VALUES (?, ?)')
+      .run('a%', 'a%');
+    driver
+      .prepare('INSERT INTO note_tags (note_id, tag_key) VALUES (?, ?)')
+      .run(percent, 'a%');
+
+    expect(
+      store.listNotes({ filter: { tag: 'a_b' } }).notes.map((note) => note.id),
+    ).toEqual([underscore]);
+    expect(
+      store.listNotes({ filter: { tag: 'a%' } }).notes.map((note) => note.id),
+    ).toEqual([percent]);
+    expect(
+      store.listNotes({ filter: { tag: 'a_b' } }).notes.map((note) => note.id),
+    ).not.toContain(other);
+  });
+
+  it('builds descendant counts and supports tag colors and per-note tag keys', () => {
+    const { store } = createStore();
+    const first = store.createNote('#проект/работа');
+    const second = store.createNote('#Проект/дом');
+    const archived = store.createNote('#проект/работа');
+    const trashed = store.createNote('#проект/работа');
+    store.setFlags([archived], {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    store.trashNotes([trashed]);
+    store.setTagColor('проект', '#AABBCC');
+
+    const tree = store.getTagTree();
+    expect(tree).toContainEqual({
+      key: 'проект',
+      displayName: 'проект',
+      color: '#AABBCC',
+      count: 2,
+      children: [
+        {
+          key: 'проект/дом',
+          displayName: 'Проект/дом',
+          color: null,
+          count: 1,
+          children: [],
+        },
+        {
+          key: 'проект/работа',
+          displayName: 'проект/работа',
+          color: null,
+          count: 1,
+          children: [],
+        },
+      ],
+    });
+    expect(store.getTagKeysForNote(first)).toEqual(['проект/работа']);
+    expect(store.getTagKeysForNote(second)).toEqual(['проект/дом']);
+
+    store.setTagColor('проект', null);
+    expect(store.getTagTree()[0]?.color).toBeNull();
+    expect(() => store.getTagKeysForNote('missing')).toThrow(
+      'Note not found: missing',
+    );
+  });
+
+  it('uses tag and active-list indexes for the default and descendant queries', () => {
+    const { driver } = createStore();
+    const defaultPlan = driver
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT n.id FROM notes AS n
+         WHERE n.trashed_at IS NULL AND n.is_archived = 0
+         ORDER BY n.is_pinned DESC, n.updated_at DESC, n.fts_id DESC
+         LIMIT ?`,
+      )
+      .all(50)
+      .map((row) => row.detail as string)
+      .join('\n');
+    const tagPlan = driver
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT n.id FROM notes AS n
+         WHERE n.trashed_at IS NULL AND n.is_archived = 0
+           AND n.id IN (
+             SELECT nt.note_id FROM note_tags AS nt
+             WHERE nt.tag_key = ?1
+                OR (nt.tag_key >= ?1 || '/' AND nt.tag_key < ?1 || '0')
+           )
+         ORDER BY n.is_pinned DESC, n.updated_at DESC, n.fts_id DESC
+         LIMIT ?`,
+      )
+      .all('проект', 50)
+      .map((row) => row.detail as string)
+      .join('\n');
+
+    expect(defaultPlan).toContain('idx_notes_active_updated');
+    expect(defaultPlan).not.toMatch(/SCAN n(?! USING INDEX)/u);
+    expect(tagPlan).toContain('idx_note_tags_tag_note');
+    expect(tagPlan).toContain('idx_notes_active_updated');
+    expect(tagPlan).not.toMatch(/SCAN n(?! USING INDEX)/u);
+  });
+
+  it('lists and searches 2,000 notes in under 100 ms per query', () => {
+    const { driver, store } = createStore();
+    const insert = driver.prepare(
+      `INSERT INTO notes (
+         id, title, title_key, excerpt, created_at, updated_at, search_title,
+         search_text, search_tags
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    driver.transaction(() => {
+      for (let index = 0; index < 2_000; index += 1) {
+        const title = `Заметка ${index}`;
+        insert.run(
+          `benchmark-${index}`,
+          title,
+          title.toLowerCase(),
+          'поисковый текст',
+          index,
+          index,
+          title,
+          `Индексируемый текст для поиска ${index}`,
+          '',
+        );
+      }
+    });
+
+    const listStart = performance.now();
+    expect(store.listNotes({ limit: 50 }).notes).toHaveLength(50);
+    const listMilliseconds = performance.now() - listStart;
+    const searchStart = performance.now();
+    expect(store.search('индексируемый', { limit: 50 })).toHaveLength(50);
+    const searchMilliseconds = performance.now() - searchStart;
+    console.info(
+      `2,000-note query times: list=${listMilliseconds.toFixed(2)} ms, search=${searchMilliseconds.toFixed(2)} ms`,
+    );
+
+    expect(listMilliseconds).toBeLessThan(100);
+    expect(searchMilliseconds).toBeLessThan(100);
+  });
+
+  it('keeps extracted metadata, note_tags, and FTS consistent after seeded updates', () => {
+    const { driver, store } = createStore();
+    const ids = Array.from({ length: 6 }, (_, index) =>
+      store.createNote(`# Заметка ${index}\n\nНачальный текст`),
+    );
+    const random = seededRandom(20261220);
+    for (let operation = 0; operation < 30; operation += 1) {
+      const id = ids[Math.floor(random() * ids.length)];
+      if (id === undefined) {
+        throw new Error('Seeded note selection failed.');
+      }
+      const doc = store.loadDoc(id);
+      const text = doc.getText('content');
+      text.insert(
+        text.length,
+        ` ${operation} #проект/${operation % 3} [[цель ${operation % 2}]]`,
+      );
+      store.appendUpdate(id, Y.encodeStateAsUpdate(doc));
+    }
+
+    for (const id of ids) {
+      const metadata = extractMetadata(getText(store.loadDoc(id)));
+      const note = driver
+        .prepare(
+          `SELECT title, title_key, excerpt, search_title, search_text, search_tags
+           FROM notes WHERE id = ?`,
+        )
+        .get(id);
+      expect(note).toMatchObject({
+        title: metadata.title,
+        title_key: metadata.titleKey,
+        excerpt: metadata.excerpt,
+        search_title: metadata.searchTitle,
+        search_text: metadata.searchText,
+        search_tags: metadata.searchTags,
+      });
+      expect(store.getTagKeysForNote(id)).toEqual([...metadata.tagKeys].sort());
+    }
+    expect(() =>
+      driver.exec(
+        "INSERT INTO notes_fts(notes_fts, rank) VALUES ('integrity-check', 1)",
+      ),
+    ).not.toThrow();
+  });
+});
+
 function createStore(): {
   driver: NodeSqliteDriver;
   store: NoteStore;
@@ -303,4 +734,72 @@ function updateCount(driver: NodeSqliteDriver, id: string): number {
       .prepare('SELECT count(*) AS count FROM note_updates WHERE note_id = ?')
       .get<{ count: number }>(id)?.count ?? 0
   );
+}
+
+function createUpdateFixture(failAtMutation?: number): {
+  driver: NodeSqliteDriver;
+  faultDriver: FaultInjectingDriver;
+  store: NoteStore;
+  id: string;
+  update: Uint8Array;
+} {
+  const { driver, store, clock } = createStore();
+  const id = store.createNote('# Старое\n\n#старый/тег [[старое]]');
+  const doc = store.loadDoc(id);
+  const text = doc.getText('content');
+  text.delete(0, text.length);
+  text.insert(0, '# Новое\n\n#новый/тег [[новое]]');
+  const faultDriver = new FaultInjectingDriver(driver, failAtMutation);
+  return {
+    driver,
+    faultDriver,
+    store: new NoteStore(faultDriver, () => 'unused-id', clock),
+    id,
+    update: Y.encodeStateAsUpdate(doc),
+  };
+}
+
+function snapshotNoteState(
+  driver: NodeSqliteDriver,
+  id: string,
+): Record<string, unknown> {
+  return {
+    note: driver.prepare('SELECT * FROM notes WHERE id = ?').get(id),
+    updates: driver
+      .prepare(
+        'SELECT sequence, update_blob, created_at FROM note_updates WHERE note_id = ? ORDER BY sequence',
+      )
+      .all(id),
+    tags: driver
+      .prepare('SELECT tag_key, display_name, color FROM tags ORDER BY tag_key')
+      .all(),
+    noteTags: driver
+      .prepare(
+        'SELECT note_id, tag_key FROM note_tags WHERE note_id = ? ORDER BY tag_key',
+      )
+      .all(id),
+    links: driver
+      .prepare(
+        'SELECT source_note_id, target_key FROM note_links WHERE source_note_id = ? ORDER BY target_key',
+      )
+      .all(id),
+  };
+}
+
+function ftsMatchCount(driver: NodeSqliteDriver, query: string): number {
+  return (
+    driver
+      .prepare(
+        'SELECT count(*) AS count FROM notes_fts WHERE notes_fts MATCH ?',
+      )
+      .get<{ count: number }>(query)?.count ?? 0
+  );
+}
+
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
 }

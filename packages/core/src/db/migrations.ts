@@ -1,4 +1,4 @@
-import { splitSchemaStatements } from '../index.js';
+import { splitSchemaStatements } from './schema-statements.js';
 import type { SqlDriver } from './sql-driver.js';
 
 export interface Migration {
