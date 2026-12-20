@@ -5,7 +5,7 @@
 Статус: готово. Реализованы миграции, `NoteStore`, публичный API и документация. TypeScript-проверки, SQLite compatibility check и все обязательные GitHub Actions jobs прошли.
 
 PR: [#11 — feat(core): SQLite layer and NoteStore (1.4)](https://github.com/ZikZodiac/chernovik/pull/11).
-Зелёный CI run: [50592116411](https://github.com/ZikZodiac/chernovik/actions/runs/50592116411).
+Зелёный CI run: [50592404481](https://github.com/ZikZodiac/chernovik/actions/runs/50592404481).
 
 ## Что сделано
 
@@ -54,9 +54,11 @@ PR: [#11 — feat(core): SQLite layer and NoteStore (1.4)](https://github.com/Zi
  11 files changed, 2073 insertions(+), 28 deletions(-)
 ```
 
-Коммиты реализации:
+Снимок `git log --oneline origin/main..HEAD` до заключительного обновления отчёта:
 
 ```text
+b83aacd docs(stage-1): finalize NoteStore PR report
+bf3e0e5 docs(stage-1): report SQLite NoteStore 1.4
 e7e04d2 docs(core): publish NoteStore API
 c93489c feat(core): add note queries and tag tree
 53e1d9d feat(core): add note flags and trash operations
@@ -100,8 +102,8 @@ Android-сборка и unit tests выполняются GitHub Actions job `an
 - Тест производительности на 2 000 заметок — успешно: `list=0.97 ms`, `search=12.17 ms`; оба результата ниже 100 ms.
 - `EXPLAIN QUERY PLAN` — тесты подтвердили индексы `idx_notes_active_updated` и `idx_note_tags_tag_note`, без полного сканирования таблицы заметок.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно: `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
-- GitHub Actions run [50592116411](https://github.com/ZikZodiac/chernovik/actions/runs/50592116411) — зелёный: `ts` pass (28s), `android` pass (1m28s), `schema-compat-3.27` pass (1m59s), `ci-ok` pass (5s). Android assemble/unit tests проверены job `android`; локально их не запускал, как указано в уточнении.
-- `pnpm install --frozen-lockfile` не запускался: манифесты и lockfile не менялись, зависимости уже установлены. `git clean -xfd` не запускался, чтобы не удалять игнорируемые данные окружения.
+- GitHub Actions run [50592404481](https://github.com/ZikZodiac/chernovik/actions/runs/50592404481) — зелёный: `ts` pass (24s), `android` pass (1m40s), `schema-compat-3.27` pass (1m46s), `ci-ok` pass (3s). Android assemble/unit tests прошли в job `android`. Первоначальная локальная попытка до уточнения остановилась до сборки из-за отсутствующего SDK; при завершении PR локально Android не запускал.
+- `pnpm install --frozen-lockfile` не запускал вручную после изменений, так как манифесты и lockfile не менялись; frozen install прошёл в CI jobs `ts` и `schema-compat-3.27`. `git clean -xfd` не запускался, чтобы не удалять игнорируемые данные окружения.
 
 ## Отклонения и принятые решения
 
