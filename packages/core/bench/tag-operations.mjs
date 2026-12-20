@@ -1,0 +1,148 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  createNoteDoc,
+  encodeFullState,
+  extractMetadata,
+  NoteStore,
+  openDatabase,
+} from '../dist/index.js';
+
+class BenchSqliteDriver {
+  #database;
+  #transactionDepth = 0;
+  #savepointSequence = 0;
+
+  constructor(path) {
+    this.#database = new DatabaseSync(path);
+  }
+
+  exec(sql) {
+    this.#database.exec(sql);
+  }
+
+  prepare(sql) {
+    const statement = this.#database.prepare(sql);
+    return {
+      run: (...parameters) => statement.run(...parameters),
+      get: (...parameters) => statement.get(...parameters),
+      all: (...parameters) => statement.all(...parameters),
+    };
+  }
+
+  transaction(operation) {
+    if (this.#transactionDepth > 0) {
+      return this.#runNestedTransaction(operation);
+    }
+
+    this.#database.exec('BEGIN');
+    this.#transactionDepth = 1;
+    try {
+      const result = operation();
+      this.#database.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.#database.exec('ROLLBACK');
+      throw error;
+    } finally {
+      this.#transactionDepth = 0;
+    }
+  }
+
+  close() {
+    this.#database.close();
+  }
+
+  #runNestedTransaction(operation) {
+    const savepoint = `bench_${++this.#savepointSequence}`;
+    this.#database.exec(`SAVEPOINT ${savepoint}`);
+    this.#transactionDepth += 1;
+    try {
+      const result = operation();
+      this.#database.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      return result;
+    } catch (error) {
+      this.#database.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+      this.#database.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      throw error;
+    } finally {
+      this.#transactionDepth -= 1;
+    }
+  }
+}
+
+const noteCount = 10_000;
+const taggedCount = 1_000;
+const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const driver = new BenchSqliteDriver(':memory:');
+
+try {
+  openDatabase(driver, schema);
+  const insertNote = driver.prepare(
+    `INSERT INTO notes (
+       id, title, title_key, excerpt, created_at, updated_at,
+       search_title, search_text, search_tags
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertUpdate = driver.prepare(
+    `INSERT INTO note_updates (note_id, sequence, update_blob, created_at)
+     VALUES (?, 1, ?, ?)`,
+  );
+  const insertTag = driver.prepare(
+    `INSERT INTO tags (tag_key, display_name) VALUES (?, ?)
+     ON CONFLICT(tag_key) DO NOTHING`,
+  );
+  const insertNoteTag = driver.prepare(
+    'INSERT INTO note_tags (note_id, tag_key) VALUES (?, ?)',
+  );
+
+  driver.transaction(() => {
+    for (let index = 0; index < noteCount; index += 1) {
+      const id = `benchmark-${index}`;
+      const text =
+        index < taggedCount
+          ? `Заметка ${index} #old/topic\n\nТекст для измерения`
+          : `Заметка ${index}\n\nТекст для измерения`;
+      const metadata = extractMetadata(text);
+      const update = encodeFullState(createNoteDoc(id, text));
+      insertNote.run(
+        id,
+        metadata.title,
+        metadata.titleKey,
+        metadata.excerpt,
+        index,
+        index,
+        metadata.searchTitle,
+        metadata.searchText,
+        metadata.searchTags,
+      );
+      insertUpdate.run(id, update, index);
+      if (index < taggedCount) {
+        insertTag.run('old/topic', 'old/topic');
+        insertNoteTag.run(id, 'old/topic');
+      }
+    }
+  });
+
+  const store = new NoteStore(driver, () => 'unused', {
+    now: () => 1_800_000_000_000,
+  });
+  const start = performance.now();
+  const result = store.renameTag('old', 'new');
+  const elapsedMilliseconds = performance.now() - start;
+  if (result.affectedNoteIds.length !== taggedCount) {
+    throw new Error(
+      `Expected ${taggedCount} changed notes, got ${result.affectedNoteIds.length}.`,
+    );
+  }
+  console.log(
+    `renameTag: ${noteCount} notes, ${taggedCount} tagged, ${elapsedMilliseconds.toFixed(2)} ms`,
+  );
+  if (elapsedMilliseconds >= 10_000) {
+    throw new Error(
+      'renameTag exceeded the 10-second limit; profile the operation before optimizing.',
+    );
+  }
+} finally {
+  driver.close();
+}
