@@ -159,11 +159,9 @@ class DirectSqlDriver {
 directDriver = new DirectSqlDriver(database, (value) =>
   normalizeForVm(value, vmContext),
 );
-vm.runInContext(
-  readFileSync(`${assetDirectory}/core.js`, 'utf8'),
-  context,
-  { filename: 'core.js' },
-);
+vm.runInContext(readFileSync(`${assetDirectory}/core.js`, 'utf8'), context, {
+  filename: 'core.js',
+});
 vm.runInContext(
   readFileSync(`${assetDirectory}/benchmark.js`, 'utf8'),
   context,
@@ -190,9 +188,7 @@ function dispatch(rawRequest) {
         result = null;
         break;
       case 'run': {
-        const runResult = database
-          .prepare(request.sql)
-          .run(...parameters);
+        const runResult = database.prepare(request.sql).run(...parameters);
         result = {
           changes: Number(runResult.changes),
           lastInsertRowid: Number(runResult.lastInsertRowid),
