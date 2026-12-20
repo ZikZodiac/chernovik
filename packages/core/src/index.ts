@@ -38,6 +38,15 @@ export { INITIAL_SCHEMA_VERSION, openDatabase } from './db/migrations.js';
 export type { Migration } from './db/migrations.js';
 export type { SqlDriver, SqlRunResult, SqlStatement } from './db/sql-driver.js';
 export { NoteNotFoundError, NoteStore } from './store/note-store.js';
+export type { CreateNoteOptions } from './store/note-store.js';
+export { exportAll, exportNote, importFiles } from './store/import-export.js';
+export type {
+  ExportOptions,
+  FileSystemPort,
+  ImportOptions,
+  ImportResult,
+  SkippedImport,
+} from './store/import-export.js';
 export { editNoteText } from './store/edit-note-text.js';
 export { planTagOperation, TagOperationError } from './store/tag-operations.js';
 export type {
