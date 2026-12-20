@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Черновик — песочница редактора</title>
+    <link rel="stylesheet" href="/editor.css" />
+    <link rel="stylesheet" href="./playground.css" />
+  </head>
+  <body>
+    <main>
+      <header class="playground-header">
+        <div>
+          <h1>Песочница редактора</h1>
+          <p>Проверка CodeMirror, Yjs и Markdown-подсветки</p>
+        </div>
+        <button id="theme-toggle" type="button" aria-pressed="false">
+          Тема: светлая
+        </button>
+      </header>
+
+      <section class="controls" aria-label="Управление редактором">
+        <fieldset>
+          <legend>Команды</legend>
+          <div
+            id="command-toolbar"
+            class="command-toolbar"
+            aria-label="Команды редактора"
+          >
+            <button
+              type="button"
+              data-command="bold"
+              data-testid="command-bold"
+            >
+              Жирный
+            </button>
+            <button
+              type="button"
+              data-command="italic"
+              data-testid="command-italic"
+            >
+              Курсив
+            </button>
+            <button
+              type="button"
+              data-command="strikethrough"
+              data-testid="command-strikethrough"
+            >
+              Зачёркивание
+            </button>
+            <button
+              type="button"
+              data-command="inlineCode"
+              data-testid="command-inlineCode"
+            >
+              Код
+            </button>
+            <button
+              type="button"
+              data-command="heading1"
+              data-testid="command-heading1"
+            >
+              H1
+            </button>
+            <button
+              type="button"
+              data-command="heading2"
+              data-testid="command-heading2"
+            >
+              H2
+            </button>
+            <button
+              type="button"
+              data-command="heading3"
+              data-testid="command-heading3"
+            >
+              H3
+            </button>
+            <button
+              type="button"
+              data-command="bulletList"
+              data-testid="command-bulletList"
+            >
+              Список
+            </button>
+            <button
+              type="button"
+              data-command="orderedList"
+              data-testid="command-orderedList"
+            >
+              Нумерованный список
+            </button>
+            <button
+              type="button"
+              data-command="checklist"
+              data-testid="command-checklist"
+            >
+              Чек-лист
+            </button>
+            <button
+              type="button"
+              data-command="quote"
+              data-testid="command-quote"
+            >
+              Цитата
+            </button>
+            <button
+              type="button"
+              data-command="codeBlock"
+              data-testid="command-codeBlock"
+            >
+              Блок кода
+            </button>
+            <button
+              type="button"
+              data-command="link"
+              data-testid="command-link"
+            >
+              Ссылка
+            </button>
+            <button
+              type="button"
+              data-command="undo"
+              data-testid="command-undo"
+            >
+              Отменить
+            </button>
+            <button
+              type="button"
+              data-command="redo"
+              data-testid="command-redo"
+            >
+              Повторить
+            </button>
+            <button
+              type="button"
+              data-command="indent"
+              data-testid="command-indent"
+            >
+              Увеличить отступ
+            </button>
+            <button
+              type="button"
+              data-command="outdent"
+              data-testid="command-outdent"
+            >
+              Уменьшить отступ
+            </button>
+          </div>
+        </fieldset>
+
+        <div class="insert-controls">
+          <label for="insert-length">Вставить N знаков</label>
+          <input
+            id="insert-length"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            max="50000"
+            value="20000"
+          />
+          <button id="insert-length-button" type="button">Вставить</button>
+        </div>
+      </section>
+
+      <p id="command-status" class="status" aria-live="polite"></p>
+      <p id="decoration-count" class="status" aria-live="polite">
+        Подсвечено тегов: <output id="tag-count">0</output>; wiki-ссылок:
+        <output id="wiki-link-count">0</output>
+      </p>
+      <div id="editor" aria-label="Текст заметки"></div>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

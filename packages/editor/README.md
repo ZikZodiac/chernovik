@@ -10,14 +10,20 @@ Markdown-парсер и семантические диапазоны из `@ch
 Сборка `pnpm --filter @chernovik/editor build` создаёт
 `dist/editor.iife.js`, `dist/editor.css`, `dist/index.d.ts` и `dist/size.json`.
 Скрипт регистрирует глобальный объект `ChernovikEditor`; CSS включает
-сгенерированные токены `@chernovik/tokens`.
+сгенерированные токены `@chernovik/tokens`. До загрузки IIFE приложение должно
+установить `globalThis.Y` в namespace того же экземпляра Yjs, который создал
+передаваемый редактору `Y.Text`. Это необходимо для совместимости Yjs UndoManager
+и относительных позиций при взаимодействии с core.
 
 ```html
 <link rel="stylesheet" href="./editor.css" />
-<script src="./editor.iife.js"></script>
 ```
 
 ```ts
+import * as Y from 'yjs';
+
+globalThis.Y = Y;
+// Load editor.iife.js as a classic script after assigning globalThis.Y.
 const editor = ChernovikEditor.createEditor(container, {
   ytext: noteDoc.getText('content'),
   theme: 'light',
@@ -35,6 +41,26 @@ const editor = ChernovikEditor.createEditor(container, {
 типографика, отступы и радиусы задаются токенами. Атрибут
 `data-chernovik-theme` ограничивает тему экземпляром редактора, не меняя тему
 всего документа.
+
+## Playground и e2e
+
+Playground создаёт документ через `createNoteDoc` из core, выставляет общий
+Yjs runtime как `globalThis.Y` и после этого загружает собранный IIFE. Vite
+dev-server разрешает только локальный HMR WebSocket; `preview` отдаёт статическую
+сборку с `connect-src 'none'`.
+
+```sh
+pnpm --filter @chernovik/editor playground:dev
+pnpm --filter @chernovik/editor playground:build
+pnpm --filter @chernovik/editor playground:preview
+pnpm --filter @chernovik/editor e2e
+```
+
+Chromium-проверки охватывают все `CommandName`, ввод кириллицы и emoji, IME
+через CDP, выделение мышью и клавиатурой, локальный undo/redo при удалённом
+обновлении, семантические декорации, CSP, темы и заметку на 20 000 символов.
+Для производительности измеряется медиана задержки 200 вводимых символов;
+порог — 50 мс.
 
 ## Команды
 

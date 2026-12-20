@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState } from '@codemirror/state';
 import { defaultKeymap } from '@codemirror/commands';
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
@@ -38,6 +38,10 @@ export interface EditorHandle {
 type SyntaxNode = Parameters<typeof isProtected>[0];
 
 declare global {
+  interface Window {
+    Y: typeof Y;
+  }
+
   const ChernovikEditor: {
     createEditor: typeof createEditor;
   };
@@ -56,7 +60,6 @@ export function createEditor(
   const undoManager = new Y.UndoManager(ytext, {
     trackedOrigins: new Set(),
   });
-  const theme = new Compartment();
   const readOnly = options.readOnly ?? false;
   const lang = options.lang ?? 'ru';
 
@@ -96,7 +99,6 @@ export function createEditor(
     }),
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
-    theme.of(themeExtension(options.theme)),
     ...(options.cspNonce === undefined
       ? []
       : [EditorView.cspNonce.of(options.cspNonce)]),
@@ -145,9 +147,6 @@ export function createEditor(
         return;
       }
       view.dom.dataset.chernovikTheme = nextTheme;
-      view.dispatch({
-        effects: [theme.reconfigure(themeExtension(nextTheme))],
-      });
     },
     scrollToPosition(offset) {
       view.dispatch({
@@ -205,10 +204,6 @@ function runCommand(
         }),
   });
   return true;
-}
-
-function themeExtension(theme: 'light' | 'dark') {
-  return EditorView.theme({}, { dark: theme === 'dark' });
 }
 
 function clampOffset(offset: number, length: number): number {

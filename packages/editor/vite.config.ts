@@ -9,6 +9,12 @@ export default defineConfig({
       fileName: () => 'editor.iife.js',
       cssFileName: 'editor',
     },
+    rollupOptions: {
+      external: ['yjs'],
+      output: {
+        globals: { yjs: 'Y' },
+      },
+    },
     sourcemap: false,
     minify: 'oxc',
   },
