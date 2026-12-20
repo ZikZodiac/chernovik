@@ -23,6 +23,16 @@ import {
   normalizeTagOperation,
 } from './tag-operations.js';
 import type { TagOperation, TagOperationResult } from './tag-operations.js';
+import { buildTitleChangeEdits, getBacklinkContext } from './wiki-links.js';
+import type {
+  BacklinkRecord,
+  LinkResolution,
+  PropagateTitleChangeInput,
+  PropagateTitleChangePlan,
+  PropagateTitleChangeResult,
+  ResolvedNoteLink,
+  UnresolvedLink,
+} from './wiki-links.js';
 
 const MAX_UPDATE_COUNT = 200;
 const MAX_UPDATE_BYTES = 1024 * 1024;
@@ -450,6 +460,168 @@ export class NoteStore {
     }));
   }
 
+  resolveLink(targetKey: string): LinkResolution {
+    const key = normalizeKey(targetKey);
+    if (key.length === 0) {
+      return { targetKey: key, status: 'unresolved', ambiguous: false };
+    }
+
+    const candidates = this.driver
+      .prepare(
+        `SELECT id FROM notes
+         WHERE title_key = ? AND trashed_at IS NULL
+         ORDER BY created_at ASC, id ASC
+         LIMIT 2`,
+      )
+      .all<{ id: string }>(key);
+    const candidate = candidates[0];
+    if (candidate === undefined) {
+      return { targetKey: key, status: 'unresolved', ambiguous: false };
+    }
+    return {
+      targetKey: key,
+      status: 'resolved',
+      noteId: candidate.id,
+      ambiguous: candidates.length > 1,
+    };
+  }
+
+  resolveLinks(noteId: string): ResolvedNoteLink[] {
+    const text = getText(this.loadDoc(noteId));
+    const metadata = extractMetadata(text);
+    const resolutions = new Map<string, LinkResolution>();
+    return metadata.links.map((link) => {
+      let resolution = resolutions.get(link.targetKey);
+      if (resolution === undefined) {
+        resolution = this.resolveLink(link.targetKey);
+        resolutions.set(link.targetKey, resolution);
+      }
+      return { ...link, ...resolution };
+    });
+  }
+
+  getBacklinks(noteId: string): BacklinkRecord[] {
+    const target = this.getNote(noteId);
+    if (target === undefined) {
+      throw new NoteNotFoundError(noteId);
+    }
+    if (target.titleKey.length === 0) {
+      return [];
+    }
+
+    const sourceRows = this.driver
+      .prepare(
+        `SELECT n.id FROM note_links AS nl
+         JOIN notes AS n ON n.id = nl.source_note_id
+         WHERE nl.target_key = ? AND n.id != ?
+         ORDER BY n.created_at ASC, n.id ASC`,
+      )
+      .all<{ id: string }>(target.titleKey, noteId);
+    const backlinks: BacklinkRecord[] = [];
+
+    for (const { id } of sourceRows) {
+      const source = this.getNote(id);
+      if (source === undefined) {
+        throw new NoteNotFoundError(id);
+      }
+      const text = getText(this.loadDoc(id));
+      const links = extractMetadata(text).links;
+      for (const link of links) {
+        if (link.targetKey !== target.titleKey) {
+          continue;
+        }
+        backlinks.push({
+          ...source,
+          target: link.target,
+          targetKey: link.targetKey,
+          from: link.from,
+          to: link.to,
+          context: getBacklinkContext(text, link.from, link.to),
+        });
+      }
+    }
+    return backlinks;
+  }
+
+  getUnresolvedLinks(): UnresolvedLink[] {
+    return this.driver
+      .prepare(
+        `SELECT nl.source_note_id AS noteId, nl.target_key AS targetKey
+         FROM note_links AS nl
+         WHERE NOT EXISTS (
+           SELECT 1 FROM notes AS target
+           WHERE target.title_key = nl.target_key
+             AND target.trashed_at IS NULL
+         )
+         ORDER BY nl.source_note_id, nl.target_key`,
+      )
+      .all<UnresolvedLink>();
+  }
+
+  planPropagateTitleChange(
+    input: PropagateTitleChangeInput,
+  ): PropagateTitleChangePlan {
+    this.ensureNoteExists(input.noteId);
+    const oldKey = normalizeKey(input.oldTitle);
+    const newKey = normalizeKey(input.newTitle);
+    if (oldKey.length === 0 || newKey.length === 0 || oldKey === newKey) {
+      return { affectedNoteCount: 0, affectedLinkCount: 0 };
+    }
+
+    if (this.hasAmbiguousTitleChange(input.noteId, oldKey, newKey)) {
+      return {
+        affectedNoteCount: 0,
+        affectedLinkCount: 0,
+        warning: 'ambiguous',
+      };
+    }
+
+    let affectedNoteCount = 0;
+    let affectedLinkCount = 0;
+    for (const sourceId of this.findNoteIdsByLinkTarget(oldKey)) {
+      const text = getText(this.loadDoc(sourceId));
+      const linkCount = extractMetadata(text).links.filter(
+        (link) => link.targetKey === oldKey,
+      ).length;
+      if (linkCount > 0) {
+        affectedNoteCount += 1;
+        affectedLinkCount += linkCount;
+      }
+    }
+    return { affectedNoteCount, affectedLinkCount };
+  }
+
+  propagateTitleChange(
+    input: PropagateTitleChangeInput,
+  ): PropagateTitleChangeResult {
+    return this.runInTransaction(() => {
+      this.ensureNoteExists(input.noteId);
+      const oldKey = normalizeKey(input.oldTitle);
+      const newKey = normalizeKey(input.newTitle);
+      if (oldKey.length === 0 || newKey.length === 0 || oldKey === newKey) {
+        return { affectedNoteIds: [] };
+      }
+      if (this.hasAmbiguousTitleChange(input.noteId, oldKey, newKey)) {
+        return { affectedNoteIds: [], warning: 'ambiguous' };
+      }
+
+      const affectedNoteIds: string[] = [];
+      for (const sourceId of this.findNoteIdsByLinkTarget(oldKey)) {
+        const result = editNoteText(
+          this,
+          sourceId,
+          (text, metadata) =>
+            buildTitleChangeEdits(text, metadata, oldKey, input.newTitle),
+          { touch: false },
+        );
+        if (result.changed) {
+          affectedNoteIds.push(sourceId);
+        }
+      }
+      return { affectedNoteIds };
+    });
+  }
+
   /**
    * Builds all tag paths; each count includes descendants and only active
    * notes. Thus archived and trashed notes are excluded from "all" counts.
@@ -580,6 +752,44 @@ export class NoteStore {
       )
       .all<{ tag_key: string }>(id)
       .map((row) => row.tag_key);
+  }
+
+  private findNoteIdsByLinkTarget(targetKey: string): string[] {
+    return this.driver
+      .prepare(
+        `SELECT source_note_id FROM note_links
+         WHERE target_key = ?
+         ORDER BY source_note_id`,
+      )
+      .all<{ source_note_id: string }>(targetKey)
+      .map((row) => row.source_note_id);
+  }
+
+  private hasAmbiguousTitleChange(
+    noteId: string,
+    oldKey: string,
+    newKey: string,
+  ): boolean {
+    const hasOtherOldTitle = this.driver
+      .prepare(
+        `SELECT 1 FROM notes
+         WHERE title_key = ? AND trashed_at IS NULL AND id != ?
+         LIMIT 1`,
+      )
+      .get(oldKey, noteId);
+    if (hasOtherOldTitle !== undefined) {
+      return true;
+    }
+
+    return (
+      this.driver
+        .prepare(
+          `SELECT 1 FROM notes
+           WHERE title_key = ? AND trashed_at IS NULL AND id != ?
+           LIMIT 1`,
+        )
+        .get(newKey, noteId) !== undefined
+    );
   }
 
   private runTagOperation(operation: TagOperation): TagOperationResult {
