@@ -36,6 +36,12 @@ export interface AppendUpdateResult {
   textChanged: boolean;
 }
 
+export interface NoteFlags {
+  pinned: boolean;
+  favorite: boolean;
+  archived: boolean;
+}
+
 interface UpdateRow {
   sequence: number;
   update_blob: Uint8Array;
@@ -190,6 +196,80 @@ export class NoteStore {
     });
   }
 
+  setFlags(ids: readonly string[], flags: NoteFlags): void {
+    const uniqueIds = [...new Set(ids)];
+    this.driver.transaction(() => {
+      this.ensureNotesExist(uniqueIds);
+      const update = this.driver.prepare(
+        `UPDATE notes SET
+           is_pinned = ?, is_favorite = ?, is_archived = ?
+         WHERE id = ?`,
+      );
+      for (const id of uniqueIds) {
+        update.run(
+          flags.pinned ? 1 : 0,
+          flags.favorite ? 1 : 0,
+          flags.archived ? 1 : 0,
+          id,
+        );
+      }
+    });
+  }
+
+  trashNotes(ids: readonly string[]): void {
+    const uniqueIds = [...new Set(ids)];
+    this.driver.transaction(() => {
+      this.ensureNotesExist(uniqueIds);
+      if (uniqueIds.length === 0) {
+        return;
+      }
+      const timestamp = this.now();
+      const update = this.driver.prepare(
+        'UPDATE notes SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL',
+      );
+      for (const id of uniqueIds) {
+        update.run(timestamp, id);
+      }
+    });
+  }
+
+  restoreNotes(ids: readonly string[]): void {
+    const uniqueIds = [...new Set(ids)];
+    this.driver.transaction(() => {
+      this.ensureNotesExist(uniqueIds);
+      const update = this.driver.prepare(
+        'UPDATE notes SET trashed_at = NULL WHERE id = ?',
+      );
+      for (const id of uniqueIds) {
+        update.run(id);
+      }
+    });
+  }
+
+  deleteNotesPermanently(ids: readonly string[]): number {
+    const uniqueIds = [...new Set(ids)];
+    return this.driver.transaction(() => {
+      this.ensureNotesExist(uniqueIds);
+      const remove = this.driver.prepare('DELETE FROM notes WHERE id = ?');
+      let deleted = 0;
+      for (const id of uniqueIds) {
+        deleted += Number(remove.run(id).changes);
+      }
+      this.deleteOrphanTags();
+      return deleted;
+    });
+  }
+
+  emptyTrash(): number {
+    return this.driver.transaction(() => {
+      const result = this.driver
+        .prepare('DELETE FROM notes WHERE trashed_at IS NOT NULL')
+        .run();
+      this.deleteOrphanTags();
+      return Number(result.changes);
+    });
+  }
+
   private saveMetadata(
     id: string,
     metadata: NoteMetadata,
@@ -321,6 +401,12 @@ export class NoteStore {
   private ensureNoteExists(id: string): void {
     if (this.getNote(id) === undefined) {
       throw new NoteNotFoundError(id);
+    }
+  }
+
+  private ensureNotesExist(ids: readonly string[]): void {
+    for (const id of ids) {
+      this.ensureNoteExists(id);
     }
   }
 

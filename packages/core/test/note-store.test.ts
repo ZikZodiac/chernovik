@@ -148,6 +148,116 @@ describe('NoteStore core operations', () => {
     expect(getText(store.loadDoc(id))).toBe('ab');
   });
 
+  it('updates all flags atomically without touching updated_at', () => {
+    const { driver, store } = createStore();
+    const firstId = store.createNote('Первая');
+    const secondId = store.createNote('Вторая');
+    const firstUpdatedAt = store.getNote(firstId)?.updatedAt;
+    const secondUpdatedAt = store.getNote(secondId)?.updatedAt;
+
+    store.setFlags([firstId, secondId, firstId], {
+      pinned: true,
+      favorite: true,
+      archived: true,
+    });
+
+    expect(store.getNote(firstId)).toMatchObject({
+      isPinned: true,
+      isFavorite: true,
+      isArchived: true,
+      updatedAt: firstUpdatedAt,
+    });
+    expect(store.getNote(secondId)).toMatchObject({
+      isPinned: true,
+      isFavorite: true,
+      isArchived: true,
+      updatedAt: secondUpdatedAt,
+    });
+    expect(
+      driver.prepare('SELECT updated_at FROM notes WHERE id = ?').get(firstId)
+        ?.updated_at,
+    ).toBe(firstUpdatedAt);
+  });
+
+  it('trashes and restores notes without changing their content timestamps', () => {
+    const { store, clock } = createStore();
+    const firstId = store.createNote('# #');
+    const secondId = store.createNote('Вторая');
+    const updatedAt = store.getNote(firstId)?.updatedAt;
+
+    store.trashNotes([firstId, secondId]);
+    const trashedAt = store.getNote(firstId)?.trashedAt;
+
+    expect(trashedAt).toBe(clock.value);
+    expect(store.getNote(secondId)?.trashedAt).toBe(trashedAt);
+    expect(store.getNote(firstId)?.updatedAt).toBe(updatedAt);
+
+    store.restoreNotes([firstId, firstId]);
+
+    expect(store.getNote(firstId)?.trashedAt).toBeNull();
+    expect(store.getNote(secondId)?.trashedAt).toBe(trashedAt);
+    expect(store.getNote(firstId)?.updatedAt).toBe(updatedAt);
+  });
+
+  it('permanently deletes note data, FTS entries, and orphaned tags', () => {
+    const { driver, store } = createStore();
+    const id = store.createNote('Текст #проект/рабочий [[Цель]]');
+
+    expect(
+      driver
+        .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+        .all('проект'),
+    ).toHaveLength(1);
+    expect(store.deleteNotesPermanently([id, id])).toBe(1);
+    expect(store.getNote(id)).toBeUndefined();
+    expect(updateCount(driver, id)).toBe(0);
+    expect(
+      driver.prepare('SELECT count(*) AS count FROM note_links').get()?.count,
+    ).toBe(0);
+    expect(
+      driver.prepare('SELECT count(*) AS count FROM note_tags').get()?.count,
+    ).toBe(0);
+    expect(
+      driver.prepare('SELECT count(*) AS count FROM tags').get()?.count,
+    ).toBe(0);
+    expect(
+      driver
+        .prepare('SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?')
+        .all('проект'),
+    ).toHaveLength(0);
+  });
+
+  it('empties only the trash and reports how many notes were removed', () => {
+    const { store } = createStore();
+    const trashedOne = store.createNote('# Один\n\n#проект');
+    const trashedTwo = store.createNote('# Два\n\n#личное');
+    const active = store.createNote('# Три\n\n#активное');
+    store.trashNotes([trashedOne, trashedTwo]);
+
+    expect(store.emptyTrash()).toBe(2);
+    expect(store.getNote(trashedOne)).toBeUndefined();
+    expect(store.getNote(trashedTwo)).toBeUndefined();
+    expect(store.getNote(active)).toBeDefined();
+  });
+
+  it('rolls back a batch flag change if any note does not exist', () => {
+    const { store } = createStore();
+    const id = store.createNote('Не менять');
+
+    expect(() =>
+      store.setFlags([id, 'missing'], {
+        pinned: true,
+        favorite: true,
+        archived: true,
+      }),
+    ).toThrow('Note not found: missing');
+    expect(store.getNote(id)).toMatchObject({
+      isPinned: false,
+      isFavorite: false,
+      isArchived: false,
+    });
+  });
+
   it('throws an explicit error when reading or updating a missing note', () => {
     const { store } = createStore();
 
