@@ -51,6 +51,15 @@ export type {
   TagOperationResult,
 } from './store/tag-operations.js';
 export type {
+  BacklinkRecord,
+  LinkResolution,
+  PropagateTitleChangeInput,
+  PropagateTitleChangePlan,
+  PropagateTitleChangeResult,
+  ResolvedNoteLink,
+  UnresolvedLink,
+} from './store/wiki-links.js';
+export type {
   AppendUpdateOptions,
   AppendUpdateResult,
   NoteFlags,

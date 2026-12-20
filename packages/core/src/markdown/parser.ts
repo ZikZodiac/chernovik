@@ -22,6 +22,7 @@ export const INVALID_WIKI_LINK_NODE_NAME = 'InvalidWikiLink';
 const TAG_CHARACTER = /^[\p{L}\p{N}\p{M}_/-]$/u;
 const TAG_LETTER = /\p{L}/u;
 const TRIM_WHITESPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
+const MAX_WIKI_TARGET_CODE_POINTS = 512;
 const PROTECTED_NODE_NAMES = new Set([
   'CodeBlock',
   'FencedCode',
@@ -109,6 +110,19 @@ export const markdownParser = commonMarkParser.configure([
   tagExtension,
   wikiLinkExtension,
 ]);
+
+export function isValidWikiTarget(target: string): boolean {
+  let length = 0;
+  for (const character of target) {
+    if (
+      !isValidWikiTargetCharacter(character) ||
+      ++length > MAX_WIKI_TARGET_CODE_POINTS
+    ) {
+      return false;
+    }
+  }
+  return target.replace(TRIM_WHITESPACE, '').length > 0;
+}
 
 export function isProtected(node: SyntaxNode): boolean {
   for (let current: SyntaxNode | null = node; current !== null;) {
@@ -205,21 +219,17 @@ function scanWikiLink(
     const codePoint = context.char(position);
     if (codePoint === 93) {
       if (context.char(position + 1) === 93) {
-        const target = context
-          .slice(from, position)
-          .replace(TRIM_WHITESPACE, '');
-        return target.length === 0
-          ? { to: from, valid: false }
-          : { close: position, to: position + 2, valid: true };
+        const target = context.slice(from, position);
+        return isValidWikiTarget(target)
+          ? { close: position, to: position + 2, valid: true }
+          : { to: from, valid: false };
       }
     }
-    if (
-      codePoint === 10 ||
-      codePoint === 13 ||
-      codePoint === 91 ||
-      codePoint === 93 ||
-      length === 512
-    ) {
+    if (length === MAX_WIKI_TARGET_CODE_POINTS) {
+      return { to: from, valid: false };
+    }
+    const character = String.fromCodePoint(codePoint);
+    if (!isValidWikiTargetCharacter(character)) {
       return { to: from, valid: false };
     }
     length += 1;
@@ -233,4 +243,13 @@ function scanWikiLink(
         : 1;
   }
   return { to: from, valid: false };
+}
+
+function isValidWikiTargetCharacter(character: string): boolean {
+  return (
+    character !== '[' &&
+    character !== ']' &&
+    character !== '\n' &&
+    character !== '\r'
+  );
 }
