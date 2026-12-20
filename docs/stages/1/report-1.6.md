@@ -2,8 +2,8 @@
 
 ## Итог
 
-Статус: частично до завершения GitHub Actions. Реализация и все локальные
-проверки прошли; PR будет оставлен открытым и не слит.
+Статус: готово. Реализация, локальные проверки и все обязательные jobs GitHub
+Actions прошли. PR оставлен открытым и не слит.
 
 ## Что сделано
 
@@ -33,8 +33,19 @@ packages/core/src/store/wiki-links.ts
 packages/core/test/wiki-links.test.ts
 ```
 
-`git diff --stat origin/main` и `git log --oneline origin/main..HEAD` будут
-добавлены после фиксации изменений.
+Вывод `git diff --stat origin/main`:
+
+```text
+ CHANGELOG.md                          |   1 +
+ docs/stages/1/report-1.6.md           | 105 +++++++++
+ packages/core/README.md               |  19 ++
+ packages/core/bench/wiki-links.mjs    | 122 ++++++++++
+ packages/core/src/index.ts            |   9 +
+ packages/core/src/store/note-store.ts | 210 +++++++++++++++++
+ packages/core/src/store/wiki-links.ts | 150 ++++++++++++
+ packages/core/test/wiki-links.test.ts | 423 ++++++++++++++++++++++++++++++++++
+ 8 files changed, 1039 insertions(+)
+```
 
 ## Как проверить
 
@@ -63,7 +74,9 @@ Benchmark запускается после сборки `@chernovik/core`.
 - `pnpm tokens:check` — успешно: generated tokens совпадают с `tokens.json`.
 - `node packages/core/bench/wiki-links.mjs` — успешно: 1 000 заметок и 1 000
   ссылок, 326.72 мс (порог — 2 секунды).
-- GitHub Actions — ещё не запускались; будут проверены после создания PR.
+- GitHub Actions run [50596748118](https://github.com/ZikZodiac/chernovik/actions/runs/50596748118):
+  `ts` (31 с), `android` (1 мин 45 с), `schema-compat-3.27` (1 мин 39 с) и
+  `ci-ok` (4 с) прошли.
 
 ## Отклонения и принятые решения
 
@@ -85,4 +98,8 @@ Benchmark запускается после сборки `@chernovik/core`.
 
 ## История и diff относительно `main`
 
-Будут указаны после фиксации изменений.
+`git log --oneline origin/main..HEAD` до этого обновления отчёта:
+
+```text
+73e652e feat(core): add wiki link resolution and propagation
+```
