@@ -101,12 +101,15 @@ export ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk"
 - QuickJS быстрее запускается, но измеренные массовые операции существенно медленнее; отсутствие `TextDecoder` требует отдельного решения для импорта.
 - Удерживать пользовательские данные в SQLite неизменными до успешной одной транзакции; не использовать FTS fallback из spike в приложении.
 
-## Git-состояние перед фиксацией этого отчёта
+## Git-состояние ветки
 
-Снимок основной реализации до отдельного документационного коммита:
+Снимок после публикации PR и прохождения CI, до этого финального обновления отчёта:
 
 ```text
 $ git log --oneline origin/main..HEAD
+1c067a7 docs(android): record PR and CI status for stage 2.4
+ae4fe16 style(android): format headless JS runner
+da07b0c docs(android): include branch snapshot in task report
 99e4c0c feat(android): add isolated headless JS spike
 ```
 
@@ -115,7 +118,7 @@ $ git diff --stat origin/main...HEAD
  CHANGELOG.md                                       |   1 +
  apps/android/settings.gradle.kts                   |   4 +
  apps/android/spikes/README.md                      |  56 ++++
- apps/android/spikes/bench/node-run.mjs             | 248 ++++++++++++++++
+ apps/android/spikes/bench/node-run.mjs             | 244 ++++++++++++++++
  apps/android/spikes/build.gradle.kts               |  88 ++++++
  apps/android/spikes/src/benchmark.ts               | 323 +++++++++++++++++++++
  apps/android/spikes/src/bridge-driver.ts           | 197 +++++++++++++
@@ -129,6 +132,6 @@ $ git diff --stat origin/main...HEAD
  apps/android/spikes/vite.core.config.ts            |  19 ++
  docs/adr/0008-android-headless-js.md               |  73 +++++
  docs/plan.md                                       |   2 +-
- docs/stages/2/report-2.4.md                        |  99 +++++++
- 18 files changed, 1644 insertions(+), 1 deletion(-)
+ docs/stages/2/report-2.4.md                        | 134 +++++++++
+ 18 files changed, 1675 insertions(+), 1 deletion(-)
 ```
