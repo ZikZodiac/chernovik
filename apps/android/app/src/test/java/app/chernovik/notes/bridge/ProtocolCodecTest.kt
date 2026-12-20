@@ -22,7 +22,7 @@ class ProtocolCodecTest {
 
     @Test
     fun formsInitAndCommandsWithProtocolVersion() {
-        val init = ProtocolCodec.init(emptyList(), 3, 5, 10, "nonce")
+        val init = ProtocolCodec.init(emptyList(), 3, 5, 10, 1, "nonce")
         assert(init.contains("\"v\":1"))
         assert(init.contains("\"type\":\"init\""))
         assert(init.contains("\"nonce\":\"nonce\""))

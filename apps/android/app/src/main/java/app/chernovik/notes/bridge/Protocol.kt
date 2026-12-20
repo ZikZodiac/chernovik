@@ -12,12 +12,15 @@ sealed interface BridgeMessage {
     data class Selection(val anchor: Int, val head: Int) : BridgeMessage
     data class Scroll(val scrollTop: Int) : BridgeMessage
     data class Composition(val phase: String) : BridgeMessage
-    data class Ready(val textLength: Int) : BridgeMessage
+    data class Ready(val textLength: Int, val textHash: String) : BridgeMessage
     data class Snapshot(val bytes: ByteArray) : BridgeMessage
     data class Flushed(val dummy: Boolean = true) : BridgeMessage
     data class Error(val message: String) : BridgeMessage
     data class Ping(val seq: Int, val bytes: ByteArray) : BridgeMessage
-    data class SelfTestResult(val json: String) : BridgeMessage
+    data class SelfTestBridgeResult(val json: String) : BridgeMessage
+    data class SelfTestCheckpoint(val textLength: Int, val textHash: String) : BridgeMessage
+    data class SelfTestCompacted(val textLength: Int, val textHash: String) : BridgeMessage
+    data class SelfTestFailure(val message: String) : BridgeMessage
     data class Unknown(val type: String) : BridgeMessage
 }
 
@@ -52,19 +55,35 @@ object ProtocolCodec {
             "selection" -> BridgeMessage.Selection(number(raw, "anchor"), number(raw, "head"))
             "scroll" -> BridgeMessage.Scroll(number(raw, "scrollTop"))
             "composition" -> BridgeMessage.Composition(string(raw, "phase"))
-            "ready" -> BridgeMessage.Ready(number(raw, "textLength"))
+            "ready" -> BridgeMessage.Ready(number(raw, "textLength"), string(raw, "textHash"))
             "snapshot" -> BridgeMessage.Snapshot(decodeBase64(string(raw, "update")))
             "flushed" -> BridgeMessage.Flushed()
             "error" -> BridgeMessage.Error(string(raw, "message"))
             "ping" -> BridgeMessage.Ping(number(raw, "seq"), decodeBase64(string(raw, "payload")))
-            "selfTestResult" -> BridgeMessage.SelfTestResult(string(raw, "json"))
+            "selfTestBridgeResult" -> BridgeMessage.SelfTestBridgeResult(string(raw, "json"))
+            "selfTestCheckpoint" -> BridgeMessage.SelfTestCheckpoint(
+                number(raw, "textLength"),
+                string(raw, "textHash"),
+            )
+            "selfTestCompacted" -> BridgeMessage.SelfTestCompacted(
+                number(raw, "textLength"),
+                string(raw, "textHash"),
+            )
+            "selfTestFailure" -> BridgeMessage.SelfTestFailure(string(raw, "message"))
             else -> BridgeMessage.Unknown(messageType)
         }
     }
 
-    fun init(updates: List<String>, selectionAnchor: Int, selectionHead: Int, scrollTop: Int, nonce: String): String {
+    fun init(
+        updates: List<String>,
+        selectionAnchor: Int,
+        selectionHead: Int,
+        scrollTop: Int,
+        nextSeq: Int,
+        nonce: String,
+    ): String {
         val values = updates.joinToString(",", transform = { "\"${escape(it)}\"" })
-        return """{"v":$PROTOCOL_VERSION,"type":"init","updates":[$values],"selectionAnchor":$selectionAnchor,"selectionHead":$selectionHead,"scrollTop":$scrollTop,"nonce":"${escape(nonce)}"}"""
+        return """{"v":$PROTOCOL_VERSION,"type":"init","updates":[$values],"selectionAnchor":$selectionAnchor,"selectionHead":$selectionHead,"scrollTop":$scrollTop,"nextSeq":$nextSeq,"nonce":"${escape(nonce)}"}"""
     }
 
     fun command(type: String, fields: Map<String, Any> = emptyMap(), nonce: String = ""): String {

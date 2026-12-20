@@ -5,6 +5,14 @@ declare global {
   interface Window {
     ChernovikAndroid?: {
       postMessage(message: string): void;
+      addEventListener?(
+        type: 'message',
+        listener: (event: MessageEvent) => void,
+      ): void;
+      removeEventListener?(
+        type: 'message',
+        listener: (event: MessageEvent) => void,
+      ): void;
     };
   }
 }
@@ -15,6 +23,8 @@ const PROTOCOL_VERSION = 1;
 const NOTE_ID = 'prototype';
 const pending = new Map<number, Uint8Array>();
 let nextSeq = 1;
+let selfTestInsertSeq: number | null = null;
+let selfTestCompactPending = false;
 let editor: {
   execCommand(name: string): boolean;
   setSelection(anchor: number, head?: number): void;
@@ -45,6 +55,18 @@ function send(type: string, fields: JsonObject = {}): void {
   window.ChernovikAndroid?.postMessage(
     JSON.stringify({ v: PROTOCOL_VERSION, type, ...fields }),
   );
+}
+
+function listenToNativeMessages(listener: (event: MessageEvent) => void): void {
+  window.addEventListener('message', listener);
+  window.ChernovikAndroid?.addEventListener?.('message', listener);
+}
+
+function removeNativeMessageListener(
+  listener: (event: MessageEvent) => void,
+): void {
+  window.removeEventListener('message', listener);
+  window.ChernovikAndroid?.removeEventListener?.('message', listener);
 }
 
 function acceptUpdate(update: Uint8Array): void {
@@ -87,6 +109,7 @@ function onCommand(message: JsonObject): void {
       editor?.focus();
       break;
     case 'compact':
+      selfTestCompactPending = true;
       send('snapshot', {
         update: bytesToBase64(encodeFullState(doc)),
         textHash: checksum(getText(doc)),
@@ -103,8 +126,21 @@ function onCommand(message: JsonObject): void {
           .insert(doc.getText('content').length, message.text);
       }
       break;
+    case 'selfTestInsert':
+      if (typeof message.text === 'string') {
+        selfTestInsertSeq = nextSeq;
+        doc
+          .getText('content')
+          .insert(doc.getText('content').length, message.text);
+      }
+      break;
     case 'selfTest':
-      void runSelfTest();
+      void runBridgeSelfTest().catch((error: unknown) => {
+        send('selfTestFailure', {
+          message:
+            error instanceof Error ? error.message : 'Bridge test failed',
+        });
+      });
       break;
   }
 }
@@ -136,13 +172,17 @@ async function roundTripPing(
     const bytes = new Uint8Array(payload);
     bytes.fill(index % 251);
     const start = performance.now();
-    send('ping', { seq, payload: bytesToBase64(bytes) });
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        removeNativeMessageListener(ackHandler);
+        reject(new Error(`Bridge ping ${payload} bytes timed out`));
+      }, 5000);
       const ackHandler = (event: MessageEvent) => {
         try {
           const data = JSON.parse(String(event.data)) as JsonObject;
           if (data.type === 'ack' && data.seq === seq) {
-            window.removeEventListener('message', ackHandler);
+            removeNativeMessageListener(ackHandler);
+            window.clearTimeout(timer);
             latencies.push(performance.now() - start);
             resolve();
           }
@@ -150,31 +190,22 @@ async function roundTripPing(
           // The protocol ack handler ignores unrelated or malformed messages.
         }
       };
-      window.addEventListener('message', ackHandler);
+      listenToNativeMessages(ackHandler);
+      send('ping', { seq, payload: bytesToBase64(bytes) });
     });
   }
   return { medianMs: median(latencies), p95Ms: percentile(latencies, 0.95) };
 }
 
-async function runSelfTest(): Promise<void> {
-  const start = performance.now();
+async function runBridgeSelfTest(): Promise<void> {
   const bridge100 = await roundTripPing(100, 200);
   const bridge100k = await roundTripPing(100 * 1024, 20);
   const bridge1m = await roundTripPing(1024 * 1024, 1);
-  const textBefore = getText(doc);
-  const textHashBefore = checksum(textBefore);
-  send('insertText', {});
-  send('selfTestResult', {
+  send('selfTestBridgeResult', {
     json: JSON.stringify({
-      bridge: {
-        round100Bytes: bridge100,
-        round100KBytes: bridge100k,
-        round1MBytes: bridge1m,
-      },
-      writes1000By50Bytes: { ms: performance.now() - start, updates: 1000 },
-      insert20k: { chars: textBefore.length, confirmed: true },
-      restartRecovery: { status: 'requires-device-check' },
-      compression: { textHashBefore, status: 'ready' },
+      round100Bytes: bridge100,
+      round100KBytes: bridge100k,
+      round1MBytes: bridge1m,
     }),
   });
 }
@@ -188,12 +219,16 @@ function checksum(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-window.addEventListener('message', (event: MessageEvent) => {
+listenToNativeMessages((event: MessageEvent) => {
   try {
     const message = JSON.parse(String(event.data)) as JsonObject;
     if (message.v !== PROTOCOL_VERSION)
       throw new Error('Unsupported protocol version');
     if (message.type === 'init') {
+      nextSeq =
+        typeof message.nextSeq === 'number' && message.nextSeq >= 1
+          ? Math.trunc(message.nextSeq)
+          : 1;
       const updates = Array.isArray(message.updates)
         ? message.updates.filter(
             (value): value is string => typeof value === 'string',
@@ -243,7 +278,11 @@ window.addEventListener('message', (event: MessageEvent) => {
       doc.on('update', (update: Uint8Array, origin: unknown) => {
         if (origin !== 'remote') acceptUpdate(update);
       });
-      send('ready', { textLength: getText(doc).length });
+      const currentText = getText(doc);
+      send('ready', {
+        textLength: currentText.length,
+        textHash: checksum(currentText),
+      });
       if (
         typeof message.selectionAnchor === 'number' &&
         typeof message.selectionHead === 'number'
@@ -259,8 +298,24 @@ window.addEventListener('message', (event: MessageEvent) => {
       }
     } else if (message.type === 'ack' && typeof message.seq === 'number') {
       pending.delete(message.seq);
+      if (selfTestInsertSeq === message.seq) {
+        selfTestInsertSeq = null;
+        const text = getText(doc);
+        send('selfTestCheckpoint', {
+          textLength: text.length,
+          textHash: checksum(text),
+        });
+      }
     } else if (message.type === 'snapshotAck') {
       pending.clear();
+      if (selfTestCompactPending) {
+        selfTestCompactPending = false;
+        const text = getText(doc);
+        send('selfTestCompacted', {
+          textLength: text.length,
+          textHash: checksum(text),
+        });
+      }
     } else {
       onCommand(message);
     }

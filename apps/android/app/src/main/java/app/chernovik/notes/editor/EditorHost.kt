@@ -3,6 +3,7 @@ package app.chernovik.notes.editor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteException
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.chernovik.notes.bridge.BridgeMessage
 import app.chernovik.notes.bridge.ProtocolCodec
+import app.chernovik.notes.store.JournalRules
 import app.chernovik.notes.store.JournalStore
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -29,6 +31,7 @@ import java.util.Locale
 data class HostDiagnostics(
     val bridgeType: String,
     val webViewVersion: String,
+    val webViewPackage: String,
     val packageName: String,
     val userAgent: String,
     val androidVersion: String,
@@ -47,6 +50,7 @@ class EditorHost(
     var onComposition: ((String) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onFlushed: (() -> Unit)? = null
+    var onSelfTestUpdated: (() -> Unit)? = null
     val events = EventBuffer()
     var webView: WebView? = null
         private set
@@ -56,9 +60,14 @@ class EditorHost(
         private set
     var ready = false
         private set
-    var selfTestResult: org.json.JSONObject = org.json.JSONObject()
+    var selfTestResult: JSONObject = JSONObject().put("status", "not-run")
 
     private var replyProxy: JavaScriptReplyProxy? = null
+    private var pendingInit: String? = null
+    private var selfTestStage: String? = null
+    private var selfTestExpectedLength = 0
+    private var selfTestExpectedHash = ""
+    private var selfTestStartedAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun generateNonce(): String {
@@ -103,6 +112,14 @@ class EditorHost(
         WebView.setWebContentsDebuggingEnabled(appDebug(context))
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                if (url == ASSET_URL) {
+                    pendingInit?.let(::send)
+                    pendingInit = null
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !request.url.toString().startsWith("https://appassets.androidplatform.net/")
 
@@ -160,6 +177,7 @@ class EditorHost(
                             isMainFrame: Boolean,
                             replyProxy: JavaScriptReplyProxy,
                         ) {
+                            if (!isMainFrame || sourceOrigin.toString() != ASSET_ORIGIN) return
                             this@EditorHost.replyProxy = replyProxy
                             receive(message.data ?: "")
                         }
@@ -189,11 +207,18 @@ class EditorHost(
                     ready = true
                     onReady?.invoke(raw)
                     events.add("READY")
+                    handleSelfTestReady(message)
                 }
                 is BridgeMessage.Update -> journal.executor.execute {
-                    journal.append("prototype", message.seq, message.bytes)
-                    mainHandler.post {
-                        send(ProtocolCodec.command("ack", mapOf("seq" to message.seq)))
+                    try {
+                        journal.append("prototype", message.seq, message.bytes)
+                        mainHandler.post {
+                            send(ProtocolCodec.command("ack", mapOf("seq" to message.seq)))
+                        }
+                    } catch (error: SQLiteException) {
+                        mainHandler.post {
+                            reportError("Не удалось сохранить обновление: ${error.message}")
+                        }
                     }
                 }
                 is BridgeMessage.Selection -> onSelection?.invoke(message.anchor, message.head)
@@ -202,10 +227,19 @@ class EditorHost(
                     onComposition?.invoke(message.phase)
                     events.add("COMPOSITION_${message.phase.uppercase(Locale.ROOT)}")
                 }
-                is BridgeMessage.Flushed -> onFlushed?.invoke()
+                is BridgeMessage.Flushed -> {
+                    events.add("FLUSHED")
+                    onFlushed?.invoke()
+                }
                 is BridgeMessage.Snapshot -> journal.executor.execute {
-                    journal.replaceWithSnapshot("prototype", message.bytes)
-                    mainHandler.post { send(ProtocolCodec.command("snapshotAck")) }
+                    try {
+                        journal.replaceWithSnapshot("prototype", message.bytes)
+                        mainHandler.post { send(ProtocolCodec.command("snapshotAck")) }
+                    } catch (error: SQLiteException) {
+                        mainHandler.post {
+                            reportError("Не удалось сжать журнал: ${error.message}")
+                        }
+                    }
                 }
                 is BridgeMessage.Error -> {
                     onError?.invoke(message.message)
@@ -216,10 +250,42 @@ class EditorHost(
                 is BridgeMessage.Ping -> mainHandler.post {
                     send(ProtocolCodec.command("ack", mapOf("seq" to message.seq)))
                 }
-                is BridgeMessage.SelfTestResult -> {
-                    selfTestResult = org.json.JSONObject(message.json)
-                    events.add("SELFTEST_COMPLETE")
+                is BridgeMessage.SelfTestBridgeResult -> {
+                    runJournalSelfTest(message.json)
                 }
+                is BridgeMessage.SelfTestCheckpoint -> {
+                    selfTestExpectedLength = message.textLength
+                    selfTestExpectedHash = message.textHash
+                    selfTestResult.put(
+                        "insert20k",
+                        JSONObject()
+                            .put("insertedChars", 20_000)
+                            .put("documentChars", message.textLength)
+                            .put("journalAcked", true)
+                            .put("textHash", message.textHash),
+                    )
+                    selfTestStage = "restart"
+                    onSelfTestUpdated?.invoke()
+                    reloadFromJournal()
+                }
+                is BridgeMessage.SelfTestCompacted -> {
+                    val matches = message.textLength == selfTestExpectedLength &&
+                        message.textHash == selfTestExpectedHash
+                    selfTestResult.put(
+                        "compression",
+                        JSONObject()
+                            .put("textHashBefore", selfTestExpectedHash)
+                            .put("textHashAfter", message.textHash)
+                            .put("textMatches", matches),
+                    )
+                    if (!matches) {
+                        failSelfTest("Snapshot text differs before/after compaction")
+                    } else {
+                        selfTestStage = "compact-restart"
+                        reloadFromJournal()
+                    }
+                }
+                is BridgeMessage.SelfTestFailure -> failSelfTest(message.message)
             }
         } catch (error: Throwable) {
             val text = error.message ?: "invalid bridge message"
@@ -240,13 +306,25 @@ class EditorHost(
         }
     }
 
-    fun load(initialUpdates: List<String>, selectionAnchor: Int, selectionHead: Int, scrollTop: Int) {
+    fun load(
+        initialUpdates: List<String>,
+        selectionAnchor: Int,
+        selectionHead: Int,
+        scrollTop: Int,
+        nextSeq: Int,
+    ) {
         nonce = generateNonce()
-        val url = "https://appassets.androidplatform.net/assets/editor-assets/index.html"
-        webView?.loadUrl(url)
-        webView?.postDelayed({
-            send(ProtocolCodec.init(initialUpdates, selectionAnchor, selectionHead, scrollTop, nonce))
-        }, 300)
+        replyProxy = null
+        ready = false
+        pendingInit = ProtocolCodec.init(
+            initialUpdates,
+            selectionAnchor,
+            selectionHead,
+            scrollTop,
+            nextSeq,
+            nonce,
+        )
+        webView?.loadUrl(ASSET_URL)
     }
 
     fun exec(commandName: String) =
@@ -263,7 +341,9 @@ class EditorHost(
     fun flush() = send(ProtocolCodec.command("flush"))
 
     fun postDelayedUntilFlush(timeoutMs: Long = 500) {
-        mainHandler.postDelayed({ events.add("FLUSH_TIMEOUT") }, timeoutMs)
+        mainHandler.postDelayed({
+            if (!ready) events.add("FLUSH_TIMEOUT")
+        }, timeoutMs)
     }
 
     fun compact() = send(ProtocolCodec.command("compact"))
@@ -271,7 +351,115 @@ class EditorHost(
     fun sendInsert(text: String) =
         send(ProtocolCodec.command("insertText", mapOf("text" to text)))
 
-    fun runSelfTest() = send(ProtocolCodec.command("selfTest"))
+    fun runSelfTest() {
+        selfTestStartedAt = System.currentTimeMillis()
+        selfTestStage = "bridge"
+        selfTestResult = JSONObject().put("status", "running")
+        onSelfTestUpdated?.invoke()
+        send(ProtocolCodec.command("selfTest"))
+    }
+
+    private fun runJournalSelfTest(bridgeJson: String) {
+        val bridge = JSONObject(bridgeJson)
+        journal.executor.execute {
+            try {
+                journal.clear(SELF_TEST_NOTE_ID)
+                val started = System.nanoTime()
+                repeat(1_000) { index ->
+                    journal.append(SELF_TEST_NOTE_ID, index + 1, ByteArray(50) { index.toByte() })
+                }
+                val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
+                journal.clear(SELF_TEST_NOTE_ID)
+                mainHandler.post {
+                    selfTestResult.put("bridge", bridge)
+                    selfTestResult.put(
+                        "writes1000By50Bytes",
+                        JSONObject().put("updates", 1_000).put("bytesEach", 50).put("ms", elapsedMs),
+                    )
+                    selfTestStage = "insert"
+                    onSelfTestUpdated?.invoke()
+                    send(
+                        ProtocolCodec.command(
+                            "selfTestInsert",
+                            mapOf("text" to "ё".repeat(20_000)),
+                        ),
+                    )
+                }
+            } catch (error: SQLiteException) {
+                mainHandler.post { failSelfTest("SQLite self-test failed: ${error.message}") }
+            }
+        }
+    }
+
+    private fun handleSelfTestReady(message: BridgeMessage.Ready) {
+        when (selfTestStage) {
+            "restart" -> {
+                val matches = message.textLength == selfTestExpectedLength &&
+                    message.textHash == selfTestExpectedHash
+                selfTestResult.put(
+                    "restartRecovery",
+                    JSONObject()
+                        .put("textMatches", matches)
+                        .put("expectedHash", selfTestExpectedHash)
+                        .put("actualHash", message.textHash),
+                )
+                if (!matches) {
+                    failSelfTest("WebView reload did not restore expected text")
+                } else {
+                    selfTestStage = "compression"
+                    send(ProtocolCodec.command("compact"))
+                }
+                onSelfTestUpdated?.invoke()
+            }
+            "compact-restart" -> {
+                val matches = message.textLength == selfTestExpectedLength &&
+                    message.textHash == selfTestExpectedHash
+                selfTestResult.put(
+                    "compression",
+                    JSONObject()
+                        .put("textHashBefore", selfTestExpectedHash)
+                        .put("restoredTextMatches", matches)
+                        .put("restoredHash", message.textHash),
+                )
+                if (matches) {
+                    selfTestResult.put("status", "passed")
+                    selfTestResult.put("durationMs", System.currentTimeMillis() - selfTestStartedAt)
+                    events.add("SELFTEST_COMPLETE")
+                    selfTestStage = null
+                    onSelfTestUpdated?.invoke()
+                } else {
+                    failSelfTest("Compacted journal reload did not restore expected text")
+                }
+            }
+        }
+    }
+
+    private fun reloadFromJournal() {
+        journal.executor.execute {
+            try {
+                val entries = journal.loadAll("prototype")
+                val nextSeq = JournalRules.nextSequence(entries)
+                val updates = entries.map { ProtocolCodec.encodeBase64(it.bytes) }
+                mainHandler.post {
+                    load(updates, 0, 0, 0, nextSeq)
+                }
+            } catch (error: SQLiteException) {
+                mainHandler.post { failSelfTest("Could not reload journal: ${error.message}") }
+            }
+        }
+    }
+
+    private fun failSelfTest(message: String) {
+        selfTestResult.put("status", "failed").put("error", message)
+        selfTestStage = null
+        events.add("SELFTEST_FAILED:$message")
+        onSelfTestUpdated?.invoke()
+    }
+
+    private fun reportError(message: String) {
+        events.add("ERROR:$message")
+        onError?.invoke(message)
+    }
 
     fun clearJournal() {
         journal.executor.execute { journal.clear("prototype") }
@@ -284,6 +472,7 @@ class EditorHost(
         return HostDiagnostics(
             bridgeType = bridgeType,
             webViewVersion = webViewVersion,
+            webViewPackage = webViewPackage,
             packageName = context.packageName,
             userAgent = webView?.settings?.userAgentString ?: "",
             androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
@@ -296,5 +485,11 @@ class EditorHost(
     fun destroy() {
         webView?.destroy()
         webView = null
+    }
+
+    companion object {
+        private const val ASSET_ORIGIN = "https://appassets.androidplatform.net"
+        private const val ASSET_URL = "$ASSET_ORIGIN/assets/editor-assets/index.html"
+        private const val SELF_TEST_NOTE_ID = "__self_test__"
     }
 }

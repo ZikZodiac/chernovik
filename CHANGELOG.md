@@ -29,6 +29,7 @@
 ### Изменено
 
 - Подсчёт `getTagTree` собирает активные теги и предков одним SQL-запросом и агрегирует уникальные заметки в памяти.
+- Android WebMessageListener host принимает native-команды и ack через injected bridge object, а не только через `window`.
 
 ## [0.0.0] - 2026-12-19
 
