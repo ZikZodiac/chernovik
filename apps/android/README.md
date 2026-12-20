@@ -34,3 +34,31 @@ pnpm --filter @chernovik/tokens generate
 
 Android-модуль подключает `packages/tokens/generated/kotlin` напрямую, поэтому
 сгенерированный `ChernovikTokens.kt` не нужно копировать или менять вручную.
+
+## Прототип редактора
+
+Установить RuStore-debug-сборку:
+
+```sh
+cd apps/android
+./gradlew :app:installRustoreDebug
+```
+
+Перед сборкой Gradle запускает `syncEditorAssets`, собирает
+`@chernovik/editor-host` и копирует временные dist-ресурсы в generated assets.
+
+На экране редактора доступна панель команд; «Диагностика» открывает WebView,
+SQLite, журнал, мост и самотест.
+
+Открыть Chrome DevTools:
+
+1. Запустите debug-сборку на устройстве или эмуляторе.
+2. Откройте `chrome://inspect` в Chrome.
+3. Найдите WebView пакета приложения и выберите inspect.
+
+Проверить восстановление после убийства процесса:
+
+```sh
+adb shell am force-stop app.chernovik.notes.debug
+adb shell am start -n app.chernovik.notes.debug/app.chernovik.notes.MainActivity
+```
