@@ -14,6 +14,15 @@ import {
 } from '../markdown/metadata.js';
 import type { NoteMetadata } from '../markdown/metadata.js';
 import type { SqlDriver } from '../db/sql-driver.js';
+import { editNoteText } from './edit-note-text.js';
+import {
+  buildTagEdits,
+  getOperationNoteIds,
+  getTagOperationSource,
+  normalizeTag,
+  normalizeTagOperation,
+} from './tag-operations.js';
+import type { TagOperation, TagOperationResult } from './tag-operations.js';
 
 const MAX_UPDATE_COUNT = 200;
 const MAX_UPDATE_BYTES = 1024 * 1024;
@@ -526,6 +535,43 @@ export class NoteStore {
     });
   }
 
+  findNoteIdsByTag(
+    tagKey: string,
+    { includeDescendants }: { includeDescendants: boolean },
+  ): string[] {
+    const key = normalizeTag(tagKey).key;
+    const query = includeDescendants
+      ? `SELECT DISTINCT note_id FROM note_tags
+         WHERE tag_key = ?
+            OR (tag_key >= ? AND tag_key < ?)
+         ORDER BY note_id`
+      : `SELECT note_id FROM note_tags
+         WHERE tag_key = ?
+         ORDER BY note_id`;
+    const rows = this.driver
+      .prepare(query)
+      .all<{ note_id: string }>(
+        ...(includeDescendants ? [key, `${key}/`, `${key}0`] : [key]),
+      );
+    return rows.map((row) => row.note_id);
+  }
+
+  assignTag(noteIds: readonly string[], tag: string): TagOperationResult {
+    return this.runTagOperation({ type: 'assign', noteIds, tag });
+  }
+
+  renameTag(from: string, to: string): TagOperationResult {
+    return this.runTagOperation({ type: 'rename', from, to });
+  }
+
+  moveTag(from: string, newParent: string): TagOperationResult {
+    return this.runTagOperation({ type: 'move', from, newParent });
+  }
+
+  deleteTag(tag: string): TagOperationResult {
+    return this.runTagOperation({ type: 'delete', tag });
+  }
+
   getTagKeysForNote(id: string): string[] {
     this.ensureNoteExists(id);
     return this.driver
@@ -534,6 +580,102 @@ export class NoteStore {
       )
       .all<{ tag_key: string }>(id)
       .map((row) => row.tag_key);
+  }
+
+  private runTagOperation(operation: TagOperation): TagOperationResult {
+    const normalized = normalizeTagOperation(operation);
+    if (
+      normalized.type === 'rename' &&
+      normalized.from.key === normalized.to.key
+    ) {
+      return { affectedNoteIds: [], skipped: [] };
+    }
+
+    return this.runInTransaction(() => {
+      const source = getTagOperationSource(normalized);
+      const sourceRows =
+        source === undefined ? [] : this.getTagRowsByPrefix(source.key);
+      const affectedNoteIds: string[] = [];
+      const skipped: TagOperationResult['skipped'] = [];
+
+      for (const noteId of getOperationNoteIds(this, normalized)) {
+        let notAddable = false;
+        const result = editNoteText(
+          this,
+          noteId,
+          (text, metadata) => {
+            const built = buildTagEdits(text, metadata, normalized);
+            notAddable = built.skipped;
+            return built.edits;
+          },
+          { touch: normalized.type === 'assign' },
+        );
+        if (result.changed) {
+          affectedNoteIds.push(noteId);
+        } else if (notAddable) {
+          skipped.push({ noteId, reason: 'NOT_ADDABLE' });
+        }
+      }
+
+      if (normalized.type === 'rename' || normalized.type === 'move') {
+        this.moveTagRows(normalized.from, normalized.to, sourceRows);
+      } else if (normalized.type === 'delete') {
+        this.deleteTagRowsByPrefix(normalized.tag.key);
+      }
+
+      return { affectedNoteIds, skipped };
+    });
+  }
+
+  private getTagRowsByPrefix(key: string): TagRow[] {
+    return this.driver
+      .prepare(
+        `SELECT tag_key, display_name, color FROM tags
+         WHERE tag_key = ?
+            OR (tag_key >= ? AND tag_key < ?)
+         ORDER BY tag_key`,
+      )
+      .all<TagRow>(key, `${key}/`, `${key}0`);
+  }
+
+  private moveTagRows(
+    from: { key: string },
+    to: { display: string; key: string },
+    rows: readonly TagRow[],
+  ): void {
+    const sourceSegments = from.key.split('/').length;
+    const insertTag = this.driver.prepare(
+      `INSERT INTO tags (tag_key, display_name, color)
+       VALUES (?, ?, ?)
+       ON CONFLICT(tag_key) DO NOTHING`,
+    );
+    const fillTargetColor = this.driver.prepare(
+      `UPDATE tags SET color = ?
+       WHERE tag_key = ? AND color IS NULL AND ? IS NOT NULL`,
+    );
+
+    for (const row of rows) {
+      const keySuffix = row.tag_key.split('/').slice(sourceSegments);
+      const displaySuffix = row.display_name.split('/').slice(sourceSegments);
+      const targetKey = [to.key, ...keySuffix].join('/');
+      const targetDisplay = [to.display, ...displaySuffix].join('/');
+      insertTag.run(targetKey, targetDisplay, row.color);
+      fillTargetColor.run(row.color, targetKey, row.color);
+    }
+
+    this.deleteTagRowsByPrefix(from.key);
+    this.deleteOrphanTags();
+  }
+
+  private deleteTagRowsByPrefix(key: string): void {
+    this.driver
+      .prepare(
+        `DELETE FROM tags
+         WHERE tag_key = ?
+            OR (tag_key >= ? AND tag_key < ?)`,
+      )
+      .run(key, `${key}/`, `${key}0`);
+    this.deleteOrphanTags();
   }
 
   private saveMetadata(
