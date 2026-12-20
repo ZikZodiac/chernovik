@@ -44,10 +44,12 @@ bash scripts/schema-compat-3.27.sh
 apps/android/scripts/check-no-google-in-rustore.sh
 ```
 
-Для локальной Android сборки CI использует:
+Локально выполнена Android сборка:
 
 ```sh
-cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
+cd apps/android && ANDROID_HOME=/home/void/Android/Sdk \
+  ANDROID_SDK_ROOT=/home/void/Android/Sdk ./gradlew --rerun-tasks \
+  :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest \
   :app:lintRustoreDebug :app:lintGooglePlayDebug
 ```
@@ -74,8 +76,9 @@ cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDe
   SQLite 3.26.0 ожидаемо отклоняет `remove_diacritics=2`.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно; Google
   dependencies не найдены в RuStore runtime classpath.
-- Android Gradle build/tests/lint локально не стартовали: Android SDK не
-  настроен (`SDK location not found`, нет `ANDROID_HOME` и `apps/android/local.properties`).
+- Android Gradle build/tests/lint — успешно с SDK из
+  `/home/void/Android/Sdk`; `BUILD SUCCESSFUL`, все 107 tasks выполнены с
+  `--rerun-tasks`.
 - PR: [#16](https://github.com/ZikZodiac/chernovik/pull/16), база `main`.
 - GitHub Actions run [50648894637](https://github.com/ZikZodiac/chernovik/actions/runs/50648894637) —
   все обязательные checks успешно завершились: `ts` (38 s), `android` (1m 24s),
@@ -88,15 +91,12 @@ cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDe
   Yjs namespace, которым создан переданный из core `Y.Text`, до загрузки IIFE.
   Проверка IIFE выявила, что две runtime-копии ломают undo и относительные
   позиции; исправление описано в ADR-0006. Сетевые зависимости не добавляются.
-- На локальной машине не удалось выполнить Android проверки из-за отсутствия
-  Android SDK; для них добавлен обязательный CI job `android`.
 - Полный локальный формат-чек не менялся ради пользовательского промпта;
   соответствующие tracked файлы проверены пакетными и точечными командами.
 
 ## Не сделано
 
-Нет. Android Gradle build/tests/lint не запускались локально из-за отсутствия
-SDK; обязательный GitHub CI check `android` прошёл.
+Нет невыполненных требований. PR #16 открыт и не слит.
 
 ## Новые зависимости
 
