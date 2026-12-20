@@ -25,7 +25,26 @@
 
 ## Изменённые файлы
 
-Изменения будут отражены в diff ветки после создания коммитов.
+```text
+.github/workflows/ci.yml                           |  14 +
+CHANGELOG.md                                       |   2 +
+apps/android/README.md                             |  28 ++
+apps/android/app/build.gradle.kts                  |  21 ++
+apps/android/app/src/main/AndroidManifest.xml      |   3 +-
+apps/android/app/src/main/java/app/chernovik/notes/ | 723 +++++++++
+docs/adr/0007-android-bridge.md                   |  48 +
+docs/stages/2/g1-matrix.md                         |  26 +
+packages/editor-host/                              | 480 +++++
+pnpm-lock.yaml                                     |  16 +
+vitest.config.ts                                   |   6 +
+30 files changed, 1470 insertions(+), 77 deletions(-)
+```
+
+## Git
+
+```text
+564c9f1 feat(android): add WebView editor prototype
+```
 
 ## Как проверить
 
