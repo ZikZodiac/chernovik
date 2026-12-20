@@ -2,7 +2,10 @@
 
 ## Итог
 
-Статус: частично. Реализованы миграции, `NoteStore`, публичный API и документация; все TypeScript-проверки и SQLite compatibility check прошли. Android build/test и, следовательно, полный CI-гейт локально не выполнены: Android SDK отсутствует.
+Статус: готово. Реализованы миграции, `NoteStore`, публичный API и документация. TypeScript-проверки, SQLite compatibility check и все обязательные GitHub Actions jobs прошли.
+
+PR: [#11 — feat(core): SQLite layer and NoteStore (1.4)](https://github.com/ZikZodiac/chernovik/pull/11).
+Зелёный CI run: [50592116411](https://github.com/ZikZodiac/chernovik/actions/runs/50592116411).
 
 ## Что сделано
 
@@ -13,6 +16,24 @@
 5. **Публичный API и документация:** экспортированы `SqlDriver`, миграции, `NoteStore` и типы из `src/index.ts`; README описывает драйвер, создание хранилища, выборки и формат сниппета. Обновлён `CHANGELOG.md`.
 
 Тесты проверяют каждый публичный метод, перезапуск file-backed базы, специальные символы FTS, кириллицу, дубликаты/регистр тегов, `_` и `%`, планы запросов, seeded-серию обновлений и отказ на каждом из 8 SQL-write шагов `appendUpdate` с проверкой отката метаданных, журнала, тегов, ссылок и FTS.
+
+### SQL-операции `appendUpdate` по порядку
+
+1. `SELECT` заметки по `id` и проверка существования.
+2. `SELECT sequence, update_blob FROM note_updates WHERE note_id = ? ORDER BY sequence`.
+3. Применение update и сравнение Yjs-состояния в памяти; SQL-записей на этом шаге нет.
+4. Если update уже применён и не оставляет pending-данных, операция возвращается без записей.
+5. `INSERT INTO note_updates` для принятого update.
+6. Если текст изменился: `UPDATE notes` с полями метаданных, поисковыми проекциями и условным `updated_at`. FTS5-триггер обновляет индекс внутри этого SQL statement.
+7. Если текст изменился: `DELETE FROM note_tags WHERE note_id = ?`.
+8. Для каждого уникального tag key: `INSERT INTO tags ... ON CONFLICT DO NOTHING`, затем `INSERT INTO note_tags`.
+9. Если текст изменился: `DELETE FROM tags ...` для осиротевших тегов.
+10. Если текст изменился: `DELETE FROM note_links WHERE source_note_id = ?`.
+11. Для каждой уникальной wiki-цели: `INSERT INTO note_links`.
+12. `SELECT` журнала для проверки count/byte threshold.
+13. Если порог превышен: повторный `SELECT` журнала для compaction, затем `DELETE FROM note_updates` и `INSERT` единственного snapshot update. При pending Yjs updates операция завершается до удаления строк.
+
+Пункты 6–11 пропускаются, если видимый текст не изменился; пункты 7–11 и FTS-триггер выполняются только для изменения текста.
 
 ## Изменённые файлы
 
@@ -61,9 +82,10 @@ bash scripts/schema-compat-3.27.sh
 
 ```sh
 pnpm --filter @chernovik/core exec vitest run --config ../../vitest.config.ts --project core test/note-store.test.ts -t 'lists and searches 2,000 notes' --reporter=verbose --silent=false
-cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest
 apps/android/scripts/check-no-google-in-rustore.sh
 ```
+
+Android-сборка и unit tests выполняются GitHub Actions job `android`; локальный Android SDK для проверки не требуется.
 
 ## Результаты проверок
 
@@ -78,9 +100,8 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - Тест производительности на 2 000 заметок — успешно: `list=0.97 ms`, `search=12.17 ms`; оба результата ниже 100 ms.
 - `EXPLAIN QUERY PLAN` — тесты подтвердили индексы `idx_notes_active_updated` и `idx_note_tags_tag_note`, без полного сканирования таблицы заметок.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно: `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
-- Android Gradle build/unit tests запускались, но завершились ошибкой до сборки: `SDK location not found`; не задан `ANDROID_HOME` и отсутствует `apps/android/local.properties` с `sdk.dir`.
+- GitHub Actions run [50592116411](https://github.com/ZikZodiac/chernovik/actions/runs/50592116411) — зелёный: `ts` pass (28s), `android` pass (1m28s), `schema-compat-3.27` pass (1m59s), `ci-ok` pass (5s). Android assemble/unit tests проверены job `android`; локально их не запускал, как указано в уточнении.
 - `pnpm install --frozen-lockfile` не запускался: манифесты и lockfile не менялись, зависимости уже установлены. `git clean -xfd` не запускался, чтобы не удалять игнорируемые данные окружения.
-- Удалённый CI не запускался; PR не создавался.
 
 ## Отклонения и принятые решения
 
@@ -90,8 +111,6 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Не сделано
 
-- Не выполнены Android build/unit tests и полный Android CI-гейт из-за отсутствующего SDK.
-- Не запускался удалённый CI, PR не открывался.
 - Бенчмарк на 10 000 заметок оставлен для этапа 1.8.
 
 ## Новые зависимости
@@ -100,4 +119,4 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Вопросы и риски
 
-- Для полного зелёного acceptance gate необходимо повторить Android Gradle-команду в окружении с установленным Android SDK. Остальные перечисленные локальные проверки прошли.
+- Нет.
