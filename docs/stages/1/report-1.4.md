@@ -5,7 +5,7 @@
 Статус: готово. Реализованы миграции, `NoteStore`, публичный API и документация. TypeScript-проверки, SQLite compatibility check и все обязательные GitHub Actions jobs прошли.
 
 PR: [#11 — feat(core): SQLite layer and NoteStore (1.4)](https://github.com/ZikZodiac/chernovik/pull/11).
-Зелёный CI run: [50592404481](https://github.com/ZikZodiac/chernovik/actions/runs/50592404481).
+Зелёный CI run: [50593187527](https://github.com/ZikZodiac/chernovik/actions/runs/50593187527).
 
 ## Что сделано
 
@@ -37,26 +37,29 @@ PR: [#11 — feat(core): SQLite layer and NoteStore (1.4)](https://github.com/Zi
 
 ## Изменённые файлы
 
-Снимок `git diff --stat origin/main...HEAD` до добавления этого отчёта:
+Снимок `git diff --stat origin/main...HEAD` на коммите `0e5c3e6`:
 
 ```text
- CHANGELOG.md                                       |   7 +
- packages/core/README.md                            |  62 ++
+ CHANGELOG.md                                       |   8 +
+ docs/stages/1/report-1.4.md                        | 131 +++
+ packages/core/README.md                            |  70 ++
  packages/core/src/db/migrations.ts                 |  73 ++
  packages/core/src/db/schema-statements.ts          |  27 +
- packages/core/src/db/sql-driver.ts                 |  21 +
+ packages/core/src/db/sql-driver.ts                 |  30 +
  packages/core/src/index.ts                         |  47 +-
- packages/core/src/store/note-store.ts              | 864 +++++++++++++++++++++
+ packages/core/src/store/note-store.ts              | 872 ++++++++++++++++++++
  packages/core/test/migrations.test.ts              |  96 +++
- packages/core/test/note-store.test.ts              | 804 +++++++++++++++++++
- .../core/test/support/fault-injecting-driver.ts    |  54 ++
- packages/core/test/support/node-sqlite-driver.ts   |  46 ++
- 11 files changed, 2073 insertions(+), 28 deletions(-)
+ packages/core/test/note-store.test.ts              | 906 +++++++++++++++++++++
+ .../core/test/support/fault-injecting-driver.ts    |  94 +++
+ packages/core/test/support/node-sqlite-driver.ts   |  88 ++
+ 12 files changed, 2414 insertions(+), 28 deletions(-)
 ```
 
-Снимок `git log --oneline origin/main..HEAD` до заключительного обновления отчёта:
+Снимок `git log --oneline origin/main..HEAD` на коммите `0e5c3e6`:
 
 ```text
+0e5c3e6 fix(core): support nested note store transactions
+6d303db docs(stage-1): align report with PR checks
 b83aacd docs(stage-1): finalize NoteStore PR report
 bf3e0e5 docs(stage-1): report SQLite NoteStore 1.4
 e7e04d2 docs(core): publish NoteStore API
@@ -93,7 +96,7 @@ Android-сборка и unit tests выполняются GitHub Actions job `an
 
 Контракт `SqlDriver.transaction` уточнён: вызовы вложены через savepoints, ошибка откатывает только текущий вложенный уровень и пробрасывается вызывающему коду. Реализации адаптеров в `test/support/` покрывают внешние транзакции и вложенные savepoints. Публичный `NoteStore.runInTransaction(fn)` атомарно группирует вызовы хранилища. Добавлены тесты полного отката трёх `appendUpdate` и перехвата ошибки вложенного `runInTransaction`; `pnpm --filter @chernovik/core test` — 10 файлов, 201 тест прошёл.
 
-Зелёный CI для правки по ревью: ожидается после push этой правки.
+Зелёный CI для правки по ревью: [run 50593187527](https://github.com/ZikZodiac/chernovik/actions/runs/50593187527). Jobs `ts`, `android`, `schema-compat-3.27` и `ci-ok` завершились успешно.
 
 ## Результаты проверок
 
@@ -108,7 +111,7 @@ Android-сборка и unit tests выполняются GitHub Actions job `an
 - Тест производительности на 2 000 заметок — успешно: `list=0.97 ms`, `search=12.17 ms`; оба результата ниже 100 ms.
 - `EXPLAIN QUERY PLAN` — тесты подтвердили индексы `idx_notes_active_updated` и `idx_note_tags_tag_note`, без полного сканирования таблицы заметок.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно: `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
-- GitHub Actions run [50592404481](https://github.com/ZikZodiac/chernovik/actions/runs/50592404481) — зелёный: `ts` pass (24s), `android` pass (1m40s), `schema-compat-3.27` pass (1m46s), `ci-ok` pass (3s). Android assemble/unit tests прошли в job `android`. Первоначальная локальная попытка до уточнения остановилась до сборки из-за отсутствующего SDK; при завершении PR локально Android не запускал.
+- GitHub Actions run [50593187527](https://github.com/ZikZodiac/chernovik/actions/runs/50593187527) — зелёный: `ts` pass (19s), `android` pass (1m24s), `schema-compat-3.27` pass (2m1s), `ci-ok` pass (3s). Android assemble/unit tests прошли в job `android`. Первоначальная локальная попытка до уточнения остановилась до сборки из-за отсутствующего SDK; Android проверил CI.
 - `pnpm install --frozen-lockfile` не запускал вручную после изменений, так как манифесты и lockfile не менялись; frozen install прошёл в CI jobs `ts` и `schema-compat-3.27`. `git clean -xfd` не запускался, чтобы не удалять игнорируемые данные окружения.
 
 ## Отклонения
