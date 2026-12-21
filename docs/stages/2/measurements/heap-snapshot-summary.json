@@ -1,0 +1,12 @@
+{
+  "before": "C:\\projects\\Chernovik\\docs\\stages\\2\\measurements\\memory-before.heapsnapshot",
+  "after": "C:\\projects\\Chernovik\\docs\\stages\\2\\measurements\\memory-after.heapsnapshot",
+  "initialDocumentCharacters": 20000,
+  "inputChunks": 1500,
+  "pacedCharacters": 30000,
+  "expectedFinalDocumentCharacters": 50000,
+  "elapsedSeconds": 302,
+  "maxInputScheduleLagMs": 16.118900000001304,
+  "inputErrors": [],
+  "timestamp": "2026-12-21T09:43:05.399Z"
+}

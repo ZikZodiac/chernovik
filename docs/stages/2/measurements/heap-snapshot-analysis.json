@@ -1,0 +1,156 @@
+{
+  "before": {
+    "nodeCount": 100805,
+    "reachableNodeCount": 100726,
+    "retainedBytes": 5554221,
+    "top": [
+      {
+        "type": "synthetic",
+        "name": "(GC roots)",
+        "id": 3,
+        "selfSizeBytes": 0,
+        "retainedSizeBytes": 5554221
+      },
+      {
+        "type": "code",
+        "name": "system / Script / https://appassets.androidplatform.net/assets/editor-assets/editor.iife.js",
+        "id": 98089,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 698838
+      },
+      {
+        "type": "string",
+        "name": "var ChernovikEditor=(function(e,t){Object.defineProperty(e,Symbol.toStringTag,{value:`Module`});var n=Object.create,r=Object.defineProperty,i=Object.getOwnPropertyDescriptor,a=Obje",
+        "id": 24545,
+        "selfSizeBytes": 56,
+        "retainedSizeBytes": 685242
+      },
+      {
+        "type": "native",
+        "name": "system / ExternalStringData",
+        "id": 93723,
+        "selfSizeBytes": 685018,
+        "retainedSizeBytes": 685018
+      },
+      {
+        "type": "object",
+        "name": "system / Context / scope @98081",
+        "id": 149349,
+        "selfSizeBytes": 3212,
+        "retainedSizeBytes": 602685
+      },
+      {
+        "type": "code",
+        "name": "system / Script / ",
+        "id": 147763,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 337840
+      },
+      {
+        "type": "code",
+        "name": "system / Script / ",
+        "id": 59631,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 337836
+      },
+      {
+        "type": "string",
+        "name": "\n        (() => {\n        \n        const module = {};\n        \nvar __commonJS = obj => {\n  let required = false;\n  let result;\n  return function __require() {\n    if (!required) {\n",
+        "id": 147765,
+        "selfSizeBytes": 334244,
+        "retainedSizeBytes": 334244
+      },
+      {
+        "type": "string",
+        "name": "\n        (() => {\n        \n        const module = {};\n        \nvar __commonJS = obj => {\n  let required = false;\n  let result;\n  return function __require() {\n    if (!required) {\n",
+        "id": 59633,
+        "selfSizeBytes": 334240,
+        "retainedSizeBytes": 334240
+      },
+      {
+        "type": "object",
+        "name": "system / Context / scope @61317",
+        "id": 151289,
+        "selfSizeBytes": 1436,
+        "retainedSizeBytes": 217815
+      }
+    ]
+  },
+  "after": {
+    "nodeCount": 118971,
+    "reachableNodeCount": 118892,
+    "retainedBytes": 7181252,
+    "top": [
+      {
+        "type": "synthetic",
+        "name": "(GC roots)",
+        "id": 3,
+        "selfSizeBytes": 0,
+        "retainedSizeBytes": 7181252
+      },
+      {
+        "type": "object",
+        "name": "system / Context / scope @98081",
+        "id": 149349,
+        "selfSizeBytes": 3212,
+        "retainedSizeBytes": 895837
+      },
+      {
+        "type": "code",
+        "name": "system / Script / https://appassets.androidplatform.net/assets/editor-assets/editor.iife.js",
+        "id": 98089,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 698838
+      },
+      {
+        "type": "string",
+        "name": "var ChernovikEditor=(function(e,t){Object.defineProperty(e,Symbol.toStringTag,{value:`Module`});var n=Object.create,r=Object.defineProperty,i=Object.getOwnPropertyDescriptor,a=Obje",
+        "id": 24545,
+        "selfSizeBytes": 56,
+        "retainedSizeBytes": 685242
+      },
+      {
+        "type": "native",
+        "name": "system / ExternalStringData",
+        "id": 93723,
+        "selfSizeBytes": 685018,
+        "retainedSizeBytes": 685018
+      },
+      {
+        "type": "object",
+        "name": "e",
+        "id": 172161,
+        "selfSizeBytes": 136,
+        "retainedSizeBytes": 372631
+      },
+      {
+        "type": "code",
+        "name": "system / Script / ",
+        "id": 147763,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 337840
+      },
+      {
+        "type": "code",
+        "name": "system / Script / ",
+        "id": 59631,
+        "selfSizeBytes": 76,
+        "retainedSizeBytes": 337836
+      },
+      {
+        "type": "string",
+        "name": "\n        (() => {\n        \n        const module = {};\n        \nvar __commonJS = obj => {\n  let required = false;\n  let result;\n  return function __require() {\n    if (!required) {\n",
+        "id": 147765,
+        "selfSizeBytes": 334244,
+        "retainedSizeBytes": 334244
+      },
+      {
+        "type": "string",
+        "name": "\n        (() => {\n        \n        const module = {};\n        \nvar __commonJS = obj => {\n  let required = false;\n  let result;\n  return function __require() {\n    if (!required) {\n",
+        "id": 59633,
+        "selfSizeBytes": 334240,
+        "retainedSizeBytes": 334240
+      }
+    ]
+  }
+}
