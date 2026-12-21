@@ -126,10 +126,12 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - Android assemble обоих flavors и оба unit-test варианта — `BUILD SUCCESSFUL`.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно:
   `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
+- PR #20 CI (`ts`, `editor-e2e`, `android`, `schema-compat-3.27`, `ci-ok`) —
+  все checks passed; PR открыт и не слит.
 - После аппаратных проб восстановлены настройки: `wm user-rotation free`,
   `accelerometer_rotation=1`, `user_rotation=0`, активная IME — Яндекс Клавиатура.
 - Не запускались: on-device 5-minute PSS, длительный `gfxinfo`/Perfetto,
-  30× force-stop, полный cursor-position matrix и CI-проверки открытого PR.
+  30× force-stop и полный cursor-position matrix.
 
 ## Отклонения и принятые решения
 
@@ -148,7 +150,6 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - Измерение нового landscape viewport и скриншоты после фикса; cursor matrix.
 - Force-stop таблица по пяти задержкам и при необходимости lifecycle flush.
 - Таблица метрик полностью «до / после» с аппаратными результатами.
-- PR CI result.
 
 ## Новые зависимости
 
@@ -156,16 +157,17 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Git
 
-На момент фиксации результата:
+Снимок ветки до финального обновления результатов CI:
 
 ```text
 git log --oneline origin/main..HEAD
+b594eb1 docs: finalize 2.6 partial validation report
 1970ab2 fix(editor): stabilize host layout and Android diagnostics
 ```
 
 ```text
-git diff --stat origin/main...1970ab2
-20 files changed, 846 insertions(+), 182 deletions(-)
+git diff --stat origin/main...b594eb1
+20 files changed, 860 insertions(+), 182 deletions(-)
 ```
 
 ## Вопросы и риски
