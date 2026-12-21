@@ -93,6 +93,7 @@ test('launches securely, switches themes, and stays offline', async () => {
   );
   expect(responseHeaders).toContain("script-src 'self'");
   expect(responseHeaders).toContain("style-src 'self'");
+  expect(responseHeaders).toContain("connect-src 'self'");
 
   await page.evaluate(async () => document.fonts.ready);
   expect(
@@ -137,6 +138,22 @@ test('launches securely, switches themes, and stays offline', async () => {
     nativeTheme.themeSource = 'light';
   });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  const cspViolation = page.waitForEvent('console', {
+    predicate: (message) =>
+      message.type() === 'error' &&
+      message.text().includes("connect-src 'self'"),
+  });
+  const fetchResult = await page.evaluate(async () => {
+    try {
+      await fetch('https://example.com');
+      return 'resolved';
+    } catch {
+      return 'blocked';
+    }
+  });
+  expect(fetchResult).toBe('blocked');
+  await cspViolation;
 
   const originalUrl = page.url();
   const openedWindow = await page.evaluate(() => {

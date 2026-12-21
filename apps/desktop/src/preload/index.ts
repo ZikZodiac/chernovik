@@ -2,24 +2,21 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { z } from 'zod';
 
 import {
-  effectiveThemeSchema,
   ipcContracts,
   ipcFailure,
-  themePreferenceSchema,
   type DesktopApi,
   type EffectiveTheme,
   type ThemePreference,
 } from '../shared/ipc.js';
 import { strings } from '../shared/strings.js';
+import { resolveInitialThemeArguments } from './theme-arguments.js';
 
-const initialTheme = readArgument(
-  '--chernovik-initial-theme=',
-  effectiveThemeSchema,
+const initialThemeArguments = resolveInitialThemeArguments(
+  process.argv,
+  window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
 );
-const initialThemePreference = readArgument(
-  '--chernovik-theme-preference=',
-  themePreferenceSchema,
-);
+const initialTheme = initialThemeArguments.initialTheme;
+const initialThemePreference = initialThemeArguments.themePreference;
 
 setInitialTheme();
 
@@ -48,19 +45,6 @@ async function invokeValidated<
       ipcFailure('INTERNAL_ERROR', strings.ipcInternalError),
     );
   }
-}
-
-function readArgument<T extends z.ZodType>(
-  prefix: string,
-  schema: T,
-): z.infer<T> {
-  const argument = process.argv.find((value) => value.startsWith(prefix));
-  const value = argument?.slice(prefix.length);
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(`Missing or invalid preload argument: ${prefix}`);
-  }
-  return parsed.data;
 }
 
 const api: DesktopApi = Object.freeze({
