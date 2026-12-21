@@ -154,9 +154,23 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 Нет.
 
+## Git
+
+На момент фиксации результата:
+
+```text
+git log --oneline origin/main..HEAD
+1970ab2 fix(editor): stabilize host layout and Android diagnostics
+```
+
+```text
+git diff --stat origin/main...1970ab2
+20 files changed, 846 insertions(+), 182 deletions(-)
+```
+
 ## Вопросы и риски
 
 - Для достоверного force-stop benchmark нужен отдельный синтетический профиль
   приложения/устройства, чтобы не подвергать риску пользовательскую заметку.
-- Открытый PR и итоговый `git log`/`git diff --stat` будут добавлены после
-  коммита; текущий статус задачи остаётся частичным.
+- Текущий статус задачи остаётся частичным из-за недостающих аппаратных
+  измерений, перечисленных выше.
