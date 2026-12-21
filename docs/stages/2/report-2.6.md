@@ -163,17 +163,19 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Git
 
-Снимок ветки до финального обновления результатов CI:
+Снимок ветки перед финальной фиксацией отчёта:
 
 ```text
 git log --oneline origin/main..HEAD
+7a339fe docs: clarify 2.6 hardware benchmark blockers
+3cc882b docs: record passing 2.6 pull request checks
 b594eb1 docs: finalize 2.6 partial validation report
 1970ab2 fix(editor): stabilize host layout and Android diagnostics
 ```
 
 ```text
-git diff --stat origin/main...b594eb1
-20 files changed, 860 insertions(+), 182 deletions(-)
+git diff --stat origin/main...7a339fe
+20 files changed, 868 insertions(+), 182 deletions(-)
 ```
 
 ## Вопросы и риски
