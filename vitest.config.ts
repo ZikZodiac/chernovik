@@ -30,7 +30,7 @@ export default defineConfig({
       {
         test: {
           name: 'desktop',
-          include: ['test/**/*.test.ts'],
+          include: ['test/**/*.test.{ts,tsx}'],
         },
       },
     ],

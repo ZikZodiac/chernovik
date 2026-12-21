@@ -1,0 +1,199 @@
+@import '@chernovik/tokens/tokens.css';
+@import './fonts.css';
+
+:root {
+  color-scheme: light;
+  font-family: var(--chernovik-font-sans), sans-serif;
+  font-size: var(--chernovik-type-body-size);
+  font-weight: var(--chernovik-type-body-weight);
+  line-height: var(--chernovik-type-body-line-height);
+  background: var(--chernovik-bg-canvas);
+  color: var(--chernovik-text-primary);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 0;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--chernovik-bg-canvas);
+  color: var(--chernovik-text-primary);
+}
+
+button {
+  color: inherit;
+  font: inherit;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--chernovik-font-mono), monospace;
+  font-size: var(--chernovik-type-code-size);
+  line-height: var(--chernovik-type-code-line-height);
+}
+
+button:focus-visible {
+  outline: var(--chernovik-icon-stroke-min) solid var(--chernovik-accent-solid);
+  outline-offset: var(--chernovik-space-1);
+}
+
+::selection {
+  color: var(--chernovik-text-primary);
+  background: var(--chernovik-accent-muted);
+}
+
+::-webkit-scrollbar {
+  width: var(--chernovik-space-2);
+  height: var(--chernovik-space-2);
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--chernovik-space-1) solid transparent;
+  border-radius: var(--chernovik-radius-full);
+  background: var(--chernovik-text-secondary);
+  background-clip: padding-box;
+}
+
+.app-shell {
+  min-height: 100vh;
+  background: var(--chernovik-bg-canvas);
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--chernovik-space-8);
+  padding: var(--chernovik-space-6) var(--chernovik-space-8);
+  border-bottom: var(--chernovik-icon-stroke-min) solid
+    var(--chernovik-border-subtle);
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--chernovik-space-3);
+}
+
+.app-brand > .icon {
+  color: var(--chernovik-accent-primary);
+}
+
+.app-brand h1,
+.theme-control h2 {
+  margin: 0;
+  font-size: var(--chernovik-type-h3-size);
+  font-weight: var(--chernovik-type-h3-weight);
+  line-height: var(--chernovik-type-h3-line-height);
+}
+
+.app-brand p,
+.app-version {
+  margin: var(--chernovik-space-1) 0 0;
+  color: var(--chernovik-text-secondary-strong);
+  font-size: var(--chernovik-type-body-small-size);
+  line-height: var(--chernovik-type-body-small-line-height);
+}
+
+.theme-control {
+  display: grid;
+  gap: var(--chernovik-space-2);
+}
+
+.theme-control h2 {
+  font-size: var(--chernovik-type-body-small-size);
+}
+
+.theme-options {
+  display: flex;
+  gap: var(--chernovik-space-1);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--chernovik-space-1);
+  padding: var(--chernovik-space-2) var(--chernovik-space-3);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border-radius: var(--chernovik-radius-sm);
+  background: transparent;
+  color: var(--chernovik-text-secondary-strong);
+  cursor: pointer;
+  transition:
+    background-color var(--chernovik-motion-hover)
+      var(--chernovik-motion-easing),
+    color var(--chernovik-motion-hover) var(--chernovik-motion-easing);
+}
+
+.theme-option:hover {
+  background: var(--chernovik-bg-subtle);
+  color: var(--chernovik-text-primary);
+}
+
+.theme-option:active {
+  background: var(--chernovik-accent-muted);
+}
+
+.theme-option[aria-pressed='true'] {
+  border-color: var(--chernovik-accent-muted);
+  background: var(--chernovik-accent-muted);
+  color: var(--chernovik-accent-primary-text);
+}
+
+.theme-option:disabled {
+  color: var(--chernovik-text-secondary);
+  cursor: not-allowed;
+}
+
+.icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  stroke-width: var(--chernovik-icon-stroke-max);
+}
+
+.icon--small {
+  width: var(--chernovik-icon-small-max);
+  height: var(--chernovik-icon-small-max);
+}
+
+.icon--base {
+  width: var(--chernovik-icon-base);
+  height: var(--chernovik-icon-base);
+}
+
+.icon--navigation {
+  width: var(--chernovik-icon-navigation);
+  height: var(--chernovik-icon-navigation);
+}
+
+.app-content {
+  padding: var(--chernovik-space-8);
+}
+
+.error-message {
+  color: var(--chernovik-error);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

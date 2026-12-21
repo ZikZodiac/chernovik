@@ -195,6 +195,64 @@ jobs:
             packages/editor/playwright-report/
           if-no-files-found: warn
 
+  desktop_e2e:
+    name: desktop-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb
+
+      - name: Install Electron runtime libraries
+        run: pnpm --filter @chernovik/editor exec playwright install-deps chromium
+
+      - name: Run desktop Electron e2e
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop e2e
+
+      - name: Upload desktop screenshots and Playwright output on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-e2e-artifacts
+          path: |
+            apps/desktop/test-results/
+            apps/desktop/playwright-report/
+            docs/stages/3/screens/
+          if-no-files-found: warn
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
@@ -203,6 +261,7 @@ jobs:
       - android
       - schema_compat_3_27
       - editor_e2e
+      - desktop_e2e
     if: always()
     steps:
       - name: Require all CI jobs to pass
@@ -211,8 +270,9 @@ jobs:
           ANDROID_RESULT: ${{ needs.android.result }}
           SCHEMA_COMPAT_RESULT: ${{ needs.schema_compat_3_27.result }}
           EDITOR_E2E_RESULT: ${{ needs.editor_e2e.result }}
+          DESKTOP_E2E_RESULT: ${{ needs.desktop_e2e.result }}
         run: |
-          if [[ "$TS_RESULT" != "success" || "$ANDROID_RESULT" != "success" || "$SCHEMA_COMPAT_RESULT" != "success" || "$EDITOR_E2E_RESULT" != "success" ]]; then
-            printf 'ts=%s android=%s schema-compat-3.27=%s editor-e2e=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" "$EDITOR_E2E_RESULT" >&2
+          if [[ "$TS_RESULT" != "success" || "$ANDROID_RESULT" != "success" || "$SCHEMA_COMPAT_RESULT" != "success" || "$EDITOR_E2E_RESULT" != "success" || "$DESKTOP_E2E_RESULT" != "success" ]]; then
+            printf 'ts=%s android=%s schema-compat-3.27=%s editor-e2e=%s desktop-e2e=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" "$EDITOR_E2E_RESULT" "$DESKTOP_E2E_RESULT" >&2
             exit 1
           fi
