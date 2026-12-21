@@ -1,0 +1,110 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { z } from 'zod';
+
+import {
+  ipcContracts,
+  ipcFailure,
+  type DesktopApi,
+  type EffectiveTheme,
+  type ThemePreference,
+} from '../shared/ipc.js';
+import { strings } from '../shared/strings.js';
+import { resolveInitialThemeArguments } from './theme-arguments.js';
+
+const initialThemeArguments = resolveInitialThemeArguments(
+  process.argv,
+  window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+);
+const initialTheme = initialThemeArguments.initialTheme;
+const initialThemePreference = initialThemeArguments.themePreference;
+
+setInitialTheme();
+
+async function invokeValidated<
+  RequestSchema extends z.ZodType,
+  ResponseSchema extends z.ZodType,
+>(
+  channel: string,
+  requestSchema: RequestSchema,
+  responseSchema: ResponseSchema,
+  request: z.input<RequestSchema>,
+): Promise<z.infer<ResponseSchema>> {
+  const parsedRequest = requestSchema.safeParse(request);
+  if (!parsedRequest.success) {
+    return responseSchema.parse(
+      ipcFailure('INVALID_REQUEST', strings.ipcInvalidRequest),
+    );
+  }
+
+  try {
+    return responseSchema.parse(
+      await ipcRenderer.invoke(channel, parsedRequest.data),
+    );
+  } catch {
+    return responseSchema.parse(
+      ipcFailure('INTERNAL_ERROR', strings.ipcInternalError),
+    );
+  }
+}
+
+const api: DesktopApi = Object.freeze({
+  initialTheme,
+  initialThemePreference,
+  getAppInfo: () =>
+    invokeValidated(
+      'app:getInfo',
+      ipcContracts['app:getInfo'].request,
+      ipcContracts['app:getInfo'].response,
+      {},
+    ),
+  getTheme: () =>
+    invokeValidated(
+      'theme:get',
+      ipcContracts['theme:get'].request,
+      ipcContracts['theme:get'].response,
+      {},
+    ),
+  setTheme: (theme: ThemePreference) =>
+    invokeValidated(
+      'theme:set',
+      ipcContracts['theme:set'].request,
+      ipcContracts['theme:set'].response,
+      { theme },
+    ),
+  getWindowState: () =>
+    invokeValidated(
+      'window:getState',
+      ipcContracts['window:getState'].request,
+      ipcContracts['window:getState'].response,
+      {},
+    ),
+  onThemeChanged: (listener: (theme: EffectiveTheme) => void) => {
+    const handler = (_event: IpcRendererEvent, value: unknown) => {
+      const parsed = ipcContracts['theme:changed'].event.safeParse(value);
+      if (parsed.success) {
+        listener(parsed.data);
+      }
+    };
+    ipcRenderer.on('theme:changed', handler);
+    return () => ipcRenderer.removeListener('theme:changed', handler);
+  },
+});
+
+contextBridge.exposeInMainWorld('chernovik', api);
+
+function setInitialTheme(): void {
+  const root = document.documentElement;
+  if (root) {
+    root.dataset.theme = initialTheme;
+    return;
+  }
+
+  const observer = new MutationObserver(() => {
+    const documentRoot = document.documentElement;
+    if (documentRoot) {
+      documentRoot.dataset.theme = initialTheme;
+      observer.disconnect();
+    }
+  });
+  observer.observe(document, { childList: true });
+}
