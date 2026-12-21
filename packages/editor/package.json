@@ -21,7 +21,7 @@
     "playground:dev": "pnpm run build && node playground/scripts/copy-editor-assets.mjs && vite --config playground/vite.config.ts",
     "playground:build": "pnpm run build && node playground/scripts/copy-editor-assets.mjs && vite build --config playground/vite.config.ts",
     "playground:preview": "vite preview --config playground/vite.config.ts",
-    "e2e": "pnpm run playground:build && playwright test --config playwright.config.ts"
+    "e2e": "pnpm run playground:build && pnpm --filter @chernovik/editor-host build && playwright test --config playwright.config.ts"
   },
   "dependencies": {
     "@chernovik/core": "workspace:*",

@@ -3,12 +3,16 @@ package app.chernovik.notes.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,10 +30,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.runtime.key
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.chernovik.notes.R
 import app.chernovik.notes.editor.EditorHost
 import org.json.JSONArray
@@ -61,51 +72,98 @@ fun ChernovikApp(host: EditorHost, renderGeneration: Int, unsupportedWebView: St
 @Composable
 private fun EditorScreen(host: EditorHost, renderGeneration: Int, onDiagnostics: () -> Unit) {
     var isDark by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        key(renderGeneration) {
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                factory = {
-                    requireNotNull(host.webView) { "WebView host not initialized" }
-                },
-                update = { webView ->
-                    webView.layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
+    val landscapeIme = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+        WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val view = LocalView.current
+    val window = (view.context as? android.app.Activity)?.window
+
+    DisposableEffect(window, landscapeIme) {
+        val controller = window?.let { WindowInsetsControllerCompat(it, view) }
+        if (landscapeIme) {
+            controller?.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+        onDispose {
+            if (landscapeIme) controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    if (landscapeIme) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
+            EditorWebView(host, renderGeneration, Modifier.fillMaxSize())
+            EditorCommandBar(
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                host = host,
+                onDiagnostics = onDiagnostics,
+                onThemeToggle = {
+                    isDark = !isDark
+                    host.setTheme(if (isDark) "dark" else "light")
                 },
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding(),
-            horizontalArrangement = Arrangement.spacedBy(app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2),
-            ) {
-                CommandButton(stringResource(R.string.action_bold)) { host.exec("bold") }
-                CommandButton(stringResource(R.string.action_italic)) { host.exec("italic") }
-                CommandButton(stringResource(R.string.action_heading)) { host.exec("heading1") }
-                CommandButton(stringResource(R.string.action_list)) { host.exec("bulletList") }
-                CommandButton(stringResource(R.string.action_checklist)) { host.exec("checklist") }
-                CommandButton(stringResource(R.string.action_undo)) { host.exec("undo") }
-                CommandButton(stringResource(R.string.action_redo)) { host.exec("redo") }
-                CommandButton(stringResource(R.string.action_theme)) {
+    } else {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            EditorWebView(host, renderGeneration, Modifier.fillMaxWidth().weight(1f))
+            EditorCommandBar(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
+                host = host,
+                onDiagnostics = onDiagnostics,
+                onThemeToggle = {
                     isDark = !isDark
                     host.setTheme(if (isDark) "dark" else "light")
-                }
-            }
-            CommandButton(stringResource(R.string.action_diagnostics)) { onDiagnostics() }
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun EditorWebView(host: EditorHost, renderGeneration: Int, modifier: Modifier) {
+    key(renderGeneration) {
+        AndroidView(
+            modifier = modifier,
+            factory = {
+                requireNotNull(host.webView) { "WebView host not initialized" }
+            },
+            update = { webView ->
+                webView.layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun EditorCommandBar(
+    modifier: Modifier,
+    host: EditorHost,
+    onDiagnostics: () -> Unit,
+    onThemeToggle: () -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(app.chernovik.notes.ui.tokens.ChernovikSpacing.Space2),
+        ) {
+            CommandButton(stringResource(R.string.action_bold)) { host.exec("bold") }
+            CommandButton(stringResource(R.string.action_italic)) { host.exec("italic") }
+            CommandButton(stringResource(R.string.action_heading)) { host.exec("heading1") }
+            CommandButton(stringResource(R.string.action_list)) { host.exec("bulletList") }
+            CommandButton(stringResource(R.string.action_checklist)) { host.exec("checklist") }
+            CommandButton(stringResource(R.string.action_undo)) { host.exec("undo") }
+            CommandButton(stringResource(R.string.action_redo)) { host.exec("redo") }
+            CommandButton(stringResource(R.string.action_theme), onThemeToggle)
+        }
+        CommandButton(stringResource(R.string.action_diagnostics), onDiagnostics)
     }
 }
 
@@ -116,7 +174,7 @@ private fun CommandButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun DiagnosticsScreen(host: EditorHost, onBack: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var reportVersion by remember { mutableStateOf(host.selfTestResult.optString("status")) }
     var reportJson by remember { mutableStateOf(host.selfTestResult.toString(2)) }
     DisposableEffect(host) {
@@ -164,11 +222,11 @@ private fun DiagnosticsScreen(host: EditorHost, onBack: () -> Unit) {
             ) {
                 Button(
                     modifier = Modifier.weight(1f),
-                    onClick = { host.sendInsert("Прототип: русские буквы — Кириллица Ёё Йй. ".repeat(500)) },
+                    onClick = { host.sendInsert(diagnosticText(20_000)) },
                 ) { Text(stringResource(R.string.action_insert_20k)) }
                 Button(
                     modifier = Modifier.weight(1f),
-                    onClick = { host.sendInsert("AБВГд".repeat(10_000)) },
+                    onClick = { host.sendInsert(diagnosticText(50_000)) },
                 ) { Text(stringResource(R.string.action_insert_50k)) }
             }
         }

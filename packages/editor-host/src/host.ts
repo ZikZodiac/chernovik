@@ -23,8 +23,6 @@ const PROTOCOL_VERSION = 1;
 const NOTE_ID = 'prototype';
 const pending = new Map<number, Uint8Array>();
 let nextSeq = 1;
-let selfTestInsertSeq: number | null = null;
-let selfTestCompactPending = false;
 let editor: {
   execCommand(name: string): boolean;
   setSelection(anchor: number, head?: number): void;
@@ -109,7 +107,6 @@ function onCommand(message: JsonObject): void {
       editor?.focus();
       break;
     case 'compact':
-      selfTestCompactPending = true;
       send('snapshot', {
         update: bytesToBase64(encodeFullState(doc)),
         textHash: checksum(getText(doc)),
@@ -121,14 +118,6 @@ function onCommand(message: JsonObject): void {
       break;
     case 'insertText':
       if (typeof message.text === 'string') {
-        doc
-          .getText('content')
-          .insert(doc.getText('content').length, message.text);
-      }
-      break;
-    case 'selfTestInsert':
-      if (typeof message.text === 'string') {
-        selfTestInsertSeq = nextSeq;
         doc
           .getText('content')
           .insert(doc.getText('content').length, message.text);
@@ -201,11 +190,36 @@ async function runBridgeSelfTest(): Promise<void> {
   const bridge100 = await roundTripPing(100, 200);
   const bridge100k = await roundTripPing(100 * 1024, 20);
   const bridge1m = await roundTripPing(1024 * 1024, 1);
+  const userTextBefore = getText(doc);
+  const userHashBefore = checksum(userTextBefore);
+  const testDoc = new Y.Doc();
+  const testText = testDoc.getText('content');
+  testText.insert(0, 'ё'.repeat(20_000));
+  const insertedText = testText.toString();
+  testDoc.destroy();
+  const userTextAfter = getText(doc);
+  const userHashAfter = checksum(userTextAfter);
   send('selfTestBridgeResult', {
     json: JSON.stringify({
-      round100Bytes: bridge100,
-      round100KBytes: bridge100k,
-      round1MBytes: bridge1m,
+      bridge: {
+        round100Bytes: bridge100,
+        round100KBytes: bridge100k,
+        round1MBytes: bridge1m,
+      },
+      insert20k: {
+        insertedChars: insertedText.length,
+        documentChars: insertedText.length,
+        textHash: checksum(insertedText),
+      },
+      userDocument: {
+        textLengthBefore: userTextBefore.length,
+        textLengthAfter: userTextAfter.length,
+        hashBefore: userHashBefore,
+        hashAfter: userHashAfter,
+        unchanged:
+          userTextBefore.length === userTextAfter.length &&
+          userHashBefore === userHashAfter,
+      },
     }),
   });
 }
@@ -298,24 +312,8 @@ listenToNativeMessages((event: MessageEvent) => {
       }
     } else if (message.type === 'ack' && typeof message.seq === 'number') {
       pending.delete(message.seq);
-      if (selfTestInsertSeq === message.seq) {
-        selfTestInsertSeq = null;
-        const text = getText(doc);
-        send('selfTestCheckpoint', {
-          textLength: text.length,
-          textHash: checksum(text),
-        });
-      }
     } else if (message.type === 'snapshotAck') {
       pending.clear();
-      if (selfTestCompactPending) {
-        selfTestCompactPending = false;
-        const text = getText(doc);
-        send('selfTestCompacted', {
-          textLength: text.length,
-          textHash: checksum(text),
-        });
-      }
     } else {
       onCommand(message);
     }

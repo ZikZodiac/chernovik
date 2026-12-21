@@ -12,4 +12,5 @@ await copyFile(
   resolve(source, 'editor.css'),
   resolve(destination, 'editor.css'),
 );
+await copyFile(resolve('host.css'), resolve(destination, 'host.css'));
 await copyFile(resolve('index.html'), resolve(destination, 'index.html'));
