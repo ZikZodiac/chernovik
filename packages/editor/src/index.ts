@@ -87,6 +87,7 @@ export function createEditor(
     markdownLanguage.extension,
     markdownHighlighting,
     EditorView.lineWrapping,
+    EditorView.editorAttributes.of({ class: 'chernovik-editor' }),
     keymap.of(keyBindings),
     yCollab(ytext, null, { undoManager }),
     semanticDecorationPlugin,
@@ -119,7 +120,6 @@ export function createEditor(
     parent,
     state: EditorState.create({ doc: ytext.toString(), extensions }),
   });
-  view.dom.classList.add('chernovik-editor');
   view.dom.dataset.chernovikTheme = options.theme;
 
   let destroyed = false;

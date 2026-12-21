@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteException
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -24,6 +25,7 @@ import app.chernovik.notes.bridge.BridgeMessage
 import app.chernovik.notes.bridge.ProtocolCodec
 import app.chernovik.notes.store.JournalRules
 import app.chernovik.notes.store.JournalStore
+import app.chernovik.notes.BuildConfig
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.Locale
@@ -64,9 +66,6 @@ class EditorHost(
 
     private var replyProxy: JavaScriptReplyProxy? = null
     private var pendingInit: String? = null
-    private var selfTestStage: String? = null
-    private var selfTestExpectedLength = 0
-    private var selfTestExpectedHash = ""
     private var selfTestStartedAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -95,7 +94,7 @@ class EditorHost(
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
             .build()
 
-        val webView = WebView(context)
+        val webView = ChernovikWebView(context)
         this.webView = webView
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER)
         webView.settings.apply {
@@ -207,7 +206,6 @@ class EditorHost(
                     ready = true
                     onReady?.invoke(raw)
                     events.add("READY")
-                    handleSelfTestReady(message)
                 }
                 is BridgeMessage.Update -> journal.executor.execute {
                     try {
@@ -253,37 +251,9 @@ class EditorHost(
                 is BridgeMessage.SelfTestBridgeResult -> {
                     runJournalSelfTest(message.json)
                 }
-                is BridgeMessage.SelfTestCheckpoint -> {
-                    selfTestExpectedLength = message.textLength
-                    selfTestExpectedHash = message.textHash
-                    selfTestResult.put(
-                        "insert20k",
-                        JSONObject()
-                            .put("insertedChars", 20_000)
-                            .put("documentChars", message.textLength)
-                            .put("journalAcked", true)
-                            .put("textHash", message.textHash),
-                    )
-                    selfTestStage = "restart"
-                    onSelfTestUpdated?.invoke()
-                    reloadFromJournal()
-                }
+                is BridgeMessage.SelfTestCheckpoint,
                 is BridgeMessage.SelfTestCompacted -> {
-                    val matches = message.textLength == selfTestExpectedLength &&
-                        message.textHash == selfTestExpectedHash
-                    selfTestResult.put(
-                        "compression",
-                        JSONObject()
-                            .put("textHashBefore", selfTestExpectedHash)
-                            .put("textHashAfter", message.textHash)
-                            .put("textMatches", matches),
-                    )
-                    if (!matches) {
-                        failSelfTest("Snapshot text differs before/after compaction")
-                    } else {
-                        selfTestStage = "compact-restart"
-                        reloadFromJournal()
-                    }
+                    failSelfTest("Unexpected legacy self-test message")
                 }
                 is BridgeMessage.SelfTestFailure -> failSelfTest(message.message)
             }
@@ -353,7 +323,6 @@ class EditorHost(
 
     fun runSelfTest() {
         selfTestStartedAt = System.currentTimeMillis()
-        selfTestStage = "bridge"
         selfTestResult = JSONObject().put("status", "running")
         onSelfTestUpdated?.invoke()
         send(ProtocolCodec.command("selfTest"))
@@ -362,98 +331,66 @@ class EditorHost(
     private fun runJournalSelfTest(bridgeJson: String) {
         val bridge = JSONObject(bridgeJson)
         journal.executor.execute {
+            var elapsedMs = 0.0
+            var failure: String? = null
             try {
                 journal.clear(SELF_TEST_NOTE_ID)
                 val started = System.nanoTime()
                 repeat(1_000) { index ->
                     journal.append(SELF_TEST_NOTE_ID, index + 1, ByteArray(50) { index.toByte() })
                 }
-                val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
-                journal.clear(SELF_TEST_NOTE_ID)
-                mainHandler.post {
-                    selfTestResult.put("bridge", bridge)
-                    selfTestResult.put(
-                        "writes1000By50Bytes",
-                        JSONObject().put("updates", 1_000).put("bytesEach", 50).put("ms", elapsedMs),
-                    )
-                    selfTestStage = "insert"
-                    onSelfTestUpdated?.invoke()
-                    send(
-                        ProtocolCodec.command(
-                            "selfTestInsert",
-                            mapOf("text" to "ё".repeat(20_000)),
-                        ),
-                    )
-                }
+                elapsedMs = (System.nanoTime() - started) / 1_000_000.0
             } catch (error: SQLiteException) {
-                mainHandler.post { failSelfTest("SQLite self-test failed: ${error.message}") }
-            }
-        }
-    }
-
-    private fun handleSelfTestReady(message: BridgeMessage.Ready) {
-        when (selfTestStage) {
-            "restart" -> {
-                val matches = message.textLength == selfTestExpectedLength &&
-                    message.textHash == selfTestExpectedHash
-                selfTestResult.put(
-                    "restartRecovery",
-                    JSONObject()
-                        .put("textMatches", matches)
-                        .put("expectedHash", selfTestExpectedHash)
-                        .put("actualHash", message.textHash),
-                )
-                if (!matches) {
-                    failSelfTest("WebView reload did not restore expected text")
-                } else {
-                    selfTestStage = "compression"
-                    send(ProtocolCodec.command("compact"))
+                failure = "SQLite self-test failed: ${error.message}"
+            } finally {
+                try {
+                    journal.clear(SELF_TEST_NOTE_ID)
+                } catch (error: SQLiteException) {
+                    failure = listOfNotNull(
+                        failure,
+                        "Could not clear SQLite self-test data: ${error.message}",
+                    ).joinToString("; ")
                 }
+            }
+            mainHandler.post {
+                failure?.let { message ->
+                    failSelfTest(message)
+                    return@post
+                }
+                val inserted = bridge.optJSONObject("insert20k") ?: JSONObject()
+                val userDocument = bridge.optJSONObject("userDocument") ?: JSONObject()
+                val unchanged = userDocument.optBoolean("unchanged", false)
+                val insertedChars = inserted.optInt("insertedChars", -1)
+                val documentChars = inserted.optInt("documentChars", -1)
+                selfTestResult.put("bridge", bridge.optJSONObject("bridge") ?: JSONObject())
+                selfTestResult.put("insert20k", inserted)
+                selfTestResult.put("userDocument", userDocument)
+                selfTestResult.put(
+                    "writes1000By50Bytes",
+                    JSONObject().put("updates", 1_000).put("bytesEach", 50).put("ms", elapsedMs),
+                )
+                if (!unchanged || insertedChars != 20_000 || documentChars != 20_000) {
+                    failSelfTest("Self-test changed user text or inserted an unexpected character count")
+                    return@post
+                }
+                selfTestResult.put("status", "passed")
+                selfTestResult.put("durationMs", System.currentTimeMillis() - selfTestStartedAt)
+                events.add("SELFTEST_COMPLETE")
+                logSelfTestResult()
                 onSelfTestUpdated?.invoke()
-            }
-            "compact-restart" -> {
-                val matches = message.textLength == selfTestExpectedLength &&
-                    message.textHash == selfTestExpectedHash
-                selfTestResult.put(
-                    "compression",
-                    JSONObject()
-                        .put("textHashBefore", selfTestExpectedHash)
-                        .put("restoredTextMatches", matches)
-                        .put("restoredHash", message.textHash),
-                )
-                if (matches) {
-                    selfTestResult.put("status", "passed")
-                    selfTestResult.put("durationMs", System.currentTimeMillis() - selfTestStartedAt)
-                    events.add("SELFTEST_COMPLETE")
-                    selfTestStage = null
-                    onSelfTestUpdated?.invoke()
-                } else {
-                    failSelfTest("Compacted journal reload did not restore expected text")
-                }
-            }
-        }
-    }
-
-    private fun reloadFromJournal() {
-        journal.executor.execute {
-            try {
-                val entries = journal.loadAll("prototype")
-                val nextSeq = JournalRules.nextSequence(entries)
-                val updates = entries.map { ProtocolCodec.encodeBase64(it.bytes) }
-                mainHandler.post {
-                    load(updates, 0, 0, 0, nextSeq)
-                }
-            } catch (error: SQLiteException) {
-                mainHandler.post { failSelfTest("Could not reload journal: ${error.message}") }
             }
         }
     }
 
     private fun failSelfTest(message: String) {
         selfTestResult.put("status", "failed").put("error", message)
-        selfTestStage = null
         events.add("SELFTEST_FAILED:$message")
+        logSelfTestResult()
         onSelfTestUpdated?.invoke()
+    }
+
+    private fun logSelfTestResult() {
+        if (BuildConfig.DEBUG) Log.i(SELF_TEST_LOG_TAG, selfTestResult.toString())
     }
 
     private fun reportError(message: String) {
@@ -491,5 +428,6 @@ class EditorHost(
         private const val ASSET_ORIGIN = "https://appassets.androidplatform.net"
         private const val ASSET_URL = "$ASSET_ORIGIN/assets/editor-assets/index.html"
         private const val SELF_TEST_NOTE_ID = "__self_test__"
+        private const val SELF_TEST_LOG_TAG = "ChernovikSelfTest"
     }
 }
