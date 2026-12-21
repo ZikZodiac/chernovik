@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
@@ -36,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -89,11 +93,14 @@ private fun EditorScreen(host: EditorHost, renderGeneration: Int, onDiagnostics:
         }
     }
 
-    if (landscapeIme) {
-        Box(modifier = Modifier.fillMaxSize().imePadding()) {
-            EditorWebView(host, renderGeneration, Modifier.fillMaxSize())
+    EditorLayout(
+        landscapeIme = landscapeIme,
+        editor = { modifier ->
+            EditorWebView(host, renderGeneration, modifier)
+        },
+        commandBar = { modifier ->
             EditorCommandBar(
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                modifier = modifier,
                 host = host,
                 onDiagnostics = onDiagnostics,
                 onThemeToggle = {
@@ -101,19 +108,44 @@ private fun EditorScreen(host: EditorHost, renderGeneration: Int, onDiagnostics:
                     host.setTheme(if (isDark) "dark" else "light")
                 },
             )
-        }
+        },
+    )
+}
+
+@Composable
+internal fun EditorLayout(
+    landscapeIme: Boolean,
+    safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
+    editor: @Composable (Modifier) -> Unit,
+    commandBar: @Composable (Modifier) -> Unit,
+) {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val horizontalSafeInset = with(density) {
+        maxOf(
+            safeDrawingInsets.getLeft(this, layoutDirection),
+            safeDrawingInsets.getRight(this, layoutDirection),
+        ).toDp()
+    }
+    val safeContentInsets = if (landscapeIme) {
+        Modifier
+            .padding(horizontal = horizontalSafeInset)
+            .imePadding()
     } else {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            EditorWebView(host, renderGeneration, Modifier.fillMaxWidth().weight(1f))
-            EditorCommandBar(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
-                host = host,
-                onDiagnostics = onDiagnostics,
-                onThemeToggle = {
-                    isDark = !isDark
-                    host.setTheme(if (isDark) "dark" else "light")
-                },
-            )
+        Modifier
+            .padding(horizontal = horizontalSafeInset)
+            .windowInsetsPadding(safeDrawingInsets.only(WindowInsetsSides.Top))
+    }
+
+    Box(modifier = Modifier.fillMaxSize().then(safeContentInsets)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            editor(Modifier.fillMaxWidth().weight(1f))
+            if (!landscapeIme) {
+                commandBar(Modifier.fillMaxWidth().navigationBarsPadding().imePadding())
+            }
+        }
+        if (landscapeIme) {
+            commandBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
 }

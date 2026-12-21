@@ -1,0 +1,6 @@
+delay_ms,repeats,min_lost_characters,median_lost_characters,max_lost_characters,hash_mismatch_count
+0,30,0,0,0,0
+50,30,0,0,0,0
+100,30,0,0,0,0
+200,30,0,0,0,0
+500,30,0,0,0,0

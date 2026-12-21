@@ -12,3 +12,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+docs/stages/2/measurements/*.heapsnapshot
+docs/stages/2/measurements/*.pftrace

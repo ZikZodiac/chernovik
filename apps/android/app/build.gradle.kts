@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val benchSuffix = providers.gradleProperty("benchSuffix").orNull.orEmpty()
+
 android {
     namespace = "app.chernovik.notes"
     compileSdk = 37
@@ -52,7 +54,7 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".debug$benchSuffix"
         }
         release {
             proguardFiles(

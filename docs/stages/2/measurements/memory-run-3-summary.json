@@ -1,0 +1,13 @@
+{
+  "run": 3,
+  "csv": "C:\\projects\\Chernovik\\docs\\stages\\2\\measurements\\memory-run-3.csv",
+  "sampleCount": 21,
+  "inputChunks": 1500,
+  "pacedCharacters": 30000,
+  "expectedFinalDocumentCharacters": 50000,
+  "measuredRendererPssSlopeKiBPerMinute": 3527.9803921568628,
+  "maxInputScheduleLagMs": 21.620499999960884,
+  "warmupStartRendererPssKiB": 165330,
+  "finalRendererPssKiB": 177824,
+  "inputErrors": []
+}
