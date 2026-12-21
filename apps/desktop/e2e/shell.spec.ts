@@ -185,12 +185,15 @@ test('keeps one window when another process launches', async () => {
     {
       cwd: appRoot,
       env: getElectronEnvironment(),
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
     },
   );
-  const exitCode = await waitForExit(secondProcess);
+  const exit = await waitForExit(secondProcess);
 
-  expect(exitCode).toBe(0);
+  expect(exit, `Second process stderr: ${exit.stderr}`).toMatchObject({
+    code: 0,
+    signal: null,
+  });
   expect(
     await currentApp.evaluate(
       ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
@@ -373,8 +376,18 @@ async function getExternalRequests(
   );
 }
 
-async function waitForExit(child: ChildProcess): Promise<number | null> {
-  const exitEvent = once(child, 'exit').then(([code]) => code as number | null);
+async function waitForExit(child: ChildProcess): Promise<{
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+}> {
+  const stderrChunks: string[] = [];
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => stderrChunks.push(chunk));
+  const exitEvent = once(child, 'exit').then(([code, signal]) => ({
+    code: code as number | null,
+    signal: signal as NodeJS.Signals | null,
+  }));
   const timeout = new Promise<never>((_resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill();
@@ -386,7 +399,8 @@ async function waitForExit(child: ChildProcess): Promise<number | null> {
     }, 10_000);
     timer.unref();
   });
-  return Promise.race([exitEvent, timeout]);
+  const exit = await Promise.race([exitEvent, timeout]);
+  return { ...exit, stderr: stderrChunks.join('') };
 }
 
 function toRgb(hex: string): string {
