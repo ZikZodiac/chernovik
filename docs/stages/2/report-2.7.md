@@ -268,8 +268,9 @@ apps/android/scripts/check-no-google-in-rustore.sh
   вне Git.
 - Проверка добавленных файлов по размеру прошла: максимальный размер — 102,722
   bytes (`js-heap.png`); добавленных файлов больше 1 MiB нет.
-- CI — ожидает публикации PR и прохождения jobs `ts`, `android`,
-  `schema-compat-3.27`, `editor-e2e`, `ci-ok`.
+- GitHub Actions [run 50799671113](https://github.com/ZikZodiac/chernovik/actions/runs/50799671113)
+  завершился успешно: `ts` (37 s), `android` (3m22s),
+  `schema-compat-3.27` (2m2s), `editor-e2e` (1m51s), `ci-ok` (4 s).
 
 ## Отклонения и принятые решения
 
@@ -291,7 +292,6 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - Compose instrumentation assertions не выполнены: connected task заблокирован
   разрешением UTP-зависимости, а прямой запуск instrumentation завершился на
   ошибке Compose test runtime.
-- Не подтверждён зелёный статус CI; дождаться всех обязательных jobs после PR.
 
 ## Новые зависимости
 
@@ -304,4 +304,22 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Git
 
-Обновить после rebase, push и создания PR.
+Ветка `stage-2/2.7-device-remeasure` перебазирована на `origin/main` и отправлена.
+Открыт [PR #21](https://github.com/ZikZodiac/chernovik/pull/21) в `main`;
+PR не слит.
+
+`git log --oneline origin/main..HEAD` до финального обновления этого отчёта:
+
+```text
+75a63c7 docs(android): document excluded measurement traces
+7553373 fix(android): complete device remeasurements
+```
+
+`git diff --stat origin/main...HEAD` до финального обновления отчёта:
+
+```text
+47 files changed, 3962 insertions(+), 22 deletions(-)
+```
+
+Пользовательские `123.jpg`/`124.jpg` и mode-only изменения трёх shell-скриптов
+оставлены вне коммитов.
