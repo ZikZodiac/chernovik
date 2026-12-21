@@ -415,9 +415,28 @@ clipboard, жестами, масштабом и темами **не выпол�
 
 ## Git-состояние ветки
 
-Заполнить после фиксации итогового отчёта:
+Срез ветки до завершающего обновления этого отчёта:
 
 ```text
-git log --oneline origin/main..HEAD
-git diff --stat origin/main...HEAD
+ef27f44 docs(android): record G1 device validation results
+
+ CHANGELOG.md                                       |   1 +
+ docs/stages/2/g1-device-redmi-note-9s.json         |  62 +++
+ docs/stages/2/g1-device-redmi-note-9s.md           | 101 +++++
+ .../restore-device-state.sh                        |  39 ++
+ .../screenshots/04-20k-editor.png                  | Bin 0 -> 316995 bytes
+ .../screenshots/04-50k-editor.png                  | Bin 0 -> 508457 bytes
+ .../screenshots/05-rotation-landscape.png          | Bin 0 -> 140297 bytes
+ .../screenshots/06-background-return.png           | Bin 0 -> 319599 bytes
+ .../screenshots/07-process-recovery.png            | Bin 0 -> 508457 bytes
+ .../screenshots/08-renderer-crash-recovery.png     | Bin 0 -> 403639 bytes
+ .../screenshots/09-input-bridge.png                | Bin 0 -> 329627 bytes
+ .../screenshots/10-load-end.png                    | Bin 0 -> 389129 bytes
+ .../screenshots/10-load-start.png                  | Bin 0 -> 434773 bytes
+ docs/stages/2/report-2.5.md                        | 423 +++++++++++++++++++++
+ 14 files changed, 626 insertions(+)
 ```
+
+Команды для актуального состояния ветки: `git log --oneline origin/main..HEAD`
+и `git diff --stat origin/main...HEAD`. Последующий commit обновляет только эту
+сводку; финальный вывод команд приведён в ответе к задаче.
