@@ -253,12 +253,7 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - `pnpm tokens:check` — успешно.
 - `pnpm --filter @chernovik/editor e2e` — 10/10 passed; paced-edit growth
   797,144 bytes; host scroller 720/720 px.
-- `:app:assembleRustoreDebug :app:assembleGooglePlayDebug
-:app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest
-:app:compileRustoreDebugAndroidTestKotlin` с `-PbenchSuffix=.bench` —
-  `BUILD SUCCESSFUL`. Сборка выполнялась на доступном JDK 21, так как
-  настроенного JDK 17 в окружении нет.
-- `:app:lintRustoreDebug :app:lintGooglePlayDebug` — `BUILD SUCCESSFUL`.
+- `.\gradlew.bat --init-script "$env:USERPROFILE\.gradle\chernovik-google-mirror.gradle" :app:assembleRustoreDebug :app:assembleGooglePlayDebug :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest :app:lintRustoreDebug :app:lintGooglePlayDebug :app:compileRustoreDebugAndroidTestKotlin` — `BUILD SUCCESSFUL` с AndroidX WebKit `1.15.0`. Сборка выполнялась на доступном JDK 21, так как настроенного JDK 17 в окружении нет.
 - `apps/android/scripts/check-no-google-in-rustore.sh` — успешно:
   `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
 - `:app:connectedRustoreDebugAndroidTest` не дошёл до тестов: Gradle не смог
@@ -271,6 +266,8 @@ apps/android/scripts/check-no-google-in-rustore.sh
 - AndroidX WebKit восстановлена на `1.15.0`. Google Maven с этой машины отвечает
   HTTP 404; локальный Gradle init script подключает публичное зеркало и хранится
   вне Git.
+- Проверка добавленных файлов по размеру прошла: максимальный размер — 102,722
+  bytes (`js-heap.png`); добавленных файлов больше 1 MiB нет.
 - CI — ожидает публикации PR и прохождения jobs `ts`, `android`,
   `schema-compat-3.27`, `editor-e2e`, `ci-ok`.
 
@@ -282,7 +279,7 @@ apps/android/scripts/check-no-google-in-rustore.sh
   камеры, самозакрытии IME и несимметричном правом отступе. Пользователь
   подтвердил исправление IME и равные боковые отступы на обновлённой сборке.
 - Локальный обход недоступного Google Maven находится вне репозитория в
-  `%USERPROFILE%\\.gradle\\init.d\\chernovik-google-mirror.gradle`.
+  `%USERPROFILE%\\.gradle\\chernovik-google-mirror.gradle`.
 - Не добавлялись flush в `onStop` или `pagehide`: force-stop серия потерь не
   выявила.
 
