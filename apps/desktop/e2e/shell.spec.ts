@@ -60,10 +60,13 @@ test('launches securely, switches themes, and stays offline', async () => {
     'aria-label',
     'Черновик',
   );
+  await expect(
+    page.getByRole('link', { name: 'Каталог компонентов' }),
+  ).toHaveCount(0);
   await expect(page.locator('.app-version')).toContainText(/Electron \d/);
   expect(await page.title()).toBe('Черновик');
   await expect(
-    page.getByRole('complementary', { name: 'Навигация' }),
+    page.getByRole('navigation', { name: 'Навигация' }),
   ).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Список заметок' }),
@@ -73,6 +76,20 @@ test('launches securely, switches themes, and stays offline', async () => {
   );
   expect(electronNodeVersion.split('.')[0]).toBe('24');
   await expectSecurePreferences(currentApp);
+  await page.keyboard.press('F12');
+  await page.keyboard.press('Control+Shift+i');
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) {
+      throw new Error('Main window was not created.');
+    }
+    window.webContents.openDevTools();
+  });
+  expect(
+    await currentApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.isDevToolsOpened(),
+    ),
+  ).toBe(false);
 
   const windowSize = await currentApp.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
@@ -531,6 +548,142 @@ async function expectSecurePreferences(
     allowRunningInsecureContent: false,
   });
 }
+
+test('renders a saved hidden navigation panel before the page is ready', async () => {
+  const profile = createProfile();
+  writeFileSync(
+    join(profile, 'settings.json'),
+    JSON.stringify({
+      theme: 'system',
+      layout: {
+        navigationWidth: 236,
+        listWidth: 300,
+        navigationVisible: false,
+        listVisible: true,
+      },
+    }),
+    'utf8',
+  );
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+
+  await expect(page.getByRole('navigation', { name: 'Навигация' })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole('button', { name: 'Показать панель навигации' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('catalog is accessible in both themes and supports keyboard interaction', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  await installRequestAudit(currentApp);
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text());
+    }
+  });
+  await page.goto(`${page.url()}?catalog=1`);
+  await expect(
+    page.getByRole('main', { name: 'Каталог компонентов' }),
+  ).toBeVisible();
+
+  expect(
+    await page.evaluate(
+      () =>
+        CSS.supports('anchor-name: --kit-anchor-test') &&
+        CSS.supports('position-anchor: --kit-anchor-test'),
+    ),
+  ).toBe(true);
+
+  const accessibilitySnapshot = await page
+    .getByTestId('component-catalog')
+    .ariaSnapshot();
+  expect(accessibilitySnapshot).toContain('button "Основное действие"');
+  expect(accessibilitySnapshot).toContain('button "Создать заметку"');
+  expect(accessibilitySnapshot).toContain('textbox "Название заметки"');
+  expect(accessibilitySnapshot).toContain('button "Действия"');
+  expect(accessibilitySnapshot).toContain('button "Показать подтверждение"');
+  await expect(
+    page.getByRole('textbox', { name: 'Название заметки' }).nth(1),
+  ).toHaveAttribute('aria-invalid', 'true');
+  await expect(
+    page.getByRole('textbox', { name: 'Название заметки' }).nth(0),
+  ).not.toHaveAttribute('aria-invalid');
+  await expect(page.getByText('Название не может быть пустым.')).toBeVisible();
+
+  const menuTrigger = page.getByRole('button', { name: 'Действия' });
+  await menuTrigger.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Действия' });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Открыть' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: 'Показывать в избранном' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(menuTrigger).toBeFocused();
+
+  const tooltipTrigger = page.getByRole('button', {
+    name: 'Наведите указатель или установите фокус',
+  });
+  await tooltipTrigger.focus();
+  const tooltip = page.getByRole('tooltip');
+  await expect(tooltip).toBeVisible();
+  expect(await tooltipTrigger.getAttribute('aria-describedby')).toContain(
+    await tooltip.getAttribute('id'),
+  );
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  const popoverTrigger = page.getByRole('button', {
+    name: 'Открыть сведения',
+  });
+  await popoverTrigger.click();
+  const popover = page.getByRole('dialog', { name: 'Сведения' });
+  await expect(popover).toBeVisible();
+  await page.getByRole('heading', { name: 'Кнопки', exact: true }).click();
+  await expect(popover).toBeHidden();
+
+  const dialogTrigger = page.getByRole('button', {
+    name: 'Показать подтверждение',
+  });
+  await dialogTrigger.click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Подтвердить действие?',
+  });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  expect(
+    await dialog.evaluate((element) =>
+      element.contains(document.activeElement),
+    ),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(dialogTrigger).toBeFocused();
+
+  await page.getByRole('button', { name: 'Показать светлую тему' }).click();
+  await page.screenshot({
+    path: join(screenshotsDirectory, 'component-catalog-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'Показать тёмную тему' }).click();
+  await page.screenshot({
+    path: join(screenshotsDirectory, 'component-catalog-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  expect(consoleErrors).toEqual([]);
+});
 
 async function installRequestAudit(
   electronApp: ElectronApplication,

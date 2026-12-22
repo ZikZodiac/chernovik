@@ -114,6 +114,7 @@ export type IpcResult<T> =
 export interface DesktopApi {
   readonly initialTheme: EffectiveTheme;
   readonly initialThemePreference: ThemePreference;
+  readonly initialLayout: LayoutPreference;
   getAppInfo(): Promise<IpcResult<AppInfo>>;
   getTheme(): Promise<IpcResult<{ theme: ThemePreference }>>;
   setTheme(

@@ -56,6 +56,9 @@ jobs:
       - name: Check generated tokens
         run: pnpm tokens:check
 
+      - name: Check token contrast
+        run: pnpm contrast:check
+
       - name: Test
         run: pnpm test
 
