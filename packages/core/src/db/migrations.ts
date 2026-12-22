@@ -7,6 +7,28 @@ export interface Migration {
 }
 
 export const INITIAL_SCHEMA_VERSION = 1;
+export const LATEST_SCHEMA_VERSION = 2;
+
+export function createSqlMigration(
+  version: number,
+  migrationSql: string,
+): Migration {
+  const statements = splitSchemaStatements(migrationSql);
+  if (!Number.isSafeInteger(version) || version <= INITIAL_SCHEMA_VERSION) {
+    throw new RangeError('Migration version must be a safe integer above v1.');
+  }
+  if (statements.length === 0) {
+    throw new Error('Migration SQL must contain at least one statement.');
+  }
+  return {
+    version,
+    up(driver) {
+      for (const statement of statements) {
+        driver.exec(statement);
+      }
+    },
+  };
+}
 
 export function openDatabase(
   driver: SqlDriver,

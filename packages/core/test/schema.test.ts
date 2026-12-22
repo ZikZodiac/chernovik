@@ -8,6 +8,10 @@ const schema = readFileSync(
   fileURLToPath(new URL('../schema.sql', import.meta.url)),
   'utf8',
 );
+const schemaV2 = readFileSync(
+  fileURLToPath(new URL('../schema-v2.sql', import.meta.url)),
+  'utf8',
+);
 
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(':memory:');
@@ -413,6 +417,41 @@ describe('SQLite schema', () => {
 
       expect(tagPlan.join('\n')).toContain('idx_note_tags_tag_note');
       expect(backlinkPlan.join('\n')).toContain('idx_note_links_target_source');
+    } finally {
+      database.close();
+    }
+  });
+
+  it('uses the task index and note_tags primary-key index for navigation filters', () => {
+    const database = createDatabase();
+    try {
+      for (const statement of splitSchemaStatements(schemaV2)) {
+        database.exec(statement);
+      }
+      const taskPlan = database
+        .prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT id FROM notes
+           WHERE trashed_at IS NULL AND is_archived = 0 AND open_task_count > 0
+           ORDER BY is_pinned DESC, updated_at DESC, fts_id DESC
+           LIMIT 50`,
+        )
+        .all()
+        .map((row) => row.detail);
+      const untaggedPlan = database
+        .prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT n.id FROM notes AS n
+           WHERE n.trashed_at IS NULL AND n.is_archived = 0
+             AND NOT EXISTS (
+               SELECT 1 FROM note_tags AS nt WHERE nt.note_id = n.id
+             )`,
+        )
+        .all()
+        .map((row) => row.detail);
+
+      expect(taskPlan.join('\n')).toContain('idx_notes_active_tasks');
+      expect(untaggedPlan.join('\n')).toContain('sqlite_autoindex_note_tags_1');
     } finally {
       database.close();
     }

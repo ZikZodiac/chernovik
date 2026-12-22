@@ -11,7 +11,12 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import * as Y from 'yjs';
-import { encodeFullState, NoteStore, openDatabase } from '../dist/index.js';
+import {
+  createSqlMigration,
+  encodeFullState,
+  NoteStore,
+  openDatabase,
+} from '../dist/index.js';
 import {
   DEFAULT_NOTE_COUNT,
   DEFAULT_SEED,
@@ -21,6 +26,10 @@ import {
 
 const runs = 20;
 const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const schemaV2Migration = createSqlMigration(
+  2,
+  readFileSync(new URL('../schema-v2.sql', import.meta.url), 'utf8'),
+);
 const data = generateDataset();
 const datasetSummary = summarizeDataset(data);
 const expectedLinks = Math.floor(DEFAULT_NOTE_COUNT / 10);
@@ -709,7 +718,7 @@ function maxP95(results) {
 
 function createStore(path = ':memory:') {
   const driver = new BenchSqliteDriver(path);
-  openDatabase(driver, schema);
+  openDatabase(driver, schema, [schemaV2Migration]);
   let noteSequence = 0;
   let timestamp = 1_800_000_000_000;
   const store = new NoteStore(

@@ -17,11 +17,7 @@ import { extractMetadata } from '../src/markdown/metadata.js';
 import { getText } from '../src/note-doc.js';
 import { NodeFileSystemPort } from './support/node-file-system-port.js';
 import { NodeSqliteDriver } from './support/node-sqlite-driver.js';
-
-const schema = readFileSync(
-  fileURLToPath(new URL('../schema.sql', import.meta.url)),
-  'utf8',
-);
+import { schemaSql, schemaV2Migration } from './support/sqlite-schema.js';
 const corpusDirectory = fileURLToPath(new URL('./corpus/', import.meta.url));
 const drivers: NodeSqliteDriver[] = [];
 const temporaryDirectories: string[] = [];
@@ -363,7 +359,7 @@ describe('Markdown import and export', () => {
 function createStore(): { driver: NodeSqliteDriver; store: NoteStore } {
   const driver = new NodeSqliteDriver(':memory:');
   drivers.push(driver);
-  openDatabase(driver, schema);
+  openDatabase(driver, schemaSql, [schemaV2Migration]);
   let timestamp = 1_800_000_000_000;
   const clock: Clock = { now: () => timestamp++ };
   let generated = 0;

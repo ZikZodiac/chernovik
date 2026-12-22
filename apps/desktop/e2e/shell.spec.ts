@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import {
   mkdirSync,
   mkdtempSync,
@@ -575,14 +576,147 @@ test('preserves committed note updates across 50 forced process terminations', a
   }
 });
 
+test('exposes navigation filters, filtered search, and counts over preload IPC', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  const noteTexts = {
+    untagged: '`#not-a-real-tag`',
+    tagged: 'Обычная #nav/tagged',
+    task: '- [ ] nav-search-unique #nav/tasks',
+    codeOnly: '`- [ ] not an open task`',
+    pinned: 'Закреплённая #nav/pinned',
+    archived: '- [ ] архивная #nav/archive',
+    trashed: '- [ ] удалённая #nav/trash',
+  } as const;
+  const ids: Partial<Record<keyof typeof noteTexts, string>> = {};
+  for (const [key, text] of Object.entries(noteTexts)) {
+    const created = await page.evaluate(() => window.chernovik.createNote());
+    if (!created.ok) {
+      throw new Error(created.error.message);
+    }
+    const doc = createNoteDoc(created.data.id, text);
+    const update = encodeFullState(doc);
+    doc.destroy();
+    const appended = await page.evaluate(
+      ({ id, noteUpdate }) => window.chernovik.appendNoteUpdate(id, noteUpdate),
+      { id: created.data.id, noteUpdate: update },
+    );
+    if (!appended.ok) {
+      throw new Error(appended.error.message);
+    }
+    ids[key as keyof typeof noteTexts] = created.data.id;
+  }
+  const pinnedId = ids.pinned;
+  const archivedId = ids.archived;
+  const trashedId = ids.trashed;
+  const taskId = ids.task;
+  if (!pinnedId || !archivedId || !trashedId || !taskId) {
+    throw new Error('Navigation fixture notes were not created.');
+  }
+  const pinnedResult = await page.evaluate(
+    (id) => window.chernovik.setNoteFlag(id, 'pinned', true),
+    pinnedId,
+  );
+  const archiveResult = await page.evaluate(
+    (id) => window.chernovik.setNoteFlag(id, 'archived', true),
+    archivedId,
+  );
+  const trashResult = await page.evaluate(
+    (id) => window.chernovik.trashNote(id),
+    trashedId,
+  );
+  expect(pinnedResult.ok && archiveResult.ok && trashResult.ok).toBe(true);
+
+  const from = Date.now() - 24 * 60 * 60 * 1000;
+  const to = Date.now() + 24 * 60 * 60 * 1000;
+  const result = await page.evaluate(
+    async ({ from, to }) => {
+      const [
+        all,
+        untagged,
+        tasks,
+        today,
+        pinned,
+        archive,
+        trash,
+        search,
+        counts,
+      ] = await Promise.all([
+        window.chernovik.listNotes({ filter: 'all', limit: 50 }),
+        window.chernovik.listNotes({ filter: 'untagged', limit: 50 }),
+        window.chernovik.listNotes({ filter: 'tasks', limit: 50 }),
+        window.chernovik.listNotes({
+          filter: { activeBetween: { from, to } },
+          limit: 50,
+        }),
+        window.chernovik.listNotes({ filter: 'pinned', limit: 50 }),
+        window.chernovik.listNotes({ filter: 'archive', limit: 50 }),
+        window.chernovik.listNotes({ filter: 'trash', limit: 50 }),
+        window.chernovik.searchNotes({
+          query: 'nav-search-unique',
+          filter: 'tasks',
+        }),
+        window.chernovik.getNavigationCounts({ today: { from, to } }),
+      ]);
+      return {
+        listCounts: [
+          all.ok ? all.data.notes.length : null,
+          untagged.ok ? untagged.data.notes.length : null,
+          tasks.ok ? tasks.data.notes.length : null,
+          today.ok ? today.data.notes.length : null,
+          pinned.ok ? pinned.data.notes.length : null,
+          archive.ok ? archive.data.notes.length : null,
+          trash.ok ? trash.data.notes.length : null,
+        ],
+        searchIds: search.ok
+          ? search.data.results.map((note) => note.id)
+          : null,
+        counts: counts.ok ? counts.data : null,
+        pending: tasks.ok ? tasks.data.derivedMetadataPending : null,
+      };
+    },
+    { from, to },
+  );
+  expect(result.listCounts).toEqual([5, 2, 1, 5, 1, 1, 1]);
+  expect(result.searchIds).toEqual([taskId]);
+  expect(result.counts).toEqual({
+    counts: {
+      all: 5,
+      untagged: 2,
+      tasks: 1,
+      today: 5,
+      pinned: 1,
+      archive: 1,
+      trash: 1,
+    },
+    derivedMetadataPending: false,
+  });
+  expect(result.pending).toBe(false);
+
+  const shiftedDay = await page.evaluate(() =>
+    window.chernovik.getNavigationCounts({
+      today: {
+        from: Date.now() + 24 * 60 * 60 * 1000,
+        to: Date.now() + 48 * 60 * 60 * 1000,
+      },
+    }),
+  );
+  expect(shiftedDay).toMatchObject({
+    ok: true,
+    data: { counts: { today: 0 } },
+  });
+});
+
 test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   test.setTimeout(300_000);
-  currentApp = await launchApp(createProfile());
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
   const page = await currentApp.firstWindow();
   const batchSize = 100;
   const noteCount = 10_000;
   let appendNoteId: string | undefined;
   let appendDoc: ReturnType<typeof createNoteDoc> | undefined;
+  const pinnedNoteIds: string[] = [];
 
   for (let offset = 0; offset < noteCount; offset += batchSize) {
     const created = await page.evaluate(async (count) => {
@@ -597,10 +731,16 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       }
       const id = result.data.id;
       const noteIndex = offset + index;
+      if (noteIndex % 100 === 1) {
+        pinnedNoteIds.push(id);
+      }
       const content = [
         `# Benchmark note ${noteIndex}`,
         `chernovik-benchmark-token entry ${noteIndex}`,
-        `#bench/group-${String(noteIndex % 100).padStart(2, '0')}`,
+        ...(noteIndex === 2
+          ? ['`#bench/group-02`']
+          : [`#bench/group-${String(noteIndex % 100).padStart(2, '0')}`]),
+        ...(noteIndex % 100 === 0 ? ['- [ ] benchmark task'] : []),
         ...(noteIndex % 100 === 0 ? ['rarebenchmarktoken'] : []),
         ...(noteIndex === 0 ? ['x'.repeat(50_000)] : []),
       ].join('\n\n');
@@ -627,6 +767,15 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       expect(result.ok).toBe(true);
     }
   }
+
+  const pinResults = await page.evaluate(
+    async (ids) =>
+      Promise.all(
+        ids.map((id) => window.chernovik.setNoteFlag(id, 'pinned', true)),
+      ),
+    pinnedNoteIds,
+  );
+  expect(pinResults.every((result) => result.ok)).toBe(true);
 
   const appendNote = appendNoteId;
   const longNoteDoc = appendDoc;
@@ -667,6 +816,62 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     tagRoots: 1,
   });
 
+  const todayFrom = Date.now() - 24 * 60 * 60 * 1000;
+  const todayTo = Date.now() + 24 * 60 * 60 * 1000;
+  const navigationFilterPageSizes = await page.evaluate(
+    async ({ from, to }) => {
+      const [untagged, tasks, activeBetween, pinned, filteredSearch, counts] =
+        await Promise.all([
+          window.chernovik.listNotes({ filter: 'untagged', limit: 200 }),
+          window.chernovik.listNotes({ filter: 'tasks', limit: 200 }),
+          window.chernovik.listNotes({
+            filter: { activeBetween: { from, to } },
+            limit: 200,
+          }),
+          window.chernovik.listNotes({ filter: 'pinned', limit: 200 }),
+          window.chernovik.searchNotes({
+            query: 'chernovik-benchmark-token',
+            filter: 'tasks',
+            limit: 200,
+          }),
+          window.chernovik.getNavigationCounts({ today: { from, to } }),
+        ]);
+      return {
+        untagged: untagged.ok ? untagged.data.notes.length : null,
+        tasks: tasks.ok ? tasks.data.notes.length : null,
+        activeBetween: activeBetween.ok
+          ? activeBetween.data.notes.length
+          : null,
+        pinned: pinned.ok ? pinned.data.notes.length : null,
+        filteredSearch: filteredSearch.ok
+          ? filteredSearch.data.results.length
+          : null,
+        counts: counts.ok ? counts.data.counts : null,
+        derivedMetadataPending: tasks.ok
+          ? tasks.data.derivedMetadataPending
+          : null,
+      };
+    },
+    { from: todayFrom, to: todayTo },
+  );
+  expect(navigationFilterPageSizes).toEqual({
+    untagged: 1,
+    tasks: 100,
+    activeBetween: 200,
+    pinned: 100,
+    filteredSearch: 100,
+    counts: {
+      all: 10_000,
+      untagged: 1,
+      tasks: 100,
+      today: 10_000,
+      pinned: 100,
+      archive: 0,
+      trash: 0,
+    },
+    derivedMetadataPending: false,
+  });
+
   const appendUpdates: Uint8Array[] = [];
   const longNoteText = longNoteDoc.getText('content');
   for (let sample = 0; sample < 50; sample += 1) {
@@ -675,7 +880,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     appendUpdates.push(encodeDiff(longNoteDoc, stateVector));
   }
   const timings = await page.evaluate(
-    async ({ appendNote, appendUpdates }) => {
+    async ({ appendNote, appendUpdates, todayFrom, todayTo }) => {
       const measure = async (
         operation: () => Promise<{
           ok: boolean;
@@ -695,6 +900,12 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       const rareSearch: number[] = [];
       const tagsTree: number[] = [];
       const appendUpdate: number[] = [];
+      const navigationCounts: number[] = [];
+      const untaggedList: number[] = [];
+      const tasksList: number[] = [];
+      const activeBetweenList: number[] = [];
+      const pinnedList: number[] = [];
+      const filteredSearch: number[] = [];
       for (let sample = 0; sample < 50; sample += 1) {
         list.push(
           await measure(() =>
@@ -722,6 +933,45 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
           ),
         );
         tagsTree.push(await measure(() => window.chernovik.getTagTree()));
+        navigationCounts.push(
+          await measure(() =>
+            window.chernovik.getNavigationCounts({
+              today: { from: todayFrom, to: todayTo },
+            }),
+          ),
+        );
+        untaggedList.push(
+          await measure(() =>
+            window.chernovik.listNotes({ filter: 'untagged', limit: 200 }),
+          ),
+        );
+        tasksList.push(
+          await measure(() =>
+            window.chernovik.listNotes({ filter: 'tasks', limit: 200 }),
+          ),
+        );
+        activeBetweenList.push(
+          await measure(() =>
+            window.chernovik.listNotes({
+              filter: { activeBetween: { from: todayFrom, to: todayTo } },
+              limit: 200,
+            }),
+          ),
+        );
+        pinnedList.push(
+          await measure(() =>
+            window.chernovik.listNotes({ filter: 'pinned', limit: 200 }),
+          ),
+        );
+        filteredSearch.push(
+          await measure(() =>
+            window.chernovik.searchNotes({
+              query: 'chernovik-benchmark-token',
+              filter: 'tasks',
+              limit: 200,
+            }),
+          ),
+        );
         const update = appendUpdates[sample];
         if (!update) {
           throw new Error(`Missing appendUpdate sample ${sample}.`);
@@ -732,9 +982,21 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
           ),
         );
       }
-      return { list, commonSearch, rareSearch, tagsTree, appendUpdate };
+      return {
+        list,
+        commonSearch,
+        rareSearch,
+        tagsTree,
+        appendUpdate,
+        navigationCounts,
+        untaggedList,
+        tasksList,
+        activeBetweenList,
+        pinnedList,
+        filteredSearch,
+      };
     },
-    { appendNote, appendUpdates },
+    { appendNote, appendUpdates, todayFrom, todayTo },
   );
   const summary = {
     noteCount,
@@ -751,6 +1013,13 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     tagsTreeP95Ms: percentile(timings.tagsTree, 0.95),
     appendUpdateMedianMs: percentile(timings.appendUpdate, 0.5),
     appendUpdateP95Ms: percentile(timings.appendUpdate, 0.95),
+    navigationCountsMedianMs: percentile(timings.navigationCounts, 0.5),
+    navigationCountsP95Ms: percentile(timings.navigationCounts, 0.95),
+    untaggedListP95Ms: percentile(timings.untaggedList, 0.95),
+    tasksListP95Ms: percentile(timings.tasksList, 0.95),
+    activeBetweenListP95Ms: percentile(timings.activeBetweenList, 0.95),
+    pinnedListP95Ms: percentile(timings.pinnedList, 0.95),
+    filteredSearchP95Ms: percentile(timings.filteredSearch, 0.95),
   };
   console.info(`STORAGE_BENCHMARK=${JSON.stringify(summary)}`);
   expect(summary.longNoteCharacters).toBeGreaterThanOrEqual(50_000);
@@ -759,6 +1028,12 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   expect(summary.rareSearchP95Ms).toBeLessThanOrEqual(100);
   expect(summary.tagsTreeP95Ms).toBeLessThanOrEqual(100);
   expect(summary.appendUpdateP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.navigationCountsP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.untaggedListP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.tasksListP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.activeBetweenListP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.pinnedListP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.filteredSearchP95Ms).toBeLessThanOrEqual(100);
   const persisted = await page.evaluate(
     (id) => window.chernovik.openNote(id),
     appendNote,
@@ -772,6 +1047,146 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   expect(getText(persistedDoc)).toBe(getText(longNoteDoc));
   persistedDoc.destroy();
   longNoteDoc.destroy();
+
+  const probeCreation = await page.evaluate(() =>
+    window.chernovik.createNote(),
+  );
+  if (!probeCreation.ok) {
+    throw new Error(probeCreation.error.message);
+  }
+  const probeId = probeCreation.data.id;
+  const probeDoc = createNoteDoc(probeId, 'backfill append probe');
+  const probeInitialUpdate = encodeFullState(probeDoc);
+  const probeInitialResult = await page.evaluate(
+    ({ id, update }) => window.chernovik.appendNoteUpdate(id, update),
+    { id: probeId, update: probeInitialUpdate },
+  );
+  if (!probeInitialResult.ok) {
+    throw new Error(probeInitialResult.error.message);
+  }
+  const probeStateVector = encodeStateVector(probeDoc);
+  probeDoc
+    .getText('content')
+    .insert(probeDoc.getText('content').length, ' during background backfill');
+  const backgroundAppendUpdate = encodeDiff(probeDoc, probeStateVector);
+  probeDoc.destroy();
+
+  await currentApp.close();
+  currentApp = undefined;
+  const databasePath = join(profile, 'library', 'chernovik.db');
+  const legacyDatabase = new DatabaseSync(databasePath);
+  legacyDatabase.exec('PRAGMA busy_timeout = 5000');
+  legacyDatabase.prepare('UPDATE notes SET open_task_count = -1').run();
+  legacyDatabase.close();
+
+  const firstBackfillStartedAt = Date.now();
+  currentApp = await launchApp(profile);
+  const interruptedPage = await currentApp.firstWindow();
+  const pendingState = await interruptedPage.evaluate(async () => {
+    const [counts, tasks] = await Promise.all([
+      window.chernovik.getNavigationCounts({
+        today: { from: 0, to: Number.MAX_SAFE_INTEGER },
+      }),
+      window.chernovik.listNotes({ filter: 'tasks', limit: 1 }),
+    ]);
+    return {
+      countsPending: counts.ok && counts.data.derivedMetadataPending,
+      tasksPending: tasks.ok && tasks.data.derivedMetadataPending,
+    };
+  });
+  expect(pendingState).toEqual({ countsPending: true, tasksPending: true });
+  const observedBackfill = await waitForPartialMetadataBackfill(databasePath);
+  const partialBackfillDurationMs = Date.now() - firstBackfillStartedAt;
+  expect(observedBackfill.processed).toBeGreaterThan(0);
+  expect(observedBackfill.pending).toBeGreaterThan(0);
+  const interruptedApp = currentApp;
+  currentApp = undefined;
+  await killElectronProcess(interruptedApp);
+  expect(checkSqliteIntegrity(databasePath)).toBe('ok');
+
+  const resumedBackfillStartedAt = Date.now();
+  currentApp = await launchApp(profile);
+  const resumedPage = await currentApp.firstWindow();
+  const backfillMeasurement = await resumedPage.evaluate(
+    async ({ noteId, update }) => {
+      const latencies: number[] = [];
+      let pending = true;
+      let appendUpdateLatency: number | null = null;
+      while (pending) {
+        const start = performance.now();
+        const response = await window.chernovik.getNavigationCounts({
+          today: { from: 0, to: Number.MAX_SAFE_INTEGER },
+        });
+        const elapsed = performance.now() - start;
+        if (!response.ok) {
+          throw new Error(response.error.message);
+        }
+        pending = response.data.derivedMetadataPending;
+        if (pending) {
+          latencies.push(elapsed);
+          if (appendUpdateLatency === null) {
+            const appendStarted = performance.now();
+            const appendResponse = await window.chernovik.appendNoteUpdate(
+              noteId,
+              update,
+            );
+            appendUpdateLatency = performance.now() - appendStarted;
+            if (!appendResponse.ok) {
+              throw new Error(appendResponse.error.message);
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+      }
+      return {
+        maxIpcMs: Math.max(...latencies),
+        sampleCount: latencies.length,
+        appendUpdateLatency,
+      };
+    },
+    { noteId: probeId, update: backgroundAppendUpdate },
+  );
+  const resumedBackfillDurationMs = Date.now() - resumedBackfillStartedAt;
+  const backfillDurationMs =
+    partialBackfillDurationMs + resumedBackfillDurationMs;
+  expect(backfillMeasurement.sampleCount).toBeGreaterThan(0);
+  expect(backfillMeasurement.maxIpcMs).toBeLessThanOrEqual(100);
+  expect(backfillMeasurement.appendUpdateLatency).not.toBeNull();
+  expect(backfillMeasurement.appendUpdateLatency ?? 0).toBeLessThanOrEqual(100);
+  const completedState = await resumedPage.evaluate(async () => {
+    const [counts, tasks] = await Promise.all([
+      window.chernovik.getNavigationCounts({
+        today: { from: 0, to: Number.MAX_SAFE_INTEGER },
+      }),
+      window.chernovik.listNotes({ filter: 'tasks', limit: 200 }),
+    ]);
+    return {
+      counts: counts.ok ? counts.data : null,
+      tasks: tasks.ok
+        ? {
+            count: tasks.data.notes.length,
+            pending: tasks.data.derivedMetadataPending,
+          }
+        : null,
+    };
+  });
+  expect(completedState.counts?.counts.tasks).toBe(100);
+  expect(completedState.counts?.derivedMetadataPending).toBe(false);
+  expect(completedState.tasks).toEqual({ count: 100, pending: false });
+  const integrity = checkSqliteIntegrity(databasePath);
+  expect(integrity).toBe('ok');
+  console.info(
+    `DERIVED_METADATA_BACKFILL=${JSON.stringify({
+      noteCount,
+      durationMs: backfillDurationMs,
+      partialDurationMs: partialBackfillDurationMs,
+      resumedDurationMs: resumedBackfillDurationMs,
+      maxIpcMs: backfillMeasurement.maxIpcMs,
+      appendUpdateMs: backfillMeasurement.appendUpdateLatency,
+      samplesWhilePending: backfillMeasurement.sampleCount,
+      interruptedAfterProcessed: observedBackfill.processed,
+    })}`,
+  );
 });
 
 test('fits the three panels at the minimum window size', async () => {
@@ -935,6 +1350,53 @@ async function killElectronProcess(app: ElectronApplication): Promise<void> {
     throw new Error('Unable to force-terminate the Electron process.');
   }
   await exited;
+}
+
+async function waitForPartialMetadataBackfill(
+  databasePath: string,
+): Promise<{ processed: number; pending: number }> {
+  const database = new DatabaseSync(databasePath);
+  database.exec('PRAGMA busy_timeout = 5000');
+  try {
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      const row = database
+        .prepare(
+          `SELECT
+             count(CASE WHEN open_task_count != -1 THEN 1 END) AS processed,
+             count(CASE WHEN open_task_count = -1 THEN 1 END) AS pending
+           FROM notes`,
+        )
+        .get();
+      const processed = row?.processed;
+      const pending = row?.pending;
+      if (
+        typeof processed === 'number' &&
+        typeof pending === 'number' &&
+        processed > 0 &&
+        pending > 0
+      ) {
+        return { processed, pending };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('Backfill did not reach a partially processed state.');
+  } finally {
+    database.close();
+  }
+}
+
+function checkSqliteIntegrity(databasePath: string): string {
+  const database = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const result = database.prepare('PRAGMA integrity_check').get();
+    const integrityCheck = result?.integrity_check;
+    if (typeof integrityCheck !== 'string') {
+      throw new Error('SQLite integrity_check returned no result.');
+    }
+    return integrityCheck;
+  } finally {
+    database.close();
+  }
 }
 
 function percentile(samples: number[], quantile: number): number {

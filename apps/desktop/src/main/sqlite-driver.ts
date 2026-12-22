@@ -4,7 +4,8 @@ import { dirname } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
 import {
-  INITIAL_SCHEMA_VERSION,
+  createSqlMigration,
+  LATEST_SCHEMA_VERSION,
   openDatabase,
   type SqlDriver,
   type SqlRunResult,
@@ -173,6 +174,7 @@ export class SqliteDriver implements SqlDriver {
 export async function initializeSqliteDatabase(
   databasePath: string,
   schemaSql: string,
+  migrationSql: string,
 ): Promise<{
   driver: SqliteDriver;
   sqliteVersion: string;
@@ -187,13 +189,13 @@ export async function initializeSqliteDatabase(
     } finally {
       reader.close();
     }
-    if (currentVersion > INITIAL_SCHEMA_VERSION) {
+    if (currentVersion > LATEST_SCHEMA_VERSION) {
       throw new DatabaseSchemaTooNewError(
         currentVersion,
-        INITIAL_SCHEMA_VERSION,
+        LATEST_SCHEMA_VERSION,
       );
     }
-    if (currentVersion < INITIAL_SCHEMA_VERSION) {
+    if (currentVersion < LATEST_SCHEMA_VERSION) {
       const backupPath = `${databasePath}.bak-${currentVersion}-${Date.now()}-${randomUUID()}`;
       const source = new DatabaseSync(databasePath, { readOnly: true });
       try {
@@ -210,7 +212,7 @@ export async function initializeSqliteDatabase(
     const sqliteVersion = driver.sqliteVersion();
     const compileOptions = driver.compileOptions();
     assertSupportedSqliteRuntime(sqliteVersion, compileOptions);
-    openDatabase(driver, schemaSql);
+    openDatabase(driver, schemaSql, [createSqlMigration(2, migrationSql)]);
     return {
       driver,
       sqliteVersion,

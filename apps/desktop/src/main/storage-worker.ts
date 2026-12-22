@@ -22,7 +22,9 @@ import {
   initializeSqliteDatabase,
   SqliteDriver,
 } from './sqlite-driver.js';
+import { createDerivedMetadataBackfillRunner } from './derived-metadata-backfill.js';
 import schemaSql from '../../../../packages/core/schema.sql?raw';
+import migrationSql from '../../../../packages/core/schema-v2.sql?raw';
 
 const port = requireParentPort();
 
@@ -40,8 +42,28 @@ let driver: SqliteDriver | undefined;
 let store: NoteStore | undefined;
 let initializationError: IpcError | undefined;
 let closed = false;
+const backfillRunner = createDerivedMetadataBackfillRunner({
+  runBatch: () => {
+    const noteStore = store;
+    if (!noteStore) {
+      throw new Error('Note store is not initialized.');
+    }
+    return noteStore.backfillDerivedMetadata({ batchSize: 50 });
+  },
+  onSkippedNotes: (failed) => {
+    console.warn(
+      'Derived metadata backfill could not parse notes in this batch:',
+      failed,
+    );
+  },
+  onStopped: () => {
+    console.error(
+      'Derived metadata backfill stopped after five consecutive failures; derived metadata remains pending.',
+    );
+  },
+});
 
-void initializeSqliteDatabase(databasePath, schemaSql)
+void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
   .then((database) => {
     driver = database.driver;
     store = new NoteStore(driver, createId, clock);
@@ -60,6 +82,7 @@ void initializeSqliteDatabase(databasePath, schemaSql)
       sqliteVersion: database.sqliteVersion,
       compileOptions: database.compileOptions,
     });
+    backfillRunner.start();
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);
@@ -174,6 +197,10 @@ function performOperation(
         ipcContracts[channel].request.parse(untrustedRequest);
       return { results: noteStore.search(query, toSearchOptions(options)) };
     }
+    case 'notes:navigationCounts': {
+      const request = ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.getNavigationCounts(request);
+    }
     case 'notes:setFlag': {
       const { id, flag, value } =
         ipcContracts[channel].request.parse(untrustedRequest);
@@ -254,6 +281,7 @@ function closeDatabase(): void {
     return;
   }
   closed = true;
+  backfillRunner.close();
   driver?.close();
 }
 

@@ -20,6 +20,7 @@ export interface NoteMetadata {
   links: { target: string; targetKey: string; from: number; to: number }[];
   wordCount: number;
   charCount: number;
+  openTaskCount: number;
 }
 
 const HEADING_NODE_NAMES = new Set(['ATXHeading1', 'SetextHeading1']);
@@ -44,8 +45,16 @@ export function extractMetadata(text: string): NoteMetadata {
   const headings: SyntaxNode[] = [];
   const tags: NoteMetadata['tags'] = [];
   const links: NoteMetadata['links'] = [];
+  let openTaskCount = 0;
 
   visit(tree, (node) => {
+    if (
+      node.name === 'TaskMarker' &&
+      !isProtected(node) &&
+      text.slice(node.from, node.to) === '[ ]'
+    ) {
+      openTaskCount += 1;
+    }
     if (HEADING_NODE_NAMES.has(node.name)) {
       headings.push(node);
     }
@@ -130,6 +139,7 @@ export function extractMetadata(text: string): NoteMetadata {
     links,
     wordCount: words?.length ?? 0,
     charCount: [...plainText].length,
+    openTaskCount,
   };
 }
 

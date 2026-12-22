@@ -10,7 +10,7 @@ import {
 type CorpusExpectation = Pick<
   NoteMetadata,
   'title' | 'excerpt' | 'tags' | 'links' | 'wordCount' | 'charCount'
-> & { searchText?: string };
+> & { searchText?: string; openTaskCount?: number };
 
 const corpusDirectory = fileURLToPath(new URL('./corpus/', import.meta.url));
 const corpusFiles = readdirSync(corpusDirectory).sort();
@@ -104,6 +104,9 @@ describe('Markdown golden corpus', () => {
       ...(parsed.searchText === undefined
         ? {}
         : { searchText: actual.searchText }),
+      ...(parsed.openTaskCount === undefined
+        ? {}
+        : { openTaskCount: actual.openTaskCount }),
     }).toEqual(parsed);
   });
 });
@@ -131,6 +134,9 @@ function isCorpusExpectation(value: unknown): value is CorpusExpectation {
     return false;
   }
   if ('searchText' in value && typeof value.searchText !== 'string') {
+    return false;
+  }
+  if ('openTaskCount' in value && typeof value.openTaskCount !== 'number') {
     return false;
   }
   return true;
