@@ -87,6 +87,7 @@ export type {
   NoteListQuery,
   NoteRecord,
   NoteSortOrder,
+  NoteTag,
   SearchOptions,
   SearchResult,
   TagTreeNode,

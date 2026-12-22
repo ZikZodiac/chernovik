@@ -1,5 +1,12 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown } from 'lucide-react';
+import {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 
 import { Icon } from '../Icon.js';
 import { Button } from './Button.js';
@@ -14,9 +21,28 @@ interface MenuProps {
   label: string;
   items: readonly MenuItem[];
   onSelect: (id: string) => void;
+  className?: string;
+  disabled?: boolean;
+  triggerTabIndex?: number;
+  onClose?: () => void;
 }
 
-export function Menu({ items, label, onSelect }: MenuProps) {
+export interface MenuHandle {
+  open: () => void;
+}
+
+export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
+  {
+    className,
+    disabled = false,
+    items,
+    label,
+    onClose,
+    onSelect,
+    triggerTabIndex,
+  },
+  ref,
+) {
   const anchorStyle = useAnchorStyle();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -49,10 +75,11 @@ export function Menu({ items, label, onSelect }: MenuProps) {
     setOpen(false);
     if (restoreFocus) {
       trigger.current?.focus();
+      onClose?.();
     }
   };
 
-  const show = (): void => {
+  const show = useCallback((): void => {
     if (open || !menu.current) {
       return;
     }
@@ -62,7 +89,9 @@ export function Menu({ items, label, onSelect }: MenuProps) {
     if (firstIndex !== undefined) {
       focusItem(firstIndex);
     }
-  };
+  }, [enabledIndexes, open]);
+
+  useImperativeHandle(ref, () => ({ open: show }), [show]);
 
   const moveActive = (direction: number): void => {
     if (enabledIndexes.length === 0) {
@@ -142,12 +171,17 @@ export function Menu({ items, label, onSelect }: MenuProps) {
   };
 
   return (
-    <span className="kit-menu-anchor" style={anchorStyle}>
+    <span
+      className={`kit-menu-anchor${className ? ` ${className}` : ''}`}
+      style={anchorStyle}
+    >
       <Button
         aria-expanded={open}
         aria-haspopup="menu"
+        disabled={disabled}
         onClick={() => (open ? close(false) : show())}
         ref={trigger}
+        tabIndex={triggerTabIndex}
         variant="secondary"
       >
         {label}
@@ -181,6 +215,13 @@ export function Menu({ items, label, onSelect }: MenuProps) {
               tabIndex={activeIndex === index ? 0 : -1}
               type="button"
             >
+              {'checked' in item ? (
+                item.checked ? (
+                  <Icon icon={Check} size="small" />
+                ) : (
+                  <span aria-hidden="true" className="kit-menu-check-slot" />
+                )
+              ) : null}
               {item.label}
             </button>
           ),
@@ -188,4 +229,4 @@ export function Menu({ items, label, onSelect }: MenuProps) {
       </div>
     </span>
   );
-}
+});

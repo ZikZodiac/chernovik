@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { SettingsStore } from '../src/main/settings-store.js';
 import {
+  defaultListViewSettings,
   defaultNavigationSettings,
   type NavigationSettings,
 } from '../src/shared/ipc.js';
@@ -33,6 +34,7 @@ describe('SettingsStore', () => {
       theme: 'system',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
   });
 
@@ -46,6 +48,7 @@ describe('SettingsStore', () => {
       theme: 'system',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
@@ -61,6 +64,7 @@ describe('SettingsStore', () => {
       theme: 'system',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(
       '{"theme":"invalid"}',
@@ -69,6 +73,7 @@ describe('SettingsStore', () => {
       theme: 'system',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
   });
 
@@ -83,11 +88,13 @@ describe('SettingsStore', () => {
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
   });
 
@@ -104,12 +111,14 @@ describe('SettingsStore', () => {
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(damagedSettings);
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
   });
 
@@ -152,11 +161,13 @@ describe('SettingsStore', () => {
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
@@ -181,6 +192,7 @@ describe('SettingsStore', () => {
         listVisible: false,
       },
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(settings);
   });
@@ -205,6 +217,7 @@ describe('SettingsStore', () => {
       theme: 'dark',
       layout: { ...defaultLayout, navigationVisible: false },
       navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
     });
     expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(damaged);
     expect(JSON.parse(readFileSync(settingsPath, 'utf8')).navigation).toEqual(
@@ -261,10 +274,55 @@ describe('SettingsStore', () => {
       theme: 'system',
       layout: defaultLayout,
       navigation,
+      listView: defaultListViewSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8')).navigation).toEqual(
       navigation,
     );
+    expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
+  });
+
+  it('replaces an invalid list sort with updated while preserving other settings', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        theme: 'dark',
+        layout: defaultLayout,
+        navigation: defaultNavigationSettings,
+        listView: { sort: 'unsupported' },
+      }),
+      'utf8',
+    );
+
+    const store = new SettingsStore(directory);
+
+    expect(store.get()).toEqual({
+      theme: 'dark',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+      listView: defaultListViewSettings,
+    });
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).listView).toEqual(
+      defaultListViewSettings,
+    );
+  });
+
+  it('persists list sorting atomically without losing existing settings', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+    const store = new SettingsStore(directory);
+
+    expect(store.setListView({ sort: 'created' })).toEqual({
+      theme: 'system',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+      listView: { sort: 'created' },
+    });
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).listView).toEqual({
+      sort: 'created',
+    });
     expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
 });

@@ -212,6 +212,7 @@
   display: flex;
   min-height: var(--chernovik-space-8);
   align-items: center;
+  gap: var(--chernovik-space-2);
   padding: var(--chernovik-space-1) var(--chernovik-space-2);
   border: 0;
   border-radius: var(--chernovik-radius-xs);
@@ -220,6 +221,12 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.kit-menu-check-slot {
+  width: var(--chernovik-icon-small-max);
+  height: var(--chernovik-icon-small-max);
+  flex: 0 0 auto;
 }
 
 .kit-menu-item:hover,

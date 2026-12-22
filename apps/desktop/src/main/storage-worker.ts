@@ -190,7 +190,21 @@ function performOperation(
     }
     case 'notes:list': {
       const request = ipcContracts[channel].request.parse(untrustedRequest);
-      return noteStore.listNotes(toNoteListQuery(request));
+      const page = noteStore.listNotes(toNoteListQuery(request));
+      const tagsByNote = noteStore.getTagsForNotes(
+        page.notes.map((note) => note.id),
+      );
+      return {
+        ...page,
+        notes: page.notes.map((note) => {
+          const tags = tagsByNote.get(note.id) ?? [];
+          return {
+            ...note,
+            tags: tags.slice(0, 10),
+            ...(tags.length > 10 ? { tagCount: tags.length } : {}),
+          };
+        }),
+      };
     }
     case 'notes:search': {
       const { query, ...options } =

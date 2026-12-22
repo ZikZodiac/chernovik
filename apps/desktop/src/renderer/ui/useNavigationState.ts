@@ -30,6 +30,7 @@ interface UseNavigationStateResult extends NavigationCountsState {
 
 export function useNavigationState(
   showToast: (message: string, role?: 'status' | 'alert') => void,
+  options: { refreshOnFocus?: boolean } = {},
 ): UseNavigationStateResult {
   const [navigation, setNavigation] = useState<NavigationSettings>(() => ({
     ...defaultNavigationSettings,
@@ -55,6 +56,7 @@ export function useNavigationState(
     },
     [showToast],
   );
+  const refreshOnFocus = options.refreshOnFocus ?? true;
 
   const refreshNavigation = useCallback(async (): Promise<void> => {
     const requestId = ++latestNavigationRequest.current;
@@ -125,9 +127,12 @@ export function useNavigationState(
   }, [showErrorOnce]);
 
   useEffect(() => {
+    if (!refreshOnFocus) {
+      void refreshNavigation();
+      return;
+    }
     let active = true;
     let midnightTimer: number | undefined;
-
     const scheduleMidnightRefresh = (): void => {
       if (midnightTimer !== undefined) {
         window.clearTimeout(midnightTimer);
@@ -140,18 +145,13 @@ export function useNavigationState(
       );
       midnightTimer = window.setTimeout(
         () => {
-          if (!active) {
-            return;
+          if (active) {
+            void refreshNavigation();
+            scheduleMidnightRefresh();
           }
-          void refreshNavigation();
-          scheduleMidnightRefresh();
         },
         Math.max(1, nextMidnight.getTime() - now.getTime()),
       );
-    };
-    const handleFocus = (): void => {
-      void refreshNavigation();
-      scheduleMidnightRefresh();
     };
     const refreshIfVisible = (): void => {
       if (document.visibilityState === 'visible') {
@@ -159,22 +159,24 @@ export function useNavigationState(
         scheduleMidnightRefresh();
       }
     };
-
+    const refreshOnWindowFocus = (): void => {
+      void refreshNavigation();
+      scheduleMidnightRefresh();
+    };
     void refreshNavigation();
     scheduleMidnightRefresh();
-    window.addEventListener('focus', handleFocus);
+    window.addEventListener('focus', refreshOnWindowFocus);
     document.addEventListener('visibilitychange', refreshIfVisible);
-
     return () => {
       active = false;
       if (midnightTimer !== undefined) {
         window.clearTimeout(midnightTimer);
       }
       latestNavigationRequest.current += 1;
-      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('focus', refreshOnWindowFocus);
       document.removeEventListener('visibilitychange', refreshIfVisible);
     };
-  }, [refreshNavigation]);
+  }, [refreshNavigation, refreshOnFocus]);
 
   useEffect(() => {
     if (!derivedMetadataPending) {

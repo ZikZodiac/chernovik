@@ -1,10 +1,44 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveInitialNavigationArgument } from '../src/preload/navigation-arguments.js';
+import { resolveInitialListViewArgument } from '../src/preload/list-view-arguments.js';
 import { resolveInitialThemeArguments } from '../src/preload/theme-arguments.js';
 import { ipcContracts } from '../src/shared/ipc.js';
 
 describe('IPC schemas', () => {
+  it('validates strict list view sorting requests and responses', () => {
+    const setListView = ipcContracts['listView:set'].request;
+    expect(
+      setListView.safeParse({ listView: { sort: 'created' } }).success,
+    ).toBe(true);
+    expect(
+      setListView.safeParse({
+        listView: { sort: 'updated', extra: true },
+      }).success,
+    ).toBe(false);
+    expect(setListView.safeParse({ listView: { sort: 'trash' } }).success).toBe(
+      false,
+    );
+    expect(
+      ipcContracts['listView:get'].request.safeParse({ extra: true }).success,
+    ).toBe(false);
+  });
+
+  it('uses the initial list sort from a validated preload argument', () => {
+    const encoded = Buffer.from(
+      JSON.stringify({ sort: 'title' }),
+      'utf8',
+    ).toString('base64url');
+    expect(
+      resolveInitialListViewArgument([`--chernovik-list-view=${encoded}`]),
+    ).toEqual({ sort: 'title' });
+    expect(
+      resolveInitialListViewArgument([
+        '--chernovik-list-view=eyJzb3J0IjoidHJhc2gifQ',
+      ]),
+    ).toEqual({ sort: 'updated' });
+  });
+
   it('validates strict navigation settings and their size limits', () => {
     const navigation = ipcContracts['navigation:set'].request;
     const valid = {
@@ -203,6 +237,56 @@ describe('IPC schemas', () => {
         data: { notes: [], derivedMetadataPending: false },
       }).success,
     ).toBe(true);
+    expect(
+      ipcContracts['notes:list'].response.safeParse({
+        ok: true,
+        data: {
+          notes: [
+            {
+              id,
+              title: '',
+              titleKey: '',
+              excerpt: '',
+              createdAt: 0,
+              updatedAt: 0,
+              isPinned: false,
+              isFavorite: false,
+              isArchived: false,
+              trashedAt: null,
+              tags: [{ key: 'work', displayName: 'Работа' }],
+            },
+          ],
+          derivedMetadataPending: false,
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      ipcContracts['notes:list'].response.safeParse({
+        ok: true,
+        data: {
+          notes: [
+            {
+              id,
+              title: '',
+              titleKey: '',
+              excerpt: '',
+              createdAt: 0,
+              updatedAt: 0,
+              isPinned: false,
+              isFavorite: false,
+              isArchived: false,
+              trashedAt: null,
+              tags: Array.from({ length: 11 }, (_, index) => ({
+                key: `tag-${index}`,
+                displayName: `tag-${index}`,
+              })),
+              tagCount: 11,
+            },
+          ],
+          derivedMetadataPending: false,
+        },
+      }).success,
+    ).toBe(false);
     expect(
       ipcContracts['notes:list'].response.safeParse({
         ok: true,

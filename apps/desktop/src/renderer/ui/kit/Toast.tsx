@@ -10,6 +10,7 @@ import {
 import { X } from 'lucide-react';
 
 import { strings } from '../../../shared/strings.js';
+import { Button } from './Button.js';
 import { IconButton } from './IconButton.js';
 
 type ToastRole = 'status' | 'alert';
@@ -18,10 +19,16 @@ interface ToastItem {
   id: number;
   message: string;
   role: ToastRole;
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 interface ToastContextValue {
-  showToast: (message: string, role?: ToastRole) => void;
+  showToast: (message: string, role?: ToastRole, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -35,8 +42,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showToast = useCallback(
-    (message: string, role: ToastRole = 'status'): void => {
-      const item = { id: ++nextId.current, message, role };
+    (
+      message: string,
+      role: ToastRole = 'status',
+      action?: ToastAction,
+    ): void => {
+      const item = {
+        id: ++nextId.current,
+        message,
+        role,
+        ...(action === undefined ? {} : { action }),
+      };
       setItems((current) => [...current, item].slice(-3));
     },
     [],
@@ -112,6 +128,18 @@ function ToastItemView({
       role={item.role}
     >
       <span>{item.message}</span>
+      {item.action ? (
+        <Button
+          onClick={() => {
+            item.action?.onClick();
+            onDismiss(item.id);
+          }}
+          size="sm"
+          variant="ghost"
+        >
+          {item.action.label}
+        </Button>
+      ) : null}
       <IconButton
         icon={X}
         label={strings.dismissNotification}

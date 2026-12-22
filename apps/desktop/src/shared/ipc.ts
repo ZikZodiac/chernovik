@@ -56,6 +56,12 @@ export const navigationStartupSchema = z
     notesGroupExpanded: z.boolean(),
   })
   .strict();
+export const listViewSettingsSchema = z
+  .object({
+    sort: z.enum(['updated', 'created', 'title']),
+  })
+  .strict();
+export const listViewStartupSchema = listViewSettingsSchema;
 
 const ipcErrorSchema = z
   .object({
@@ -105,6 +111,21 @@ const noteRecordSchema = z
     isFavorite: z.boolean(),
     isArchived: z.boolean(),
     trashedAt: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+const noteListRecordSchema = noteRecordSchema
+  .extend({
+    tags: z
+      .array(
+        z
+          .object({
+            key: z.string(),
+            displayName: z.string(),
+          })
+          .strict(),
+      )
+      .max(10),
+    tagCount: z.number().int().nonnegative().optional(),
   })
   .strict();
 const noteFilterSchema = z.union([
@@ -164,7 +185,7 @@ const updateBytesSchema = z.custom<Uint8Array<ArrayBufferLike>>(
 );
 const noteListPageSchema = z
   .object({
-    notes: z.array(noteRecordSchema),
+    notes: z.array(noteListRecordSchema),
     nextCursor: noteCursorSchema.optional(),
     derivedMetadataPending: z.boolean(),
   })
@@ -253,6 +274,18 @@ export const ipcContracts = {
     request: z.object({ navigation: navigationSettingsSchema }).strict(),
     response: resultSchema(
       z.object({ navigation: navigationSettingsSchema }).strict(),
+    ),
+  },
+  'listView:get': {
+    request: z.object({}).strict(),
+    response: resultSchema(
+      z.object({ listView: listViewSettingsSchema }).strict(),
+    ),
+  },
+  'listView:set': {
+    request: z.object({ listView: listViewSettingsSchema }).strict(),
+    response: resultSchema(
+      z.object({ listView: listViewSettingsSchema }).strict(),
     ),
   },
   'notes:create': {
@@ -361,6 +394,7 @@ export type LayoutPreference = LayoutSettings;
 export type NavigationView = z.infer<typeof navigationViewSchema>;
 export type NavigationSettings = z.infer<typeof navigationSettingsSchema>;
 export type NavigationStartupSettings = z.infer<typeof navigationStartupSchema>;
+export type ListViewSettings = z.infer<typeof listViewSettingsSchema>;
 export const defaultNavigationSettings: NavigationSettings = {
   selected: 'all',
   notesGroupExpanded: true,
@@ -369,6 +403,9 @@ export const defaultNavigationSettings: NavigationSettings = {
 export const defaultNavigationStartup: NavigationStartupSettings = {
   selected: 'all',
   notesGroupExpanded: true,
+};
+export const defaultListViewSettings: ListViewSettings = {
+  sort: 'updated',
 };
 export type AppInfo = z.infer<typeof appInfoSchema>;
 export type WindowBounds = z.infer<typeof windowBoundsSchema>;
@@ -403,6 +440,7 @@ export interface DesktopApi {
   readonly initialThemePreference: ThemePreference;
   readonly initialLayout: LayoutPreference;
   readonly initialNavigation: NavigationStartupSettings;
+  readonly initialListView: ListViewSettings;
   getAppInfo(): Promise<IpcResult<AppInfo>>;
   getTheme(): Promise<IpcResult<{ theme: ThemePreference }>>;
   setTheme(
@@ -417,6 +455,10 @@ export interface DesktopApi {
   setNavigation(
     navigation: NavigationSettings,
   ): Promise<IpcResult<{ navigation: NavigationSettings }>>;
+  getListView(): Promise<IpcResult<{ listView: ListViewSettings }>>;
+  setListView(
+    listView: ListViewSettings,
+  ): Promise<IpcResult<{ listView: ListViewSettings }>>;
   createNote(): Promise<IpcResult<{ id: string }>>;
   openNote(
     id: string,

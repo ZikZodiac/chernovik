@@ -32,7 +32,7 @@ import type {
 import { strings } from '../../shared/strings.js';
 import { Icon } from './Icon.js';
 import { Tooltip } from './kit/Tooltip.js';
-import { getNavigationWindowRange } from './navigation-window.js';
+import { getWindowRange } from './window-range.js';
 
 interface NavigationPanelProps {
   navigation: NavigationSettings;
@@ -165,7 +165,7 @@ export function NavigationPanel({
   );
   const virtualRange = useMemo(
     () =>
-      getNavigationWindowRange(
+      getWindowRange(
         scrollTop,
         viewportHeight,
         entries.length,

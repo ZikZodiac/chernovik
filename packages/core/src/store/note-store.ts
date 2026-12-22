@@ -149,6 +149,11 @@ export interface TagTreeNode {
   children: TagTreeNode[];
 }
 
+export interface NoteTag {
+  key: string;
+  displayName: string;
+}
+
 interface UpdateRow {
   sequence: number;
   update_blob: Uint8Array;
@@ -962,6 +967,45 @@ export class NoteStore {
       )
       .all<{ tag_key: string }>(id)
       .map((row) => row.tag_key);
+  }
+
+  getTagsForNotes(ids: readonly string[]): Map<string, NoteTag[]> {
+    const uniqueIds = [...new Set(ids)];
+    const tagsByNote = new Map(uniqueIds.map((id) => [id, [] as NoteTag[]]));
+    if (uniqueIds.length === 0) {
+      return tagsByNote;
+    }
+
+    const placeholders = uniqueIds.map(() => '?').join(', ');
+    const rows = this.driver
+      .prepare(
+        `SELECT nt.note_id, nt.tag_key, t.display_name
+         FROM note_tags AS nt
+         JOIN tags AS t ON t.tag_key = nt.tag_key
+         WHERE nt.note_id IN (${placeholders})
+         ORDER BY nt.note_id, nt.tag_key`,
+      )
+      .all<{ note_id: string; tag_key: string; display_name: string }>(
+        ...uniqueIds,
+      );
+    const seenByNote = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const tags = tagsByNote.get(row.note_id);
+      if (tags === undefined) {
+        continue;
+      }
+      let seen = seenByNote.get(row.note_id);
+      if (seen === undefined) {
+        seen = new Set();
+        seenByNote.set(row.note_id, seen);
+      }
+      if (seen.has(row.tag_key)) {
+        continue;
+      }
+      seen.add(row.tag_key);
+      tags.push({ key: row.tag_key, displayName: row.display_name });
+    }
+    return tagsByNote;
   }
 
   private findNoteIdsByLinkTarget(targetKey: string): string[] {

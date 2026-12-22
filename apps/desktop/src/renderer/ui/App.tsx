@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { List, PanelLeft, Plus, Search, Settings } from 'lucide-react';
 
 import type {
@@ -13,11 +19,9 @@ import { Icon } from './Icon.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
 import { NavigationPanel } from './NavigationPanel.js';
-import {
-  getNavigationViewCount,
-  getNavigationViewLabel,
-} from './navigation-utils.js';
+import { NoteListPanel } from './NoteListPanel.js';
 import { useNavigationState } from './useNavigationState.js';
+import { useNoteListState } from './useNoteListState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 
@@ -66,12 +70,70 @@ function AppShell() {
   const [resizing, setResizing] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const { showToast } = useToast();
-  const navigationState = useNavigationState(showToast);
+  const navigationState = useNavigationState(showToast, {
+    refreshOnFocus: false,
+  });
+  const noteListState = useNoteListState(
+    navigationState.navigation.selected,
+    showToast,
+  );
   const searchInput = useRef<HTMLInputElement>(null);
   const editorInput = useRef<HTMLTextAreaElement>(null);
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
   const menuPanelShortcut = useRef<PanelShortcut | null>(null);
   const layout = useLayoutState(viewportWidth, window.chernovik.initialLayout);
+  const refreshWorkspace = useCallback(async (): Promise<void> => {
+    await Promise.all([
+      navigationState.refreshNavigation(),
+      noteListState.refreshList(),
+    ]);
+  }, [navigationState.refreshNavigation, noteListState.refreshList]);
+
+  useEffect(() => {
+    let active = true;
+    let midnightTimer: number | undefined;
+    const scheduleMidnightRefresh = (): void => {
+      if (midnightTimer !== undefined) {
+        window.clearTimeout(midnightTimer);
+      }
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      midnightTimer = window.setTimeout(
+        () => {
+          if (!active) {
+            return;
+          }
+          void refreshWorkspace();
+          scheduleMidnightRefresh();
+        },
+        Math.max(1, nextMidnight.getTime() - now.getTime()),
+      );
+    };
+    const refreshOnFocus = (): void => {
+      void refreshWorkspace();
+      scheduleMidnightRefresh();
+    };
+    const refreshIfVisible = (): void => {
+      if (document.visibilityState === 'visible') {
+        refreshOnFocus();
+      }
+    };
+    scheduleMidnightRefresh();
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      active = false;
+      if (midnightTimer !== undefined) {
+        window.clearTimeout(midnightTimer);
+      }
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
+  }, [refreshWorkspace]);
 
   useEffect(() => {
     const updateViewportWidth = (): void => setViewportWidth(window.innerWidth);
@@ -189,12 +251,6 @@ function AppShell() {
     : strings.showNotesList;
 
   const showNextStageNotice = (): void => showToast(strings.nextStageNotice);
-  const selectedNavigationCount = getNavigationViewCount(
-    navigationState.navigation.selected,
-    navigationState.counts,
-    navigationState.tagTree,
-  );
-
   return (
     <div
       className={`app-shell${resizing ? ' is-resizing' : ''}`}
@@ -304,23 +360,19 @@ function AppShell() {
           />
         ) : null}
         {geometry.listVisible ? (
-          <section
-            aria-label={strings.notesListPanelLabel}
-            className="workspace-panel notes-list-panel"
-            role="region"
-          >
-            <header className="navigation-selection-header">
-              <h2>
-                {getNavigationViewLabel(navigationState.navigation.selected)}
-              </h2>
-              {selectedNavigationCount !== undefined ? (
-                <p className="navigation-selection-count">
-                  {strings.navigationCount(selectedNavigationCount)}
-                </p>
-              ) : null}
-            </header>
-            <p>{strings.notesListPlaceholder}</p>
-          </section>
+          <NoteListPanel
+            counts={navigationState.counts}
+            dataSource={noteListState.dataSource}
+            derivedMetadataPending={navigationState.derivedMetadataPending}
+            onAction={noteListState.performAction}
+            onRefresh={refreshWorkspace}
+            onSelectNote={noteListState.setSelectedNoteId}
+            onSortChange={noteListState.setSort}
+            selectedNoteId={noteListState.selectedNoteId}
+            sort={noteListState.sort}
+            tagTree={navigationState.tagTree}
+            view={navigationState.navigation.selected}
+          />
         ) : null}
         {geometry.listSplitterVisible ? (
           <ResizeSeparator

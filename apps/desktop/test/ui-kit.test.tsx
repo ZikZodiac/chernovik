@@ -389,6 +389,22 @@ describe('desktop UI kit', () => {
     });
     expect(toast.isConnected).toBe(false);
   });
+
+  it('invokes an optional Toast action and dismisses its notification', () => {
+    const onUndo = vi.fn();
+    render(
+      <ToastProvider>
+        <ToastActionTest onUndo={onUndo} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать отмену' }));
+    const toast = screen.getByRole('status');
+    fireEvent.click(within(toast).getByRole('button', { name: 'Отменить' }));
+
+    expect(onUndo).toHaveBeenCalledOnce();
+    expect(toast.isConnected).toBe(false);
+  });
 });
 
 function ToastTestActions() {
@@ -407,6 +423,23 @@ function ToastTestActions() {
         Показать очередь
       </button>
     </>
+  );
+}
+
+function ToastActionTest({ onUndo }: { onUndo: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <button
+      onClick={() =>
+        showToast('Заметка в корзине', 'status', {
+          label: 'Отменить',
+          onClick: onUndo,
+        })
+      }
+      type="button"
+    >
+      Показать отмену
+    </button>
   );
 }
 

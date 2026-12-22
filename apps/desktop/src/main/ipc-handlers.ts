@@ -7,8 +7,10 @@ import {
   ipcContracts,
   ipcFailure,
   layoutSettingsSchema,
+  listViewSettingsSchema,
   navigationSettingsSchema,
   type EffectiveTheme,
+  type ListViewSettings,
   type NavigationSettings,
   type ThemePreference,
 } from '../shared/ipc.js';
@@ -137,6 +139,30 @@ export function registerIpcHandlers(
       ok: true,
       data: {
         navigation: settingsStore.setNavigation(navigation).navigation,
+      },
+    }),
+  );
+
+  registerHandler(
+    'listView:get',
+    ipcContracts['listView:get'].request,
+    ipcContracts['listView:get'].response,
+    () => ({
+      ok: true,
+      data: {
+        listView: listViewSettingsSchema.parse(settingsStore.get().listView),
+      },
+    }),
+  );
+
+  registerHandler(
+    'listView:set',
+    ipcContracts['listView:set'].request,
+    ipcContracts['listView:set'].response,
+    ({ listView }: { listView: ListViewSettings }) => ({
+      ok: true,
+      data: {
+        listView: settingsStore.setListView(listView).listView,
       },
     }),
   );
