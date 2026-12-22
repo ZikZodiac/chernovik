@@ -10,7 +10,15 @@ import {
   type EffectiveTheme,
   type ThemePreference,
 } from '../shared/ipc.js';
+import {
+  storageChannels,
+  type StorageChannel,
+} from '../shared/storage-protocol.js';
 import { SettingsStore } from './settings-store.js';
+import {
+  StorageWorkerClient,
+  StorageWorkerError,
+} from './storage-worker-client.js';
 import { WindowStateStore } from './window-state.js';
 
 const requestOrigin =
@@ -27,6 +35,7 @@ export function registerIpcHandlers(
   settingsStore: SettingsStore,
   windowStateStore: WindowStateStore,
   applyTheme: (theme: ThemePreference) => void,
+  storageWorker: StorageWorkerClient,
 ): void {
   registerHandler(
     'app:getInfo',
@@ -103,6 +112,10 @@ export function registerIpcHandlers(
       };
     },
   );
+
+  for (const channel of storageChannels) {
+    registerStorageHandler(channel, storageWorker);
+  }
 }
 
 export function emitThemeChanged(theme: EffectiveTheme): void {
@@ -151,12 +164,33 @@ function registerHandler<
         }
         return response.data;
       } catch (error) {
-        console.error(`IPC channel ${channel} failed.`, error);
+        if (error instanceof StorageWorkerError) {
+          return responseSchema.parse(
+            ipcFailure(error.ipcError.code, error.ipcError.message),
+          );
+        }
+        console.error(`IPC channel ${channel} failed.`);
         return responseSchema.parse(
           ipcFailure('INTERNAL_ERROR', strings.ipcInternalError),
         );
       }
     },
+  );
+}
+
+function registerStorageHandler(
+  channel: StorageChannel,
+  storageWorker: StorageWorkerClient,
+): void {
+  const contract = ipcContracts[channel];
+  registerHandler(
+    channel,
+    contract.request,
+    contract.response,
+    async (request) => ({
+      ok: true,
+      data: await storageWorker.request(channel, request),
+    }),
   );
 }
 

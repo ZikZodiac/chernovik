@@ -48,6 +48,49 @@ describe('IPC schemas', () => {
     ).toBe(false);
   });
 
+  it('validates strict note IPC requests and response payloads', () => {
+    const id = '018f0000-0000-7000-8000-000000000001';
+    const createSchema = ipcContracts['notes:create'].request;
+    const updateSchema = ipcContracts['notes:appendUpdate'].request;
+    const listSchema = ipcContracts['notes:list'].request;
+    const searchSchema = ipcContracts['notes:search'].request;
+
+    expect(createSchema.safeParse({}).success).toBe(true);
+    expect(createSchema.safeParse({ extra: true }).success).toBe(false);
+    expect(
+      updateSchema.safeParse({ id, update: new Uint8Array([1, 2, 3]) }).success,
+    ).toBe(true);
+    expect(
+      updateSchema.safeParse({
+        id,
+        update: new Uint8Array(8 * 1024 * 1024 + 1),
+      }).success,
+    ).toBe(false);
+    expect(listSchema.safeParse({ limit: 200 }).success).toBe(true);
+    expect(listSchema.safeParse({ limit: 201 }).success).toBe(false);
+    expect(listSchema.safeParse({ filter: 'untagged' }).success).toBe(false);
+    expect(searchSchema.safeParse({ query: 'x'.repeat(512) }).success).toBe(
+      true,
+    );
+    expect(searchSchema.safeParse({ query: 'x'.repeat(513) }).success).toBe(
+      false,
+    );
+    expect(searchSchema.safeParse({ query: 'ok', extra: true }).success).toBe(
+      false,
+    );
+
+    const createResponse = ipcContracts['notes:create'].response;
+    expect(
+      createResponse.safeParse({ ok: true, data: { id, extra: true } }).success,
+    ).toBe(false);
+    expect(
+      createResponse.safeParse({
+        ok: false,
+        error: { code: 'STORAGE_ERROR', message: 'Unavailable', extra: true },
+      }).success,
+    ).toBe(false);
+  });
+
   it('falls back to the system theme for unknown preload arguments', () => {
     expect(
       resolveInitialThemeArguments(

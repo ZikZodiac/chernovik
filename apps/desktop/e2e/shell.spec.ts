@@ -17,6 +17,13 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import {
+  applyUpdate,
+  createNoteDoc,
+  encodeFullState,
+  getText,
+  type NoteFlags,
+} from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
 
 declare global {
@@ -366,6 +373,308 @@ test('persists panel widths and visibility after restart', async () => {
     .toBe('312px');
 });
 
+test('stores, searches, restores and reopens notes through the IPC bridge', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  const created = await page.evaluate(() => window.chernovik.createNote());
+  expect(created.ok).toBe(true);
+  if (!created.ok) {
+    throw new Error(created.error.message);
+  }
+
+  const id = created.data.id;
+  const doc = createNoteDoc(
+    id,
+    '# Worker persistence\n\nPersisted searchabletext #Stage4/Desktop',
+  );
+  const update = encodeFullState(doc);
+  const appended = await page.evaluate(
+    ({ noteId, update }) => window.chernovik.appendNoteUpdate(noteId, update),
+    { noteId: id, update },
+  );
+  doc.destroy();
+  expect(appended.ok).toBe(true);
+
+  const repeated = await page.evaluate(
+    ({ noteId, update }) => window.chernovik.appendNoteUpdate(noteId, update),
+    { noteId: id, update },
+  );
+  expect(repeated.ok).toBe(true);
+
+  const pinned = await page.evaluate(
+    (noteId) => window.chernovik.setNoteFlag(noteId, 'pinned', true),
+    id,
+  );
+  expect(pinned).toMatchObject({
+    ok: true,
+    data: { flags: { pinned: true, favorite: false, archived: false } },
+  });
+
+  const list = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'all', sort: 'updated', limit: 200 }),
+  );
+  expect(list.ok).toBe(true);
+  if (!list.ok) {
+    throw new Error(list.error.message);
+  }
+  expect(list.data.notes.map((note) => note.id)).toContain(id);
+
+  const search = await page.evaluate(() =>
+    window.chernovik.searchNotes({ query: 'Persisted', limit: 20 }),
+  );
+  expect(search.ok).toBe(true);
+  if (!search.ok) {
+    throw new Error(search.error.message);
+  }
+  expect(search.data.results.map((note) => note.id)).toContain(id);
+
+  const prefixSearch = await page.evaluate(() =>
+    window.chernovik.searchNotes({
+      query: 'searchabl',
+      prefix: true,
+      limit: 20,
+    }),
+  );
+  expect(prefixSearch.ok).toBe(true);
+  if (!prefixSearch.ok) {
+    throw new Error(prefixSearch.error.message);
+  }
+  expect(prefixSearch.data.results.map((note) => note.id)).toContain(id);
+
+  const tree = await page.evaluate(() => window.chernovik.getTagTree());
+  expect(tree).toMatchObject({
+    ok: true,
+    data: [
+      {
+        key: 'stage4',
+        children: [{ key: 'stage4/desktop', count: 1 }],
+      },
+    ],
+  });
+
+  const activeDelete = await page.evaluate(
+    (noteId) => window.chernovik.deleteNoteForever(noteId),
+    id,
+  );
+  expect(activeDelete).toMatchObject({
+    ok: false,
+    error: { code: 'NOTE_NOT_TRASHED' },
+  });
+
+  const opened = await page.evaluate(
+    (noteId) => window.chernovik.openNote(noteId),
+    id,
+  );
+  expect(opened.ok).toBe(true);
+  if (!opened.ok) {
+    throw new Error(opened.error.message);
+  }
+  expect(opened.data.flags).toEqual({
+    pinned: true,
+    favorite: false,
+    archived: false,
+  } satisfies NoteFlags);
+  const reopenedDoc = createNoteDoc(id, '');
+  applyUpdate(reopenedDoc, opened.data.state);
+  expect(getText(reopenedDoc)).toContain('Persisted searchabletext');
+  reopenedDoc.destroy();
+
+  expect(
+    (await page.evaluate((noteId) => window.chernovik.trashNote(noteId), id))
+      .ok,
+  ).toBe(true);
+  const trash = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'trash' }),
+  );
+  expect(trash).toMatchObject({ ok: true, data: { notes: [{ id }] } });
+  expect(
+    (await page.evaluate((noteId) => window.chernovik.restoreNote(noteId), id))
+      .ok,
+  ).toBe(true);
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  const restartedPage = await currentApp.firstWindow();
+  const persisted = await restartedPage.evaluate(
+    (noteId) => window.chernovik.openNote(noteId),
+    id,
+  );
+  expect(persisted.ok).toBe(true);
+  if (!persisted.ok) {
+    throw new Error(persisted.error.message);
+  }
+  const persistedDoc = createNoteDoc(id, '');
+  applyUpdate(persistedDoc, persisted.data.state);
+  expect(getText(persistedDoc)).toContain('Persisted searchabletext');
+  persistedDoc.destroy();
+
+  expect(
+    (
+      await restartedPage.evaluate(
+        (noteId) => window.chernovik.trashNote(noteId),
+        id,
+      )
+    ).ok,
+  ).toBe(true);
+  expect(
+    await restartedPage.evaluate(
+      (noteId) => window.chernovik.deleteNoteForever(noteId),
+      id,
+    ),
+  ).toMatchObject({ ok: true, data: { deleted: true } });
+});
+
+test('preserves committed note updates across 50 forced process terminations', async () => {
+  test.setTimeout(300_000);
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+
+  for (let iteration = 0; iteration < 50; iteration += 1) {
+    const page = await currentApp.firstWindow();
+    const created = await page.evaluate(() => window.chernovik.createNote());
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      throw new Error(created.error.message);
+    }
+
+    const id = created.data.id;
+    const content = `# Durability trial ${iteration}\n\nCommitted before forced termination.`;
+    const doc = createNoteDoc(id, content);
+    const update = encodeFullState(doc);
+    doc.destroy();
+    const appended = await page.evaluate(
+      ({ noteId, noteUpdate }) =>
+        window.chernovik.appendNoteUpdate(noteId, noteUpdate),
+      { noteId: id, noteUpdate: update },
+    );
+    expect(appended.ok).toBe(true);
+
+    const interruptedApp = currentApp;
+    currentApp = undefined;
+    await killElectronProcess(interruptedApp);
+    currentApp = await launchApp(profile);
+
+    const reopenedPage = await currentApp.firstWindow();
+    const reopened = await reopenedPage.evaluate(
+      (noteId) => window.chernovik.openNote(noteId),
+      id,
+    );
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) {
+      throw new Error(
+        `Durability trial ${iteration} could not reopen its note: ${reopened.error.message}`,
+      );
+    }
+    const reopenedDoc = createNoteDoc(id, '');
+    applyUpdate(reopenedDoc, reopened.data.state);
+    expect(getText(reopenedDoc)).toBe(content);
+    reopenedDoc.destroy();
+  }
+});
+
+test('benchmarks list and search IPC with 10,000 indexed notes', async () => {
+  test.setTimeout(300_000);
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  const batchSize = 100;
+  const noteCount = 10_000;
+
+  for (let offset = 0; offset < noteCount; offset += batchSize) {
+    const created = await page.evaluate(async (count) => {
+      const results = await Promise.all(
+        Array.from({ length: count }, () => window.chernovik.createNote()),
+      );
+      return results;
+    }, batchSize);
+    const entries = created.map((result, index) => {
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+      const id = result.data.id;
+      const doc = createNoteDoc(
+        id,
+        `# Benchmark note ${offset + index}\n\nchernovik-benchmark-token entry ${offset + index}`,
+      );
+      const update = encodeFullState(doc);
+      doc.destroy();
+      return { id, update };
+    });
+    const appended = await page.evaluate(
+      async (updates) =>
+        Promise.all(
+          updates.map(({ id, update }) =>
+            window.chernovik.appendNoteUpdate(id, update),
+          ),
+        ),
+      entries,
+    );
+    for (const result of appended) {
+      expect(result.ok).toBe(true);
+    }
+  }
+
+  const pageSizes = await page.evaluate(async () => {
+    const [list, search] = await Promise.all([
+      window.chernovik.listNotes({
+        filter: 'all',
+        sort: 'updated',
+        limit: 200,
+      }),
+      window.chernovik.searchNotes({
+        query: 'chernovik-benchmark-token',
+        limit: 200,
+      }),
+    ]);
+    return {
+      list: list.ok ? list.data.notes.length : null,
+      search: search.ok ? search.data.results.length : null,
+    };
+  });
+  expect(pageSizes).toEqual({ list: 200, search: 200 });
+
+  const timings = await page.evaluate(async () => {
+    const measure = async (operation: () => Promise<unknown>) => {
+      const start = performance.now();
+      await operation();
+      return performance.now() - start;
+    };
+    const list: number[] = [];
+    const search: number[] = [];
+    for (let sample = 0; sample < 20; sample += 1) {
+      list.push(
+        await measure(() =>
+          window.chernovik.listNotes({
+            filter: 'all',
+            sort: 'updated',
+            limit: 200,
+          }),
+        ),
+      );
+      search.push(
+        await measure(() =>
+          window.chernovik.searchNotes({
+            query: 'chernovik-benchmark-token',
+            limit: 200,
+          }),
+        ),
+      );
+    }
+    return { list, search };
+  });
+  const summary = {
+    noteCount,
+    sampleCount: 20,
+    listMedianMs: percentile(timings.list, 0.5),
+    listP95Ms: percentile(timings.list, 0.95),
+    searchMedianMs: percentile(timings.search, 0.5),
+    searchP95Ms: percentile(timings.search, 0.95),
+  };
+  console.info(`STORAGE_BENCHMARK=${JSON.stringify(summary)}`);
+  expect(summary.listP95Ms).toBeLessThan(100);
+  expect(summary.searchP95Ms).toBeLessThan(200);
+});
+
 test('fits the three panels at the minimum window size', async () => {
   currentApp = await launchApp(createProfile());
   const page = await currentApp.firstWindow();
@@ -518,6 +827,25 @@ function createProfile(): string {
   const directory = mkdtempSync(join(tmpdir(), 'chernovik-e2e-'));
   profileDirectories.push(directory);
   return directory;
+}
+
+async function killElectronProcess(app: ElectronApplication): Promise<void> {
+  const child = app.process();
+  const exited = once(child, 'exit');
+  if (!child.kill('SIGKILL')) {
+    throw new Error('Unable to force-terminate the Electron process.');
+  }
+  await exited;
+}
+
+function percentile(samples: number[], quantile: number): number {
+  const sorted = [...samples].sort((left, right) => left - right);
+  const index = Math.ceil(quantile * sorted.length) - 1;
+  const value = sorted[index];
+  if (value === undefined) {
+    throw new Error('Cannot calculate a percentile from no samples.');
+  }
+  return Math.round(value * 100) / 100;
 }
 
 async function expectSecurePreferences(

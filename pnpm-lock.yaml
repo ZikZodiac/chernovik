@@ -214,6 +214,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@chernovik/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -4953,17 +4956,6 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vite@8.4.4:
-    dependencies:
-      lightningcss: 1.33.0
-      picomatch: 4.0.7
-      postcss: 8.5.35
-      rolldown: 1.5.1
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      fsevents: 2.3.3
-      napi-windows-process-start-time: 0.1.0
-
   vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0):
     dependencies:
       lightningcss: 1.33.0
@@ -4975,6 +4967,17 @@ snapshots:
       '@types/node': 24.19.5
       fsevents: 2.3.3
       jiti: 2.7.0
+      napi-windows-process-start-time: 0.1.0
+
+  vite@8.4.4:
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.35
+      rolldown: 1.5.1
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
   vitest@5.1.2(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)):
