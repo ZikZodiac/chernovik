@@ -1,0 +1,785 @@
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type UIEvent,
+} from 'react';
+import {
+  Archive,
+  CalendarDays,
+  ChevronRight,
+  Hash,
+  Inbox,
+  ListTodo,
+  NotebookText,
+  Pin,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
+
+import type { TagTreeNode } from '@chernovik/core';
+import { tokens } from '@chernovik/tokens/tokens';
+import type {
+  AppInfo,
+  DesktopNavigationCounts,
+  NavigationSettings,
+  NavigationView,
+} from '../../shared/ipc.js';
+import { strings } from '../../shared/strings.js';
+import { Icon } from './Icon.js';
+import { Tooltip } from './kit/Tooltip.js';
+import { getNavigationWindowRange } from './navigation-window.js';
+
+interface NavigationPanelProps {
+  navigation: NavigationSettings;
+  counts: DesktopNavigationCounts | null;
+  derivedMetadataPending: boolean;
+  tagTree: TagTreeNode[];
+  tagTreeLoaded: boolean;
+  appInfo: AppInfo | null;
+  onSelect: (view: NavigationView) => void;
+  onToggleNotesGroup: () => void;
+  onToggleTag: (key: string) => void;
+}
+
+interface TreeRow {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  level: number;
+  position: number;
+  setSize: number;
+  view?: NavigationView;
+  tagKey?: string;
+  count?: number;
+  pending?: boolean;
+  parentId?: string;
+  children: TreeRow[];
+}
+
+type NavigationEntry =
+  | { kind: 'item'; id: string; row: TreeRow }
+  | { kind: 'heading'; id: 'tag-heading' }
+  | { kind: 'empty'; id: 'tag-empty' };
+
+const navigationRowHeight = tokens.space['space-8'];
+const navigationOverscan = 10;
+
+const fixedItems: {
+  view: Exclude<NavigationView, { tag: string } | 'all'>;
+  label: string;
+  icon: LucideIcon;
+  countKey: keyof DesktopNavigationCounts;
+}[] = [
+  {
+    view: 'untagged',
+    label: strings.navigationUntagged,
+    icon: Inbox,
+    countKey: 'untagged',
+  },
+  {
+    view: 'tasks',
+    label: strings.navigationTasks,
+    icon: ListTodo,
+    countKey: 'tasks',
+  },
+  {
+    view: 'today',
+    label: strings.navigationToday,
+    icon: CalendarDays,
+    countKey: 'today',
+  },
+  {
+    view: 'pinned',
+    label: strings.navigationPinned,
+    icon: Pin,
+    countKey: 'pinned',
+  },
+];
+
+export function NavigationPanel({
+  navigation,
+  counts,
+  derivedMetadataPending,
+  tagTree,
+  tagTreeLoaded,
+  appInfo,
+  onSelect,
+  onToggleNotesGroup,
+  onToggleTag,
+}: NavigationPanelProps) {
+  const tagRows = useMemo(() => buildTagRows(tagTree), [tagTree]);
+  const rows = useMemo(
+    () => buildNavigationRows(counts, derivedMetadataPending, tagRows.length),
+    [counts, derivedMetadataPending, tagRows.length],
+  );
+  const expandedTagKeys = useMemo(
+    () => new Set(navigation.expandedTags),
+    [navigation.expandedTags],
+  );
+  const visibleRows = useMemo(
+    () =>
+      flattenVisibleRows(
+        rows,
+        tagRows,
+        navigation.notesGroupExpanded,
+        expandedTagKeys,
+      ),
+    [expandedTagKeys, navigation.notesGroupExpanded, rows, tagRows],
+  );
+  const entries = useMemo(
+    () => buildNavigationEntries(visibleRows, tagTreeLoaded, tagTree.length),
+    [tagTree.length, tagTreeLoaded, visibleRows],
+  );
+  const entryIndexById = useMemo(
+    () =>
+      new Map(
+        entries.flatMap((entry, index) =>
+          entry.kind === 'item' ? [[entry.id, index] as const] : [],
+        ),
+      ),
+    [entries],
+  );
+  const entryIndexByIdRef = useRef(entryIndexById);
+  entryIndexByIdRef.current = entryIndexById;
+  const treeRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const requestedFocus = useRef<string | null>(null);
+  const initialSelectionScrolled = useRef(false);
+  const [focusedId, setFocusedId] = useState(
+    getSelectedRowId(navigation.selected),
+  );
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const focusedIdRef = useRef(focusedId);
+  focusedIdRef.current = focusedId;
+  const visibleIds = useMemo(
+    () => new Set(visibleRows.map((row) => row.id)),
+    [visibleRows],
+  );
+  const virtualRange = useMemo(
+    () =>
+      getNavigationWindowRange(
+        scrollTop,
+        viewportHeight,
+        entries.length,
+        navigationRowHeight,
+        navigationOverscan,
+      ),
+    [entries.length, scrollTop, viewportHeight],
+  );
+
+  const updateViewport = useCallback((): void => {
+    const element = treeRef.current;
+    if (element) {
+      setScrollTop(element.scrollTop);
+      setViewportHeight(element.clientHeight);
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    updateViewport();
+    if (typeof ResizeObserver === 'undefined' || !treeRef.current) {
+      return;
+    }
+    const observer = new ResizeObserver(updateViewport);
+    observer.observe(treeRef.current);
+    return () => observer.disconnect();
+  }, [updateViewport]);
+
+  const scrollIndexIntoView = useCallback((index: number): void => {
+    const element = treeRef.current;
+    if (!element || element.clientHeight <= 0) {
+      return;
+    }
+    const itemTop = index * navigationRowHeight;
+    const itemBottom = itemTop + navigationRowHeight;
+    let nextScrollTop = element.scrollTop;
+    if (itemTop < nextScrollTop) {
+      nextScrollTop = itemTop;
+    } else if (itemBottom > nextScrollTop + element.clientHeight) {
+      nextScrollTop = itemBottom - element.clientHeight;
+    }
+    if (nextScrollTop !== element.scrollTop) {
+      element.scrollTop = nextScrollTop;
+      setScrollTop(nextScrollTop);
+    }
+  }, []);
+
+  const focusRow = useCallback(
+    (id: string): void => {
+      const index = entryIndexByIdRef.current.get(id);
+      if (index !== undefined) {
+        scrollIndexIntoView(index);
+      }
+      if (focusedIdRef.current === id) {
+        rowRefs.current.get(id)?.focus();
+        return;
+      }
+      requestedFocus.current = id;
+      setFocusedId(id);
+    },
+    [scrollIndexIntoView],
+  );
+
+  useLayoutEffect(() => {
+    if (!initialSelectionScrolled.current) {
+      const selectedIndex = entryIndexById.get(
+        getSelectedRowId(navigation.selected),
+      );
+      if (selectedIndex !== undefined) {
+        scrollIndexIntoView(selectedIndex);
+        initialSelectionScrolled.current = true;
+      } else if (tagTreeLoaded) {
+        initialSelectionScrolled.current = true;
+      }
+    }
+    if (!visibleIds.has(focusedId)) {
+      if (!tagTreeLoaded && focusedId.startsWith('tag:')) {
+        return;
+      }
+      const selectedId = getSelectedRowId(navigation.selected);
+      const fallbackId = visibleIds.has(selectedId)
+        ? selectedId
+        : (visibleRows[0]?.id ?? '');
+      requestedFocus.current = fallbackId;
+      setFocusedId(fallbackId);
+      return;
+    }
+    if (requestedFocus.current === focusedId) {
+      rowRefs.current.get(focusedId)?.focus();
+      requestedFocus.current = null;
+    }
+  }, [
+    entryIndexById,
+    focusedId,
+    navigation.selected,
+    scrollIndexIntoView,
+    tagTreeLoaded,
+    visibleIds,
+    visibleRows,
+  ]);
+
+  const toggleRow = useCallback(
+    (row: TreeRow): void => {
+      if (row.id === 'notes') {
+        onToggleNotesGroup();
+      } else if (row.tagKey !== undefined) {
+        onToggleTag(row.tagKey);
+      }
+    },
+    [onToggleNotesGroup, onToggleTag],
+  );
+
+  const handleTreeKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>): void => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) {
+        return;
+      }
+      const currentId = target.dataset.navigationId;
+      if (!currentId) {
+        return;
+      }
+      const currentIndex = visibleRows.findIndex((row) => row.id === currentId);
+      const currentRow = visibleRows[currentIndex];
+      if (!currentRow) {
+        return;
+      }
+      const expanded = isRowExpanded(
+        currentRow,
+        navigation.notesGroupExpanded,
+        expandedTagKeys,
+      );
+
+      let nextId: string | undefined;
+      switch (event.key) {
+        case 'ArrowDown':
+          nextId = visibleRows[currentIndex + 1]?.id;
+          break;
+        case 'ArrowUp':
+          nextId = visibleRows[currentIndex - 1]?.id;
+          break;
+        case 'Home':
+          nextId = visibleRows[0]?.id;
+          break;
+        case 'End':
+          nextId = visibleRows.at(-1)?.id;
+          break;
+        case 'ArrowRight':
+          if (currentRow.children.length > 0 && !expanded) {
+            toggleRow(currentRow);
+          } else {
+            nextId = currentRow.children[0]?.id;
+          }
+          break;
+        case 'ArrowLeft':
+          if (currentRow.children.length > 0 && expanded) {
+            toggleRow(currentRow);
+          } else {
+            nextId = currentRow.parentId;
+          }
+          break;
+        case 'Enter':
+        case ' ':
+          if (currentRow.view !== undefined) {
+            onSelect(currentRow.view);
+          }
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      if (nextId) {
+        focusRow(nextId);
+      }
+    },
+    [
+      expandedTagKeys,
+      focusRow,
+      navigation.notesGroupExpanded,
+      onSelect,
+      toggleRow,
+      visibleRows,
+    ],
+  );
+  const handleTreeScroll = useCallback(
+    (event: UIEvent<HTMLDivElement>): void => {
+      setScrollTop(event.currentTarget.scrollTop);
+    },
+    [],
+  );
+  const focusedIndex = entryIndexById.get(focusedId);
+  const renderedEntryIndices = useMemo(() => {
+    const indices = Array.from(
+      { length: virtualRange.endIndex - virtualRange.startIndex },
+      (_, offset) => virtualRange.startIndex + offset,
+    );
+    if (
+      focusedIndex !== undefined &&
+      (focusedIndex < virtualRange.startIndex ||
+        focusedIndex >= virtualRange.endIndex)
+    ) {
+      indices.push(focusedIndex);
+      indices.sort((left, right) => left - right);
+    }
+    return indices;
+  }, [focusedIndex, virtualRange.endIndex, virtualRange.startIndex]);
+
+  return (
+    <nav
+      aria-label={strings.navigationPanelLabel}
+      className="workspace-panel navigation-panel"
+    >
+      <div
+        aria-label={strings.navigationPanelLabel}
+        className="navigation-tree"
+        onKeyDown={handleTreeKeyDown}
+        onScroll={handleTreeScroll}
+        ref={treeRef}
+        role="tree"
+      >
+        <div
+          aria-hidden="true"
+          className="navigation-virtual-spacer"
+          style={{ height: virtualRange.topSpacerHeight }}
+        />
+        {renderedEntryIndices.map((index) => {
+          const entry = entries[index];
+          if (!entry) {
+            return null;
+          }
+          const isFocusedRetainer =
+            index === focusedIndex &&
+            (index < virtualRange.startIndex || index >= virtualRange.endIndex);
+          return (
+            <div
+              className={
+                isFocusedRetainer
+                  ? 'navigation-focused-retainer'
+                  : 'navigation-virtual-entry'
+              }
+              key={entry.id}
+              role="none"
+              style={
+                isFocusedRetainer
+                  ? { top: index * navigationRowHeight }
+                  : undefined
+              }
+            >
+              {renderNavigationEntry({
+                entry,
+                focusedId,
+                expandedTagKeys,
+                navigation,
+                derivedMetadataPending,
+                rowRefs: rowRefs.current,
+                focusRow,
+                onSelect,
+                toggleRow,
+              })}
+            </div>
+          );
+        })}
+        <div
+          aria-hidden="true"
+          className="navigation-virtual-spacer"
+          style={{ height: virtualRange.bottomSpacerHeight }}
+        />
+      </div>
+      {appInfo ? (
+        <p className="app-version" aria-label={strings.appVersionLabel}>
+          {strings.formatAppVersion(appInfo)}
+        </p>
+      ) : null}
+    </nav>
+  );
+}
+
+function buildNavigationEntries(
+  visibleRows: readonly TreeRow[],
+  tagTreeLoaded: boolean,
+  tagCount: number,
+): NavigationEntry[] {
+  const firstTagIndex = visibleRows.findIndex(
+    (row) => row.tagKey !== undefined,
+  );
+  const entries: NavigationEntry[] = visibleRows
+    .slice(0, firstTagIndex < 0 ? visibleRows.length : firstTagIndex)
+    .map((row) => ({ kind: 'item', id: row.id, row }));
+  if (firstTagIndex >= 0 || (tagTreeLoaded && tagCount === 0)) {
+    entries.push({ kind: 'heading', id: 'tag-heading' });
+  }
+  if (firstTagIndex >= 0) {
+    entries.push(
+      ...visibleRows
+        .slice(firstTagIndex)
+        .map((row) => ({ kind: 'item' as const, id: row.id, row })),
+    );
+  } else if (tagTreeLoaded && tagCount === 0) {
+    entries.push({ kind: 'empty', id: 'tag-empty' });
+  }
+  return entries;
+}
+
+function renderNavigationEntry({
+  entry,
+  focusedId,
+  expandedTagKeys,
+  navigation,
+  derivedMetadataPending,
+  rowRefs,
+  focusRow,
+  onSelect,
+  toggleRow,
+}: {
+  entry: NavigationEntry;
+  focusedId: string;
+  expandedTagKeys: ReadonlySet<string>;
+  navigation: NavigationSettings;
+  derivedMetadataPending: boolean;
+  rowRefs: Map<string, HTMLDivElement>;
+  focusRow: (id: string) => void;
+  onSelect: (view: NavigationView) => void;
+  toggleRow: (row: TreeRow) => void;
+}) {
+  if (entry.kind === 'heading') {
+    return (
+      <h2
+        className="navigation-section-title"
+        key={entry.id}
+        role="presentation"
+      >
+        {strings.navigationTags}
+      </h2>
+    );
+  }
+  if (entry.kind === 'empty') {
+    return (
+      <p className="navigation-empty-tags" key={entry.id} role="presentation">
+        {strings.navigationEmptyTags}
+      </p>
+    );
+  }
+  return (
+    <NavigationTreeItem
+      derivedMetadataPending={derivedMetadataPending}
+      expanded={isRowExpanded(
+        entry.row,
+        navigation.notesGroupExpanded,
+        expandedTagKeys,
+      )}
+      focused={focusedId === entry.id}
+      key={entry.id}
+      onFocusRow={focusRow}
+      onSelect={onSelect}
+      onToggle={toggleRow}
+      refMap={rowRefs}
+      row={entry.row}
+      selected={
+        entry.row.view !== undefined &&
+        isSelectedView(navigation.selected, entry.row.view)
+      }
+    />
+  );
+}
+
+const NavigationTreeItem = memo(function NavigationTreeItem({
+  row,
+  focused,
+  expanded,
+  selected,
+  derivedMetadataPending,
+  refMap,
+  onFocusRow,
+  onSelect,
+  onToggle,
+}: {
+  row: TreeRow;
+  focused: boolean;
+  expanded: boolean;
+  selected: boolean;
+  derivedMetadataPending: boolean;
+  refMap: Map<string, HTMLDivElement>;
+  onFocusRow: (id: string) => void;
+  onSelect: (view: NavigationView) => void;
+  onToggle: (row: TreeRow) => void;
+}) {
+  const countLabel =
+    row.pending && derivedMetadataPending ? undefined : getCountLabel(row);
+  const ariaLabel =
+    row.pending && derivedMetadataPending
+      ? `${row.label}, ${strings.navigationUpdated.toLowerCase()}${selected ? ', выбрано' : ''}`
+      : strings.navigationItemLabel(row.label, countLabel, selected);
+
+  return (
+    <div
+      aria-expanded={row.children.length > 0 ? expanded : undefined}
+      aria-label={ariaLabel}
+      aria-level={row.level}
+      aria-posinset={row.position}
+      aria-selected={selected}
+      aria-setsize={row.setSize}
+      className="navigation-treeitem"
+      data-navigation-id={row.id}
+      onFocus={() => onFocusRow(row.id)}
+      ref={(element) => {
+        if (element) {
+          refMap.set(row.id, element);
+        } else {
+          refMap.delete(row.id);
+        }
+      }}
+      role="treeitem"
+      tabIndex={focused ? 0 : -1}
+    >
+      <Tooltip label={row.label}>
+        <div
+          className={`navigation-tree-row${selected ? ' is-selected' : ''}`}
+          onClick={() => {
+            if (row.view !== undefined) {
+              onSelect(row.view);
+            }
+            onFocusRow(row.id);
+          }}
+        >
+          {row.children.length > 0 ? (
+            <button
+              aria-label={
+                row.tagKey === undefined
+                  ? strings.navigationToggleGroup
+                  : expanded
+                    ? strings.navigationCollapseTag(row.label)
+                    : strings.navigationExpandTag(row.label)
+              }
+              className="navigation-disclosure"
+              onClick={(event) => {
+                event.stopPropagation();
+                onFocusRow(row.id);
+                onToggle(row);
+              }}
+              tabIndex={-1}
+              type="button"
+            >
+              <Icon icon={ChevronRight} size="small" />
+            </button>
+          ) : (
+            <span aria-hidden="true" className="navigation-disclosure-slot" />
+          )}
+          <span className="navigation-row-icon">
+            <Icon icon={row.icon} size="small" />
+          </span>
+          <span className="navigation-row-label">{row.label}</span>
+          {row.pending && derivedMetadataPending ? (
+            <span
+              aria-label={strings.navigationUpdated}
+              className="navigation-updating"
+              role="status"
+            >
+              {strings.navigationUpdated.toLowerCase()}
+            </span>
+          ) : countLabel !== undefined ? (
+            <span className="navigation-count">{formatCount(countLabel)}</span>
+          ) : null}
+        </div>
+      </Tooltip>
+    </div>
+  );
+});
+
+function buildNavigationRows(
+  counts: DesktopNavigationCounts | null,
+  derivedMetadataPending: boolean,
+  tagRootCount: number,
+): TreeRow[] {
+  const hasLibraryData =
+    counts !== null && Object.values(counts).some((count) => count > 0);
+  const rootSetSize = 3 + tagRootCount;
+  const notesChildren = fixedItems.map((item, index) => ({
+    id: `fixed:${item.view}`,
+    label: item.label,
+    icon: item.icon,
+    level: 2,
+    position: index + 1,
+    setSize: fixedItems.length,
+    view: item.view,
+    ...(hasLibraryData && counts ? { count: counts[item.countKey] } : {}),
+    pending: item.view === 'tasks' && derivedMetadataPending,
+    parentId: 'notes',
+    children: [],
+  }));
+  return [
+    {
+      id: 'notes',
+      label: strings.navigationNotesGroup,
+      icon: NotebookText,
+      level: 1,
+      position: 1,
+      setSize: rootSetSize,
+      view: 'all',
+      ...(hasLibraryData && counts ? { count: counts.all } : {}),
+      children: notesChildren,
+    },
+    {
+      id: 'fixed:archive',
+      label: strings.navigationArchive,
+      icon: Archive,
+      level: 1,
+      position: 2,
+      setSize: rootSetSize,
+      view: 'archive',
+      ...(hasLibraryData && counts ? { count: counts.archive } : {}),
+      children: [],
+    },
+    {
+      id: 'fixed:trash',
+      label: strings.navigationTrash,
+      icon: Trash2,
+      level: 1,
+      position: 3,
+      setSize: rootSetSize,
+      view: 'trash',
+      ...(hasLibraryData && counts ? { count: counts.trash } : {}),
+      children: [],
+    },
+  ];
+}
+
+function buildTagRows(nodes: readonly TagTreeNode[]): TreeRow[] {
+  const build = (
+    currentNodes: readonly TagTreeNode[],
+    parentId?: string,
+    level = 1,
+    isRoot = false,
+  ): TreeRow[] =>
+    currentNodes.map((node, index) => ({
+      id: `tag:${node.key}`,
+      label: node.displayName,
+      icon: Hash,
+      level,
+      position: isRoot ? index + 4 : index + 1,
+      setSize: isRoot ? currentNodes.length + 3 : currentNodes.length,
+      view: { tag: node.key },
+      tagKey: node.key,
+      count: node.count,
+      ...(parentId === undefined ? {} : { parentId }),
+      children: build(node.children, `tag:${node.key}`, level + 1),
+    }));
+  return build(nodes, undefined, 1, true);
+}
+
+function flattenVisibleRows(
+  fixedRows: readonly TreeRow[],
+  tagRows: readonly TreeRow[],
+  notesGroupExpanded: boolean,
+  expandedTagKeys: ReadonlySet<string>,
+): TreeRow[] {
+  const result: TreeRow[] = [];
+  const addVisible = (rows: readonly TreeRow[]): void => {
+    for (const row of rows) {
+      result.push(row);
+      if (
+        row.children.length > 0 &&
+        (row.id === 'notes'
+          ? notesGroupExpanded
+          : row.tagKey !== undefined && expandedTagKeys.has(row.tagKey))
+      ) {
+        addVisible(row.children);
+      }
+    }
+  };
+  addVisible(fixedRows);
+  addVisible(tagRows);
+  return result;
+}
+
+function isRowExpanded(
+  row: TreeRow,
+  notesGroupExpanded: boolean,
+  expandedTagKeys: ReadonlySet<string>,
+): boolean {
+  if (row.id === 'notes') {
+    return notesGroupExpanded;
+  }
+  return row.tagKey !== undefined && expandedTagKeys.has(row.tagKey);
+}
+
+function getSelectedRowId(view: NavigationView): string {
+  return typeof view === 'string'
+    ? view === 'all'
+      ? 'notes'
+      : `fixed:${view}`
+    : `tag:${view.tag}`;
+}
+
+function isSelectedView(
+  current: NavigationView,
+  candidate: NavigationView,
+): boolean {
+  if (typeof current === 'string' || typeof candidate === 'string') {
+    return current === candidate;
+  }
+  return current.tag === candidate.tag;
+}
+
+function getCountLabel(row: TreeRow): number | undefined {
+  if (row.tagKey !== undefined) {
+    return row.count;
+  }
+  if (row.count === undefined || row.count === 0) {
+    return undefined;
+  }
+  return row.count;
+}
+
+function formatCount(count: number): string {
+  return count > 99_999
+    ? '99 999+'
+    : new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(
+        count,
+      );
+}

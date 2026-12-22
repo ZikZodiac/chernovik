@@ -39,6 +39,24 @@ export const layoutSettingsSchema = z
   })
   .strict();
 
+export const navigationViewSchema = z.union([
+  z.enum(['all', 'untagged', 'tasks', 'today', 'pinned', 'archive', 'trash']),
+  z.object({ tag: z.string().min(1).max(512) }).strict(),
+]);
+export const navigationSettingsSchema = z
+  .object({
+    selected: navigationViewSchema,
+    notesGroupExpanded: z.boolean(),
+    expandedTags: z.array(z.string().min(1).max(512)).max(2000),
+  })
+  .strict();
+export const navigationStartupSchema = z
+  .object({
+    selected: navigationViewSchema,
+    notesGroupExpanded: z.boolean(),
+  })
+  .strict();
+
 const ipcErrorSchema = z
   .object({
     code: z.enum([
@@ -225,6 +243,18 @@ export const ipcContracts = {
     request: z.object({ layout: layoutValueSchema }).strict(),
     response: resultSchema(z.object({ layout: layoutSettingsSchema }).strict()),
   },
+  'navigation:get': {
+    request: z.object({}).strict(),
+    response: resultSchema(
+      z.object({ navigation: navigationSettingsSchema }).strict(),
+    ),
+  },
+  'navigation:set': {
+    request: z.object({ navigation: navigationSettingsSchema }).strict(),
+    response: resultSchema(
+      z.object({ navigation: navigationSettingsSchema }).strict(),
+    ),
+  },
   'notes:create': {
     request: z.object({}).strict(),
     response: resultSchema(z.object({ id: noteIdSchema }).strict()),
@@ -328,6 +358,18 @@ export const ipcContracts = {
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
 export type EffectiveTheme = z.infer<typeof effectiveThemeSchema>;
 export type LayoutPreference = LayoutSettings;
+export type NavigationView = z.infer<typeof navigationViewSchema>;
+export type NavigationSettings = z.infer<typeof navigationSettingsSchema>;
+export type NavigationStartupSettings = z.infer<typeof navigationStartupSchema>;
+export const defaultNavigationSettings: NavigationSettings = {
+  selected: 'all',
+  notesGroupExpanded: true,
+  expandedTags: [],
+};
+export const defaultNavigationStartup: NavigationStartupSettings = {
+  selected: 'all',
+  notesGroupExpanded: true,
+};
 export type AppInfo = z.infer<typeof appInfoSchema>;
 export type WindowBounds = z.infer<typeof windowBoundsSchema>;
 export type WindowState = z.infer<typeof windowStateSchema>;
@@ -360,6 +402,7 @@ export interface DesktopApi {
   readonly initialTheme: EffectiveTheme;
   readonly initialThemePreference: ThemePreference;
   readonly initialLayout: LayoutPreference;
+  readonly initialNavigation: NavigationStartupSettings;
   getAppInfo(): Promise<IpcResult<AppInfo>>;
   getTheme(): Promise<IpcResult<{ theme: ThemePreference }>>;
   setTheme(
@@ -370,6 +413,10 @@ export interface DesktopApi {
   setLayout(
     layout: LayoutPreference,
   ): Promise<IpcResult<{ layout: LayoutPreference }>>;
+  getNavigation(): Promise<IpcResult<{ navigation: NavigationSettings }>>;
+  setNavigation(
+    navigation: NavigationSettings,
+  ): Promise<IpcResult<{ navigation: NavigationSettings }>>;
   createNote(): Promise<IpcResult<{ id: string }>>;
   openNote(
     id: string,

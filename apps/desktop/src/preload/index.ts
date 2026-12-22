@@ -7,6 +7,7 @@ import {
   type DesktopApi,
   type EffectiveTheme,
   type LayoutPreference,
+  type NavigationSettings,
   type NoteListRequest,
   type NoteSearchRequest,
   type ThemePreference,
@@ -17,9 +18,11 @@ import {
   type EventSubscriptionPort,
 } from './validated-event.js';
 import { resolveInitialLayoutArgument } from './layout-arguments.js';
+import { resolveInitialNavigationArgument } from './navigation-arguments.js';
 import { resolveInitialThemeArguments } from './theme-arguments.js';
 
 const initialLayout = resolveInitialLayoutArgument(process.argv);
+const initialNavigation = resolveInitialNavigationArgument(process.argv);
 const initialThemeArguments = resolveInitialThemeArguments(
   process.argv,
   window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
@@ -60,6 +63,7 @@ const api: DesktopApi = Object.freeze({
   initialTheme,
   initialThemePreference,
   initialLayout,
+  initialNavigation,
   getAppInfo: () =>
     invokeValidated(
       'app:getInfo',
@@ -101,6 +105,20 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['layout:set'].request,
       ipcContracts['layout:set'].response,
       { layout },
+    ),
+  getNavigation: () =>
+    invokeValidated(
+      'navigation:get',
+      ipcContracts['navigation:get'].request,
+      ipcContracts['navigation:get'].response,
+      {},
+    ),
+  setNavigation: (navigation: NavigationSettings) =>
+    invokeValidated(
+      'navigation:set',
+      ipcContracts['navigation:set'].request,
+      ipcContracts['navigation:set'].response,
+      { navigation },
     ),
   createNote: () =>
     invokeValidated(

@@ -7,7 +7,9 @@ import {
   ipcContracts,
   ipcFailure,
   layoutSettingsSchema,
+  navigationSettingsSchema,
   type EffectiveTheme,
+  type NavigationSettings,
   type ThemePreference,
 } from '../shared/ipc.js';
 import {
@@ -111,6 +113,32 @@ export function registerIpcHandlers(
         },
       };
     },
+  );
+
+  registerHandler(
+    'navigation:get',
+    ipcContracts['navigation:get'].request,
+    ipcContracts['navigation:get'].response,
+    () => ({
+      ok: true,
+      data: {
+        navigation: navigationSettingsSchema.parse(
+          settingsStore.get().navigation,
+        ),
+      },
+    }),
+  );
+
+  registerHandler(
+    'navigation:set',
+    ipcContracts['navigation:set'].request,
+    ipcContracts['navigation:set'].response,
+    ({ navigation }: { navigation: NavigationSettings }) => ({
+      ok: true,
+      data: {
+        navigation: settingsStore.setNavigation(navigation).navigation,
+      },
+    }),
   );
 
   for (const channel of storageChannels) {

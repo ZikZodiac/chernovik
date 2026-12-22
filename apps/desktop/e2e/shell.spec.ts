@@ -45,7 +45,11 @@ const electronBinary = resolve(
       ? 'Electron.app/Contents/MacOS/Electron'
       : 'electron',
 );
-const screenshotsDirectory = resolve(appRoot, '../../docs/stages/3/screens');
+const screenshotsDirectory = resolve(appRoot, '../../docs/stages/4/screens');
+const navigationScreenshotsDirectory = resolve(
+  appRoot,
+  '../../docs/stages/4/screens',
+);
 
 let profileDirectories: string[] = [];
 let currentApp: ElectronApplication | undefined;
@@ -327,6 +331,11 @@ test('restores window bounds and backs up corrupted settings', async () => {
       listWidth: 300,
       navigationVisible: true,
       listVisible: true,
+    },
+    navigation: {
+      selected: 'all',
+      notesGroupExpanded: true,
+      expandedTags: [],
     },
   });
 });
@@ -705,6 +714,366 @@ test('exposes navigation filters, filtered search, and counts over preload IPC',
     ok: true,
     data: { counts: { today: 0 } },
   });
+});
+
+test('renders real navigation data and persists selection and expansion', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  mkdirSync(navigationScreenshotsDirectory, { recursive: true });
+
+  const notes = [
+    { text: 'Обычная заметка без тегов', flag: undefined },
+    {
+      text: '# Задача\n\n- [ ] Проверить навигацию #проект/план/готово',
+      flag: undefined,
+    },
+    { text: 'Закреплённая заметка #закреплено', flag: 'pinned' as const },
+    { text: 'Архивная заметка #архив', flag: 'archived' as const },
+    { text: 'Заметка в корзине #корзина', flag: 'trash' as const },
+  ];
+
+  for (const note of notes) {
+    const created = await page.evaluate(() => window.chernovik.createNote());
+    if (!created.ok) {
+      throw new Error(created.error.message);
+    }
+    const doc = createNoteDoc(created.data.id, note.text);
+    const update = encodeFullState(doc);
+    doc.destroy();
+    const appended = await page.evaluate(
+      ({ id, noteUpdate }) => window.chernovik.appendNoteUpdate(id, noteUpdate),
+      { id: created.data.id, noteUpdate: update },
+    );
+    if (!appended.ok) {
+      throw new Error(appended.error.message);
+    }
+    if (note.flag === 'pinned' || note.flag === 'archived') {
+      const flagged = await page.evaluate(
+        ({ id, flag }) => window.chernovik.setNoteFlag(id, flag, true),
+        { id: created.data.id, flag: note.flag },
+      );
+      if (!flagged.ok) {
+        throw new Error(flagged.error.message);
+      }
+    } else if (note.flag === 'trash') {
+      const trashed = await page.evaluate(
+        (id) => window.chernovik.trashNote(id),
+        created.data.id,
+      );
+      if (!trashed.ok) {
+        throw new Error(trashed.error.message);
+      }
+    }
+  }
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const fixedItems = [
+    ['Заметки, 3 заметки', 'Все заметки', '3 заметки'],
+    ['Без тегов, 1 заметка', 'Без тегов', '1 заметка'],
+    ['Задачи, 1 заметка', 'Задачи', '1 заметка'],
+    ['Сегодня, 3 заметки', 'Сегодня', '3 заметки'],
+    ['Закреплённые, 1 заметка', 'Закреплённые', '1 заметка'],
+    ['Архив, 1 заметка', 'Архив', '1 заметка'],
+    ['Корзина, 1 заметка', 'Корзина', '1 заметка'],
+  ] as const;
+  for (const [itemName, heading, count] of fixedItems) {
+    const item = page.getByRole('treeitem', { name: itemName });
+    await expect(item).toBeVisible();
+    await item.locator('.navigation-row-label').click();
+    await expect(page.locator('.navigation-selection-header h2')).toHaveText(
+      heading,
+    );
+    await expect(page.locator('.navigation-selection-count')).toHaveText(count);
+  }
+
+  await page.getByRole('button', { name: 'Развернуть тег проект' }).click();
+  await page
+    .getByRole('button', { name: 'Развернуть тег проект/план' })
+    .click();
+  const selectedTag = page.getByRole('treeitem', {
+    name: 'проект/план/готово, 1 заметка',
+  });
+  await selectedTag.click();
+  await expect(page.locator('.navigation-selection-header h2')).toHaveText(
+    'проект/план/готово',
+  );
+  await expect(page.locator('.navigation-selection-count')).toHaveText(
+    '1 заметка',
+  );
+  await page.getByRole('button', { name: 'Светлая' }).click();
+  await page.screenshot({
+    path: join(navigationScreenshotsDirectory, 'navigation-light-expanded.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await page
+    .getByRole('button', {
+      name: 'Свернуть или развернуть раздел «Заметки»',
+    })
+    .click();
+  await expect(
+    page.getByRole('treeitem', { name: 'Заметки, 3 заметки' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() =>
+    window.chernovik.setLayout({
+      navigationWidth: 220,
+      listWidth: 300,
+      navigationVisible: true,
+      listVisible: true,
+    }),
+  );
+  await page.getByRole('button', { name: 'Тёмная' }).click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-dark-collapsed-220.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page
+    .getByRole('button', {
+      name: 'Свернуть или развернуть раздел «Заметки»',
+    })
+    .click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-dark-expanded-220.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page
+    .getByRole('button', {
+      name: 'Свернуть или развернуть раздел «Заметки»',
+    })
+    .click();
+  await page.getByRole('button', { name: 'Светлая' }).click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-light-collapsed-220.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await expect
+    .poll(() => {
+      const settings = JSON.parse(
+        readFileSync(join(profile, 'settings.json'), 'utf8'),
+      ) as {
+        navigation?: {
+          selected?: unknown;
+          notesGroupExpanded?: unknown;
+          expandedTags?: unknown;
+        };
+      };
+      return settings.navigation;
+    })
+    .toMatchObject({
+      selected: { tag: 'проект/план/готово' },
+      notesGroupExpanded: false,
+      expandedTags: ['проект', 'проект/план'],
+    });
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  const restartedPage = await currentApp.firstWindow();
+  await restartedPage.waitForLoadState('domcontentloaded');
+  const earlyState = await restartedPage.evaluate(() => ({
+    selectedTitle: document.querySelector('.navigation-selection-header h2')
+      ?.textContent,
+    notesExpanded: document
+      .querySelector('[data-navigation-id="notes"]')
+      ?.getAttribute('aria-expanded'),
+  }));
+  expect(earlyState).toEqual({
+    selectedTitle: 'проект/план/готово',
+    notesExpanded: 'false',
+  });
+  await expect(
+    restartedPage.getByRole('treeitem', {
+      name: 'проект/план/готово, 1 заметка, выбрано',
+    }),
+  ).toBeVisible();
+  await expect(
+    restartedPage.locator('[data-navigation-id="tag:проект/план"]'),
+  ).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('expands a tag branch with 2,000 tags within the interaction budget', async () => {
+  test.setTimeout(120_000);
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  const created = await page.evaluate(() => window.chernovik.createNote());
+  if (!created.ok) {
+    throw new Error(created.error.message);
+  }
+  const tags = [
+    '#perf',
+    ...Array.from(
+      { length: 1_980 },
+      (_, index) => `#perf/tag-${String(index).padStart(4, '0')}`,
+    ),
+    ...Array.from(
+      { length: 4 },
+      (_, index) => `#perf/deep-${index}/level-3/level-4/level-5/leaf-${index}`,
+    ),
+  ];
+  const doc = createNoteDoc(created.data.id, tags.join('\n'));
+  const update = encodeFullState(doc);
+  doc.destroy();
+  const appended = await page.evaluate(
+    ({ id, noteUpdate }) => window.chernovik.appendNoteUpdate(id, noteUpdate),
+    { id: created.data.id, noteUpdate: update },
+  );
+  if (!appended.ok) {
+    throw new Error(appended.error.message);
+  }
+  await page.evaluate(() => {
+    performance.mark('navigation-render-2000-start');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(
+    page.getByRole('button', { name: 'Развернуть тег perf' }),
+  ).toBeVisible();
+
+  const measurements = await page.evaluate(async () => {
+    const renderStarted = performance.getEntriesByName(
+      'navigation-render-2000-start',
+      'mark',
+    )[0]?.startTime;
+    if (renderStarted === undefined) {
+      throw new Error('The initial navigation render was not marked.');
+    }
+    const initialRenderMs = performance.now() - renderStarted;
+    const expansion: number[] = [];
+    let maxScrollHeight = 0;
+    const tree = document.querySelector<HTMLElement>('.navigation-tree');
+    if (!tree) {
+      throw new Error('The navigation tree is not rendered.');
+    }
+    for (let sample = 0; sample < 20; sample += 1) {
+      const trigger = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.navigation-disclosure'),
+      ).find((button) =>
+        button
+          .closest('[role="treeitem"]')
+          ?.getAttribute('data-navigation-id')
+          ?.startsWith('tag:perf'),
+      );
+      if (!trigger) {
+        throw new Error('The performance tag branch is not rendered.');
+      }
+      const started = performance.now();
+      trigger.click();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      expansion.push(performance.now() - started);
+      maxScrollHeight = Math.max(maxScrollHeight, tree.scrollHeight);
+    }
+    return { initialRenderMs, expansion, maxScrollHeight };
+  });
+  const expansionP95Ms = percentile(measurements.expansion, 0.95);
+  console.info(
+    `NAVIGATION_PROFILE_FINAL=${JSON.stringify({
+      initialRenderMs: measurements.initialRenderMs,
+      expansionP95Ms,
+      expandedTreeHeight: measurements.maxScrollHeight,
+      expansionSamples: measurements.expansion.map(
+        (sample) => Math.round(sample * 100) / 100,
+      ),
+    })}`,
+  );
+  expect(measurements.maxScrollHeight).toBeGreaterThanOrEqual(1_980 * 32);
+  expect(measurements.initialRenderMs).toBeLessThanOrEqual(200);
+  expect(expansionP95Ms).toBeLessThanOrEqual(50);
+
+  await page
+    .locator('[data-navigation-id="tag:perf"] .navigation-disclosure')
+    .click();
+  const treeResult = await page.evaluate(() => window.chernovik.getTagTree());
+  if (!treeResult.ok) {
+    throw new Error(treeResult.error.message);
+  }
+  const parent = treeResult.data.find((node) => node.key === 'perf');
+  if (!parent) {
+    throw new Error('The performance tag root was not found.');
+  }
+  const middleTagKey = 'perf/tag-0990';
+  const position = parent.children.findIndex(
+    (node) => node.key === middleTagKey,
+  );
+  expect(position).toBeGreaterThanOrEqual(0);
+  const middleRow = page.locator(`[data-navigation-id="tag:${middleTagKey}"]`);
+  await page.locator('.navigation-tree').evaluate((element) => {
+    element.scrollTop = element.scrollHeight / 2;
+  });
+  await expect(middleRow).toBeVisible();
+  await expect(middleRow).toHaveAttribute('aria-level', '2');
+  await expect(middleRow).toHaveAttribute(
+    'aria-setsize',
+    String(parent.children.length),
+  );
+  await expect(middleRow).toHaveAttribute(
+    'aria-posinset',
+    String(position + 1),
+  );
+  await middleRow.locator('.navigation-row-label').click();
+  await expect
+    .poll(async () => {
+      const result = await page.evaluate(() =>
+        window.chernovik.getNavigation(),
+      );
+      return result.ok ? result.data.navigation.selected : null;
+    })
+    .toEqual({ tag: middleTagKey });
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  const restoredPage = await currentApp.firstWindow();
+  const restoredMiddleRow = restoredPage.locator(
+    `[data-navigation-id="tag:${middleTagKey}"]`,
+  );
+  await expect(restoredMiddleRow).toHaveAttribute('aria-selected', 'true');
+  const restoredViewport = await restoredMiddleRow.evaluate((element) => {
+    const tree = element.closest<HTMLElement>('.navigation-tree');
+    if (!tree) {
+      throw new Error('The navigation tree is not rendered.');
+    }
+    const rowBounds = element.getBoundingClientRect();
+    const treeBounds = tree.getBoundingClientRect();
+    return {
+      scrollTop: tree.scrollTop,
+      visible:
+        rowBounds.top >= treeBounds.top &&
+        rowBounds.bottom <= treeBounds.bottom,
+    };
+  });
+  expect(restoredViewport.scrollTop).toBeGreaterThan(0);
+  expect(restoredViewport.visible).toBe(true);
+
+  const lastChild = parent.children.at(-1);
+  if (!lastChild) {
+    throw new Error('The performance tag root has no child tags.');
+  }
+  const lastChildRow = restoredPage.locator(
+    `[data-navigation-id="tag:${lastChild.key}"]`,
+  );
+  await restoredMiddleRow.focus();
+  await restoredPage.keyboard.press('End');
+  await expect(lastChildRow).toBeFocused();
+  await restoredPage.locator('.navigation-tree').evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(lastChildRow).toBeAttached();
+  await expect(lastChildRow).toBeFocused();
 });
 
 test('benchmarks storage IPC with 10,000 indexed notes', async () => {
@@ -1578,6 +1947,7 @@ async function installRequestAudit(
   electronApp: ElectronApplication,
 ): Promise<void> {
   mkdirSync(screenshotsDirectory, { recursive: true });
+  mkdirSync(navigationScreenshotsDirectory, { recursive: true });
   await electronApp.evaluate(({ session }) => {
     globalThis.__chernovikExternalRequests = [];
     session.defaultSession.webRequest.onBeforeRequest(

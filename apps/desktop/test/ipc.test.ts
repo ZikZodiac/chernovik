@@ -1,9 +1,94 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveInitialNavigationArgument } from '../src/preload/navigation-arguments.js';
 import { resolveInitialThemeArguments } from '../src/preload/theme-arguments.js';
 import { ipcContracts } from '../src/shared/ipc.js';
 
 describe('IPC schemas', () => {
+  it('validates strict navigation settings and their size limits', () => {
+    const navigation = ipcContracts['navigation:set'].request;
+    const valid = {
+      navigation: {
+        selected: { tag: 'work/project' },
+        notesGroupExpanded: false,
+        expandedTags: ['work'],
+      },
+    };
+
+    expect(navigation.safeParse(valid).success).toBe(true);
+    expect(
+      navigation.safeParse({
+        ...valid,
+        extra: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      navigation.safeParse({
+        navigation: {
+          ...valid.navigation,
+          extra: true,
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      navigation.safeParse({
+        navigation: {
+          ...valid.navigation,
+          selected: { tag: 'x'.repeat(513) },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      navigation.safeParse({
+        navigation: {
+          ...valid.navigation,
+          expandedTags: ['x'.repeat(513)],
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      navigation.safeParse({
+        navigation: {
+          ...valid.navigation,
+          expandedTags: Array.from(
+            { length: 2001 },
+            (_, index) => `tag${index}`,
+          ),
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      ipcContracts['navigation:get'].request.safeParse({ extra: true }).success,
+    ).toBe(false);
+  });
+
+  it('validates the small initial navigation preload argument', () => {
+    const value = {
+      selected: { tag: 'work/project' },
+      notesGroupExpanded: false,
+    };
+    const encoded = Buffer.from(JSON.stringify(value), 'utf8').toString(
+      'base64url',
+    );
+
+    expect(
+      resolveInitialNavigationArgument([`--chernovik-navigation=${encoded}`]),
+    ).toEqual(value);
+    expect(
+      resolveInitialNavigationArgument([
+        '--chernovik-navigation=eyJzZWxlY3RlZCI6ImJhZCJ9',
+      ]),
+    ).toEqual({ selected: 'all', notesGroupExpanded: true });
+    expect(
+      resolveInitialNavigationArgument([
+        `--chernovik-navigation=${Buffer.from(
+          JSON.stringify({ ...value, expandedTags: ['large'] }),
+          'utf8',
+        ).toString('base64url')}`,
+      ]),
+    ).toEqual({ selected: 'all', notesGroupExpanded: true });
+  });
+
   it('rejects invalid theme values and extra request properties', () => {
     const schema = ipcContracts['theme:set'].request;
 

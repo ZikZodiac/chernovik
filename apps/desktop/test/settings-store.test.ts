@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { SettingsStore } from '../src/main/settings-store.js';
+import {
+  defaultNavigationSettings,
+  type NavigationSettings,
+} from '../src/shared/ipc.js';
 import { defaultLayout } from '../src/shared/layout.js';
 
 let userDataPath: string | undefined;
@@ -25,7 +29,11 @@ describe('SettingsStore', () => {
   it('uses the system theme by default', () => {
     const store = new SettingsStore(createUserDataPath());
 
-    expect(store.get()).toEqual({ theme: 'system', layout: defaultLayout });
+    expect(store.get()).toEqual({
+      theme: 'system',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+    });
   });
 
   it('persists defaults atomically on first launch', () => {
@@ -37,6 +45,7 @@ describe('SettingsStore', () => {
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'system',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
     expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
@@ -48,13 +57,18 @@ describe('SettingsStore', () => {
 
     const store = new SettingsStore(directory);
 
-    expect(store.get()).toEqual({ theme: 'system', layout: defaultLayout });
+    expect(store.get()).toEqual({
+      theme: 'system',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+    });
     expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(
       '{"theme":"invalid"}',
     );
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'system',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
   });
 
@@ -65,10 +79,15 @@ describe('SettingsStore', () => {
 
     const store = new SettingsStore(directory);
 
-    expect(store.get()).toEqual({ theme: 'dark', layout: defaultLayout });
+    expect(store.get()).toEqual({
+      theme: 'dark',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+    });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
   });
 
@@ -81,11 +100,16 @@ describe('SettingsStore', () => {
 
     const store = new SettingsStore(directory);
 
-    expect(store.get()).toEqual({ theme: 'dark', layout: defaultLayout });
+    expect(store.get()).toEqual({
+      theme: 'dark',
+      layout: defaultLayout,
+      navigation: defaultNavigationSettings,
+    });
     expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(damagedSettings);
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
   });
 
@@ -127,10 +151,12 @@ describe('SettingsStore', () => {
     expect(store.setTheme('dark')).toEqual({
       theme: 'dark',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
       theme: 'dark',
       layout: defaultLayout,
+      navigation: defaultNavigationSettings,
     });
     expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
@@ -154,7 +180,91 @@ describe('SettingsStore', () => {
         navigationWidth: 250,
         listVisible: false,
       },
+      navigation: defaultNavigationSettings,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(settings);
+  });
+
+  it('recovers only an invalid navigation block and keeps other settings', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+    const damaged = JSON.stringify({
+      theme: 'dark',
+      layout: { ...defaultLayout, navigationVisible: false },
+      navigation: {
+        selected: 'unknown',
+        notesGroupExpanded: false,
+        expandedTags: ['work'],
+      },
+    });
+    writeFileSync(settingsPath, damaged, 'utf8');
+
+    const store = new SettingsStore(directory);
+
+    expect(store.get()).toEqual({
+      theme: 'dark',
+      layout: { ...defaultLayout, navigationVisible: false },
+      navigation: defaultNavigationSettings,
+    });
+    expect(readFileSync(`${settingsPath}.bak`, 'utf8')).toBe(damaged);
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).navigation).toEqual(
+      defaultNavigationSettings,
+    );
+  });
+
+  it('drops extra and over-limit expanded tags when reading valid JSON', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+    const validTags = Array.from(
+      { length: 2001 },
+      (_, index) => `tag-${index}`,
+    );
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        theme: 'light',
+        layout: defaultLayout,
+        navigation: {
+          selected: { tag: 'work' },
+          notesGroupExpanded: false,
+          expandedTags: ['valid', 'x'.repeat(513), ...validTags],
+          legacy: true,
+        },
+      }),
+      'utf8',
+    );
+
+    const store = new SettingsStore(directory);
+
+    expect(store.get().navigation).toEqual({
+      selected: { tag: 'work' },
+      notesGroupExpanded: false,
+      expandedTags: ['valid', ...validTags.slice(0, 1999)],
+    } satisfies NavigationSettings);
+    expect(store.get().navigation.expandedTags).toHaveLength(2000);
+    expect(
+      JSON.parse(readFileSync(settingsPath, 'utf8')).navigation.legacy,
+    ).toBeUndefined();
+  });
+
+  it('writes navigation state atomically without losing other settings', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+    const store = new SettingsStore(directory);
+    const navigation: NavigationSettings = {
+      selected: { tag: 'work/project' },
+      notesGroupExpanded: false,
+      expandedTags: ['work', 'work/project'],
+    };
+
+    expect(store.setNavigation(navigation)).toEqual({
+      theme: 'system',
+      layout: defaultLayout,
+      navigation,
+    });
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).navigation).toEqual(
+      navigation,
+    );
+    expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
   });
 });

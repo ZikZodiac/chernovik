@@ -12,6 +12,12 @@ import { ComponentCatalog } from './ComponentCatalog.js';
 import { Icon } from './Icon.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
+import { NavigationPanel } from './NavigationPanel.js';
+import {
+  getNavigationViewCount,
+  getNavigationViewLabel,
+} from './navigation-utils.js';
+import { useNavigationState } from './useNavigationState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 
@@ -60,6 +66,7 @@ function AppShell() {
   const [resizing, setResizing] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const { showToast } = useToast();
+  const navigationState = useNavigationState(showToast);
   const searchInput = useRef<HTMLInputElement>(null);
   const editorInput = useRef<HTMLTextAreaElement>(null);
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
@@ -182,6 +189,11 @@ function AppShell() {
     : strings.showNotesList;
 
   const showNextStageNotice = (): void => showToast(strings.nextStageNotice);
+  const selectedNavigationCount = getNavigationViewCount(
+    navigationState.navigation.selected,
+    navigationState.counts,
+    navigationState.tagTree,
+  );
 
   return (
     <div
@@ -266,18 +278,17 @@ function AppShell() {
       >
         <h1 className="visually-hidden">{strings.appTitle}</h1>
         {geometry.navigationVisible ? (
-          <nav
-            aria-label={strings.navigationPanelLabel}
-            className="workspace-panel navigation-panel"
-          >
-            <h2>{strings.navigationPanelLabel}</h2>
-            <p>{strings.navigationPlaceholder}</p>
-            {appInfo ? (
-              <p className="app-version" aria-label={strings.appVersionLabel}>
-                {strings.formatAppVersion(appInfo)}
-              </p>
-            ) : null}
-          </nav>
+          <NavigationPanel
+            counts={navigationState.counts}
+            derivedMetadataPending={navigationState.derivedMetadataPending}
+            navigation={navigationState.navigation}
+            appInfo={appInfo}
+            onSelect={navigationState.selectView}
+            onToggleNotesGroup={navigationState.toggleNotesGroup}
+            onToggleTag={navigationState.toggleTag}
+            tagTree={navigationState.tagTree}
+            tagTreeLoaded={navigationState.tagTreeLoaded}
+          />
         ) : null}
         {geometry.navigationSplitterVisible ? (
           <ResizeSeparator
@@ -298,7 +309,16 @@ function AppShell() {
             className="workspace-panel notes-list-panel"
             role="region"
           >
-            <h2>{strings.notesListPanelLabel}</h2>
+            <header className="navigation-selection-header">
+              <h2>
+                {getNavigationViewLabel(navigationState.navigation.selected)}
+              </h2>
+              {selectedNavigationCount !== undefined ? (
+                <p className="navigation-selection-count">
+                  {strings.navigationCount(selectedNavigationCount)}
+                </p>
+              ) : null}
+            </header>
             <p>{strings.notesListPlaceholder}</p>
           </section>
         ) : null}

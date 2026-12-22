@@ -36,6 +36,42 @@ export const strings = {
   appShellLabel: 'Рабочее пространство заметок',
   navigationPanelLabel: 'Навигация',
   navigationPlaceholder: 'Разделы и теги появятся здесь.',
+  navigationNotesGroup: 'Заметки',
+  navigationAllNotes: 'Все заметки',
+  navigationUntagged: 'Без тегов',
+  navigationTasks: 'Задачи',
+  navigationToday: 'Сегодня',
+  navigationPinned: 'Закреплённые',
+  navigationArchive: 'Архив',
+  navigationTrash: 'Корзина',
+  navigationTags: 'Теги',
+  navigationEmptyTags: 'Теги появятся, когда вы добавите #тег в заметку',
+  navigationRefreshError: 'Не удалось обновить навигацию.',
+  navigationSaveError: 'Не удалось сохранить состояние навигации.',
+  navigationToggleGroup: 'Свернуть или развернуть раздел «Заметки»',
+  navigationExpandTag(key: string): string {
+    return `Развернуть тег ${key}`;
+  },
+  navigationCollapseTag(key: string): string {
+    return `Свернуть тег ${key}`;
+  },
+  navigationUpdated: 'Обновляется',
+  navigationPlaceholderTitle: 'Заголовок выбранного пункта',
+  navigationCount(count: number): string {
+    return `${formatCount(count)} ${formatNoteNoun(count)}`;
+  },
+  navigationItemLabel(
+    label: string,
+    count: number | undefined,
+    selected: boolean,
+  ): string {
+    const countLabel =
+      count === undefined
+        ? ''
+        : `, ${formatCount(count)} ${formatNoteNoun(count)}`;
+    return `${label}${countLabel}${selected ? ', выбрано' : ''}`;
+  },
+  notesListPlaceholderTitle: 'Выбранный пункт',
   notesListPanelLabel: 'Список заметок',
   notesListPlaceholder: 'Список заметок появится на следующем этапе.',
   editorPanelLabel: 'Редактор',
@@ -112,3 +148,22 @@ export const strings = {
   cancel: 'Отмена',
   confirm: 'Подтвердить',
 } as const;
+
+function formatCount(count: number): string {
+  return count > 99_999
+    ? '99 999+'
+    : new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(
+        count,
+      );
+}
+
+function formatNoteNoun(count: number): string {
+  const plural = new Intl.PluralRules('ru').select(count);
+  if (plural === 'one') {
+    return 'заметка';
+  }
+  if (plural === 'few') {
+    return 'заметки';
+  }
+  return 'заметок';
+}
