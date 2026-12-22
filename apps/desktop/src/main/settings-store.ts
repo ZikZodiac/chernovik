@@ -5,9 +5,12 @@ import { z } from 'zod';
 import { writeJsonAtomically } from './atomic-json.js';
 import {
   layoutValueSchema,
+  listViewSettingsSchema,
   navigationSettingsSchema,
   themePreferenceSchema,
+  defaultListViewSettings,
   defaultNavigationSettings,
+  type ListViewSettings,
   type ThemePreference,
   type NavigationSettings,
 } from '../shared/ipc.js';
@@ -22,18 +25,21 @@ const settingsSchema = z
     theme: themePreferenceSchema,
     layout: z.unknown().optional(),
     navigation: z.unknown().optional(),
+    listView: z.unknown().optional(),
   })
   .strict();
 const defaultSettings = {
   theme: 'system',
   layout: defaultLayout,
   navigation: defaultNavigationSettings,
+  listView: defaultListViewSettings,
 } as const;
 
 export interface Settings {
   theme: ThemePreference;
   layout: LayoutSettings;
   navigation: NavigationSettings;
+  listView: ListViewSettings;
 }
 
 export class SettingsStore {
@@ -76,6 +82,16 @@ export class SettingsStore {
     return nextSettings;
   }
 
+  setListView(listView: ListViewSettings): Settings {
+    const nextSettings = {
+      ...this.currentSettings,
+      listView: listViewSettingsSchema.parse(listView),
+    };
+    writeJsonAtomically(this.filePath, nextSettings);
+    this.currentSettings = nextSettings;
+    return nextSettings;
+  }
+
   private readSettings(): Settings {
     let rawSettings: string;
     try {
@@ -103,7 +119,7 @@ export class SettingsStore {
       return this.resetCorruptSettings();
     }
 
-    const { theme, layout, navigation } = parsedSettings.data;
+    const { theme, layout, navigation, listView } = parsedSettings.data;
     const parsedLayout =
       layout === undefined ? undefined : layoutValueSchema.safeParse(layout);
     const parsedNavigation =
@@ -112,9 +128,14 @@ export class SettingsStore {
         : navigationSettingsSchema.safeParse(
             sanitizeNavigationSettings(navigation),
           );
+    const parsedListView =
+      listView === undefined
+        ? undefined
+        : listViewSettingsSchema.safeParse(listView);
     const invalidLayout = parsedLayout?.success === false;
     const invalidNavigation = parsedNavigation?.success === false;
-    if (invalidLayout || invalidNavigation) {
+    const invalidListView = parsedListView?.success === false;
+    if (invalidLayout || invalidNavigation || invalidListView) {
       copyFileSync(this.filePath, `${this.filePath}.bak`);
     }
 
@@ -126,18 +147,26 @@ export class SettingsStore {
       parsedNavigation?.success === true
         ? parsedNavigation.data
         : defaultNavigationSettings;
+    const resolvedListView =
+      parsedListView?.success === true
+        ? parsedListView.data
+        : defaultListViewSettings;
     const normalizedSettings = {
       theme,
       layout: resolvedLayout,
       navigation: resolvedNavigation,
+      listView: resolvedListView,
     };
     const shouldWrite =
       layout === undefined ||
       navigation === undefined ||
+      listView === undefined ||
       invalidLayout ||
       invalidNavigation ||
+      invalidListView ||
       JSON.stringify(layout) !== JSON.stringify(resolvedLayout) ||
-      JSON.stringify(navigation) !== JSON.stringify(resolvedNavigation);
+      JSON.stringify(navigation) !== JSON.stringify(resolvedNavigation) ||
+      JSON.stringify(listView) !== JSON.stringify(resolvedListView);
     if (shouldWrite) {
       writeJsonAtomically(this.filePath, normalizedSettings);
     }

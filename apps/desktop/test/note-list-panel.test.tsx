@@ -1,0 +1,386 @@
+// @vitest-environment jsdom
+
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import type { TagTreeNode } from '@chernovik/core';
+import type { NavigationView } from '../src/shared/ipc.js';
+import { NoteListPanel } from '../src/renderer/ui/NoteListPanel.js';
+import type {
+  DesktopListNote,
+  NoteListDataSource,
+} from '../src/renderer/ui/useNoteListState.js';
+
+const originalShowPopover = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  'showPopover',
+);
+const originalHidePopover = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  'hidePopover',
+);
+const originalShowModal = Object.getOwnPropertyDescriptor(
+  HTMLDialogElement.prototype,
+  'showModal',
+);
+const originalClose = Object.getOwnPropertyDescriptor(
+  HTMLDialogElement.prototype,
+  'close',
+);
+
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+    configurable: true,
+    value(this: HTMLElement) {
+      this.setAttribute('data-test-open', '');
+      this.removeAttribute('popover');
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, 'hidePopover', {
+    configurable: true,
+    value(this: HTMLElement) {
+      this.removeAttribute('data-test-open');
+      this.setAttribute('popover', 'auto');
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    },
+  });
+});
+
+afterEach(cleanup);
+
+afterAll(() => {
+  restoreDescriptor(HTMLElement.prototype, 'showPopover', originalShowPopover);
+  restoreDescriptor(HTMLElement.prototype, 'hidePopover', originalHidePopover);
+  restoreDescriptor(
+    HTMLDialogElement.prototype,
+    'showModal',
+    originalShowModal,
+  );
+  restoreDescriptor(HTMLDialogElement.prototype, 'close', originalClose);
+});
+
+describe('NoteListPanel', () => {
+  it('renders note preview, tag overflow, and ARIA positions against the full count', () => {
+    const notes = Array.from({ length: 80 }, (_, index) =>
+      makeNote(index, index === 0 ? 12 : 0),
+    );
+    renderPanel(notes);
+
+    const first = screen.getByRole('option', {
+      name: /Заметка 0/u,
+    });
+    expect(first.getAttribute('aria-posinset')).toBe('1');
+    expect(first.getAttribute('aria-setsize')).toBe('80');
+    expect(screen.getByText('Фрагмент заметки 0')).toBeTruthy();
+    expect(screen.getByText('+9')).toBeTruthy();
+    expect(first.querySelectorAll('.note-list-tags .kit-chip')).toHaveLength(3);
+    expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(60);
+  });
+
+  it('renders an empty title with the muted untitled treatment', () => {
+    const untitled = { ...makeNote(1), title: '', titleKey: '' };
+    renderPanel([makeNote(0), untitled]);
+
+    const title = screen.getByText('Без названия');
+    expect(title.classList.contains('is-untitled')).toBe(true);
+  });
+
+  it('shows only the last tag path segment and keeps the full path accessible', () => {
+    const note = makeNote(0);
+    note.tags = [{ key: 'проект/план', displayName: 'проект/план' }];
+    renderPanel([note]);
+
+    const chip = screen.getByRole('img', { name: 'проект/план' });
+    expect(chip.textContent).toBe('план');
+    expect(chip.getAttribute('title')).toBe('проект/план');
+  });
+
+  it('keeps the focused option mounted while scrolling and supports list keyboard selection', async () => {
+    const user = userEvent.setup();
+    const notes = Array.from({ length: 100 }, (_, index) => makeNote(index));
+    const { onSelectNote } = renderPanel(notes);
+    const listbox = screen.getByRole('listbox');
+    Object.defineProperty(listbox, 'clientHeight', {
+      configurable: true,
+      value: 320,
+    });
+    const first = screen.getByRole('option', { name: /Заметка 0/u });
+    first.focus();
+    Object.defineProperty(listbox, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 5_000,
+    });
+    fireEvent.scroll(listbox);
+    await waitFor(() => {
+      expect(listbox.scrollTop).toBe(5_000);
+    });
+    expect(screen.getByRole('option', { name: /Заметка 0/u }).isConnected).toBe(
+      true,
+    );
+    expect(document.activeElement).toBe(first);
+
+    await user.keyboard('{End}{Enter}');
+    expect(onSelectNote).toHaveBeenCalledWith(notes.at(-1)?.id);
+  });
+
+  it('moves roving focus with arrows, Home, End, PageUp, and PageDown', async () => {
+    const user = userEvent.setup();
+    const notes = Array.from({ length: 10 }, (_, index) => makeNote(index));
+    const { onSelectNote } = renderPanel(notes);
+    const option = (index: number) =>
+      screen.getByRole('option', { name: new RegExp(`Заметка ${index}`, 'u') });
+
+    option(0).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(option(1));
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(option(0));
+    await user.keyboard('{PageDown}');
+    expect(document.activeElement).toBe(option(5));
+    await user.keyboard('{PageUp}');
+    expect(document.activeElement).toBe(option(0));
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(option(9));
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(option(0));
+    await user.keyboard('{Enter}');
+    fireEvent.keyDown(option(0), { key: ' ' });
+
+    expect(onSelectNote).toHaveBeenNthCalledWith(1, notes[0]?.id);
+    expect(onSelectNote).toHaveBeenNthCalledWith(2, notes[0]?.id);
+  });
+
+  it('opens the context menu on right click and confirms permanent deletion without a note title', async () => {
+    const user = userEvent.setup();
+    const { onAction } = renderPanel([makeNote(0)], 'trash');
+    const option = screen.getByRole('option', { name: /Заметка 0/u });
+
+    fireEvent.contextMenu(option);
+    await user.click(
+      screen.getByRole('menuitem', {
+        name: 'Удалить навсегда',
+        hidden: true,
+      }),
+    );
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Удалить заметку навсегда?',
+    });
+    expect(dialog.textContent).toContain('Это действие необратимо.');
+    expect(dialog.textContent).not.toContain('Заметка 0');
+    await user.click(screen.getByRole('button', { name: 'Удалить навсегда' }));
+    expect(onAction).toHaveBeenCalledWith(
+      '018f0000-0000-7000-8000-000000000001',
+      'deleteForever',
+      expect.any(Function),
+    );
+  });
+
+  it.each([
+    { key: 'F10', shiftKey: true },
+    { key: 'ContextMenu', shiftKey: false },
+  ])('opens the context menu from keyboard key $key', ({ key, shiftKey }) => {
+    renderPanel([makeNote(0)]);
+    const option = screen.getByRole('option', { name: /Заметка 0/u });
+
+    fireEvent.keyDown(option, { key, shiftKey });
+
+    expect(
+      document.querySelector('[role="menu"][data-test-open]'),
+    ).toBeTruthy();
+  });
+
+  it('requests the next page only when fewer than 20 rows remain', () => {
+    const loadMore = vi.fn<() => Promise<void>>().mockResolvedValue();
+    renderPanel(
+      [makeNote(0), ...Array.from({ length: 99 }, (_, i) => makeNote(i + 1))],
+      'all',
+      {
+        loadMore,
+        nextCursor: {
+          filter: 'all',
+          sort: 'updated',
+          pinned: 0,
+          sortValue: 1_700_000_000_000,
+          ftsId: 99,
+        },
+      },
+    );
+    const listbox = screen.getByRole('listbox');
+    Object.defineProperty(listbox, 'clientHeight', {
+      configurable: true,
+      value: 104,
+    });
+    Object.defineProperty(listbox, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 79 * 104,
+    });
+
+    fireEvent.scroll(listbox);
+    expect(loadMore).not.toHaveBeenCalled();
+
+    listbox.scrollTop = 80 * 104;
+    fireEvent.scroll(listbox);
+    expect(loadMore).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { view: 'archive', message: 'В архиве пока пусто' },
+    { view: 'trash', message: 'Корзина пуста' },
+    { view: 'tasks', message: 'Нет заметок с задачами' },
+  ] as const)('shows the empty message for $view', ({ view, message }) => {
+    renderPanel([], view);
+
+    expect(screen.getByText(message).isConnected).toBe(true);
+  });
+
+  it('shows the task metadata pending notice alongside its empty state', () => {
+    renderPanel([], 'tasks', { derivedMetadataPending: true });
+
+    expect(screen.getByText('Нет заметок с задачами').isConnected).toBe(true);
+    expect(screen.getByText('Список ещё уточняется').isConnected).toBe(true);
+  });
+
+  it('does not sort the trash and disables its sorting menu', () => {
+    renderPanel([makeNote(0)], 'trash');
+
+    expect(
+      (screen.getByRole('button', { name: 'Сортировка' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+});
+
+function renderPanel(
+  notes: DesktopListNote[],
+  view: NavigationView = 'all',
+  overrides: {
+    derivedMetadataPending?: boolean;
+    loadMore?: () => Promise<void>;
+    nextCursor?: NoteListDataSource['nextCursor'];
+  } = {},
+) {
+  const onSelectNote = vi.fn();
+  const onRefresh = vi.fn<() => Promise<void>>().mockResolvedValue();
+  const onAction = vi
+    .fn<
+      (
+        id: string,
+        action:
+          | 'pin'
+          | 'favorite'
+          | 'archive'
+          | 'trash'
+          | 'restore'
+          | 'deleteForever',
+        refresh: () => Promise<void>,
+      ) => Promise<void>
+    >()
+    .mockResolvedValue();
+  const loadMore =
+    overrides.loadMore ?? vi.fn<() => Promise<void>>().mockResolvedValue();
+  const dataSource: NoteListDataSource = {
+    notes,
+    nextCursor: overrides.nextCursor,
+    loading: false,
+    loadingMore: false,
+    error: false,
+    loadMore,
+    retry: vi.fn<() => Promise<void>>().mockResolvedValue(),
+  };
+  const tagTree: TagTreeNode[] = [];
+
+  render(
+    <NoteListPanel
+      counts={{
+        all: notes.length,
+        untagged: 0,
+        tasks: 0,
+        today: 0,
+        pinned: 0,
+        archive: 0,
+        trash: view === 'trash' ? notes.length : 0,
+      }}
+      dataSource={dataSource}
+      derivedMetadataPending={overrides.derivedMetadataPending ?? false}
+      onAction={onAction}
+      onRefresh={onRefresh}
+      onSelectNote={onSelectNote}
+      onSortChange={() => undefined}
+      selectedNoteId={null}
+      sort="updated"
+      tagTree={tagTree}
+      view={view}
+    />,
+  );
+  return { onAction, onSelectNote, onRefresh, loadMore };
+}
+
+function makeNote(index: number, tagCount = 0): DesktopListNote {
+  const id =
+    index === 0
+      ? '018f0000-0000-7000-8000-000000000001'
+      : `018f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
+  const tags = Array.from(
+    { length: Math.min(tagCount, 10) },
+    (_, tagIndex) => ({
+      key: `tag-${tagIndex}`,
+      displayName: `Тег ${tagIndex}`,
+    }),
+  );
+  return {
+    id,
+    title: `Заметка ${index}`,
+    titleKey: `заметка ${index}`,
+    excerpt: `Фрагмент заметки ${index}`,
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_000_000,
+    isPinned: false,
+    isFavorite: false,
+    isArchived: false,
+    trashedAt: null,
+    tags,
+    ...(tagCount > 10 ? { tagCount } : {}),
+  };
+}
+
+function restoreDescriptor(
+  prototype: object,
+  name: string,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor) {
+    Object.defineProperty(prototype, name, descriptor);
+  } else {
+    Reflect.deleteProperty(prototype, name);
+  }
+}

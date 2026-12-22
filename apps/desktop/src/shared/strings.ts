@@ -1,4 +1,4 @@
-import type { AppInfo } from './ipc.js';
+import type { AppInfo, NavigationView } from './ipc.js';
 
 export const strings = {
   appTitle: 'Черновик',
@@ -56,7 +56,6 @@ export const strings = {
     return `Свернуть тег ${key}`;
   },
   navigationUpdated: 'Обновляется',
-  navigationPlaceholderTitle: 'Заголовок выбранного пункта',
   navigationCount(count: number): string {
     return `${formatCount(count)} ${formatNoteNoun(count)}`;
   },
@@ -71,9 +70,62 @@ export const strings = {
         : `, ${formatCount(count)} ${formatNoteNoun(count)}`;
     return `${label}${countLabel}${selected ? ', выбрано' : ''}`;
   },
-  notesListPlaceholderTitle: 'Выбранный пункт',
   notesListPanelLabel: 'Список заметок',
-  notesListPlaceholder: 'Список заметок появится на следующем этапе.',
+  noteListSort: 'Сортировка',
+  noteListSortUpdated: 'Изменение',
+  noteListSortCreated: 'Создание',
+  noteListSortTitle: 'Название',
+  noteListUntitled: 'Без названия',
+  noteListLoading: 'Загрузка заметок…',
+  noteListRetry: 'Повторить',
+  noteListError: 'Не удалось загрузить список заметок.',
+  noteListPending: 'Список ещё уточняется',
+  noteTags: 'Теги заметки',
+  noteListEmpty(view: NavigationView): string {
+    if (typeof view !== 'string') {
+      return 'В этом теге пока нет заметок';
+    }
+    switch (view) {
+      case 'all':
+        return 'Заметок пока нет';
+      case 'untagged':
+        return 'Нет заметок без тегов';
+      case 'tasks':
+        return 'Нет заметок с задачами';
+      case 'today':
+        return 'Сегодня заметок нет';
+      case 'pinned':
+        return 'Закреплённых заметок нет';
+      case 'archive':
+        return 'В архиве пока пусто';
+      case 'trash':
+        return 'Корзина пуста';
+    }
+  },
+  noteListDateYesterday: 'Вчера',
+  noteListActions(title: string): string {
+    return `Действия с заметкой ${title}`;
+  },
+  notePin: 'Закрепить',
+  noteUnpin: 'Открепить',
+  noteFavorite: 'В избранное',
+  noteUnfavorite: 'Убрать из избранного',
+  noteArchive: 'В архив',
+  noteUnarchive: 'Вернуть из архива',
+  noteTrash: 'В корзину',
+  noteRestore: 'Восстановить',
+  noteDeleteForever: 'Удалить навсегда',
+  noteDeleteForeverTitle: 'Удалить заметку навсегда?',
+  noteDeleteForeverDescription: 'Это действие необратимо.',
+  noteMovedToTrash: 'Заметка в корзине',
+  noteRestored: 'Заметка восстановлена',
+  noteDeletedForever: 'Заметка удалена навсегда',
+  noteActionError: 'Не удалось выполнить действие с заметкой.',
+  undo: 'Отменить',
+  listViewLoadError: 'Не удалось загрузить сортировку списка.',
+  listViewSaveError: 'Не удалось сохранить сортировку списка.',
+  emptyExcerpt: 'Нет фрагмента',
+  noteListShortcutHint: 'Откройте меню действий сочетанием Shift+F10.',
   editorPanelLabel: 'Редактор',
   editorPlaceholder: 'Выберите заметку или начните писать…',
   searchPlaceholder: 'Поиск по заметкам',

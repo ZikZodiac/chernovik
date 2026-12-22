@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   StorageWorkerClient,
@@ -10,6 +10,21 @@ import {
 import type { StorageMessage } from '../src/shared/storage-protocol.js';
 
 describe('storage worker client', () => {
+  it('terminates a worker that never becomes ready within the close budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new FakeStorageWorker();
+      const client = new StorageWorkerClient(() => worker);
+      const closing = client.close(40);
+
+      await vi.advanceTimersByTimeAsync(40);
+      await expect(closing).resolves.toBeUndefined();
+      expect(worker.terminationCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('preserves request order and correlates responses by request ID', async () => {
     const worker = new FakeStorageWorker();
     const client = new StorageWorkerClient(() => worker);
@@ -96,6 +111,7 @@ describe('storage worker client', () => {
 
 class FakeStorageWorker extends EventEmitter implements StorageWorkerPort {
   readonly messages: StorageMessage[] = [];
+  terminationCount = 0;
 
   postMessage(message: StorageMessage): void {
     this.messages.push(message);
@@ -112,6 +128,7 @@ class FakeStorageWorker extends EventEmitter implements StorageWorkerPort {
   }
 
   async terminate(): Promise<number> {
+    this.terminationCount += 1;
     this.emitExit(1);
     return 1;
   }

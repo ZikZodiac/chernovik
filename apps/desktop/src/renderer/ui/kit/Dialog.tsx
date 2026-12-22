@@ -10,6 +10,9 @@ interface DialogProps {
   cancelLabel: string;
   confirmLabel: string;
   onConfirm: () => void;
+  open?: boolean;
+  showTrigger?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function Dialog({
@@ -19,6 +22,9 @@ export function Dialog({
   onConfirm,
   title,
   triggerLabel,
+  open,
+  showTrigger = true,
+  onOpenChange,
 }: DialogProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -39,21 +45,37 @@ export function Dialog({
     [],
   );
 
+  useEffect(() => {
+    if (open === undefined || !dialog.current) {
+      return;
+    }
+    if (open && !dialog.current.open) {
+      previousOverflow.current = document.documentElement.style.overflow;
+      document.documentElement.style.overflow = 'hidden';
+      dialog.current.showModal();
+    } else if (!open && dialog.current.open) {
+      dialog.current.close();
+    }
+  }, [open]);
+
   return (
     <>
-      <Button
-        onClick={() => {
-          if (dialog.current && !dialog.current.open) {
-            previousOverflow.current = document.documentElement.style.overflow;
-            document.documentElement.style.overflow = 'hidden';
-            dialog.current.showModal();
-          }
-        }}
-        ref={trigger}
-        variant="secondary"
-      >
-        {triggerLabel}
-      </Button>
+      {showTrigger ? (
+        <Button
+          onClick={() => {
+            if (dialog.current && !dialog.current.open) {
+              previousOverflow.current =
+                document.documentElement.style.overflow;
+              document.documentElement.style.overflow = 'hidden';
+              dialog.current.showModal();
+            }
+          }}
+          ref={trigger}
+          variant="secondary"
+        >
+          {triggerLabel}
+        </Button>
+      ) : null}
       <dialog
         aria-describedby={`${id}-description`}
         aria-labelledby={`${id}-title`}
@@ -64,7 +86,10 @@ export function Dialog({
         }}
         onClose={() => {
           restoreScroll();
-          trigger.current?.focus();
+          if (showTrigger) {
+            trigger.current?.focus();
+          }
+          onOpenChange?.(false);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {

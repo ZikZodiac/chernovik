@@ -16,7 +16,10 @@ import type {
   NavigationStartupSettings,
 } from '../src/shared/ipc.js';
 import { defaultLayout } from '../src/shared/layout.js';
-import { defaultNavigationSettings } from '../src/shared/ipc.js';
+import {
+  defaultListViewSettings,
+  defaultNavigationSettings,
+} from '../src/shared/ipc.js';
 import { ToastProvider, useToast } from '../src/renderer/ui/kit/Toast.js';
 import { useNavigationState } from '../src/renderer/ui/useNavigationState.js';
 import { getLocalDayRange } from '../src/shared/navigation-time.js';
@@ -54,6 +57,7 @@ function createApi(
     initialThemePreference: 'system',
     initialLayout: defaultLayout,
     initialNavigation,
+    initialListView: defaultListViewSettings,
     getAppInfo: vi.fn<DesktopApi['getAppInfo']>(),
     getTheme: vi.fn<DesktopApi['getTheme']>(),
     setTheme: vi.fn<DesktopApi['setTheme']>(),
@@ -69,6 +73,16 @@ function createApi(
       .mockImplementation(async (navigation) => ({
         ok: true,
         data: { navigation },
+      })),
+    getListView: vi.fn<DesktopApi['getListView']>().mockResolvedValue({
+      ok: true,
+      data: { listView: defaultListViewSettings },
+    }),
+    setListView: vi
+      .fn<DesktopApi['setListView']>()
+      .mockImplementation(async (listView) => ({
+        ok: true,
+        data: { listView },
       })),
     createNote: vi.fn<DesktopApi['createNote']>(),
     openNote: vi.fn<DesktopApi['openNote']>(),

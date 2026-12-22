@@ -204,6 +204,10 @@ function createMainWindow(): void {
           }),
           'utf8',
         ).toString('base64url')}`,
+        `--chernovik-list-view=${Buffer.from(
+          JSON.stringify(settings.get().listView),
+          'utf8',
+        ).toString('base64url')}`,
       ],
       contextIsolation: true,
       nodeIntegration: false,

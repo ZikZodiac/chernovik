@@ -96,6 +96,26 @@ describe('NoteStore core operations', () => {
     ).toBe('Метка');
   });
 
+  it('gets tags for a batch of notes without duplicates and includes empty notes', () => {
+    const { store } = createStore();
+    const untagged = store.createNote('Без тегов');
+    const tagged = store.createNote('#Работа/Проект #работа/проект #Личное');
+
+    expect(store.getTagsForNotes([tagged, untagged, tagged])).toEqual(
+      new Map([
+        [
+          tagged,
+          [
+            { key: 'личное', displayName: 'Личное' },
+            { key: 'работа/проект', displayName: 'Работа/Проект' },
+          ],
+        ],
+        [untagged, []],
+      ]),
+    );
+    expect(store.getTagsForNotes([])).toEqual(new Map());
+  });
+
   it('appends a text change once and preserves metadata for a duplicate update', () => {
     const { driver, store, clock } = createStore();
     const id = store.createNote('# Заголовок\n\nСтарый текст');
@@ -867,6 +887,34 @@ describe('NoteStore lists, search, and tags', () => {
         },
       }),
     ).toThrow('List cursor does not match');
+  });
+
+  it('handles 100, 101, 200, and 201 note cursor-pagination boundaries', () => {
+    for (const noteCount of [100, 101, 200, 201]) {
+      const { store } = createStore();
+      for (let index = 0; index < noteCount; index += 1) {
+        store.createNote(`# Note ${index}`);
+      }
+
+      const pageSizes: number[] = [];
+      let page = store.listNotes({ limit: 100 });
+      pageSizes.push(page.notes.length);
+      while (page.nextCursor !== undefined) {
+        page = store.listNotes({ limit: 100, cursor: page.nextCursor });
+        pageSizes.push(page.notes.length);
+      }
+
+      expect(pageSizes.reduce((total, size) => total + size, 0)).toBe(
+        noteCount,
+      );
+      expect(pageSizes).toEqual(
+        Array.from({ length: Math.ceil(noteCount / 100) }, (_, index) =>
+          index === Math.ceil(noteCount / 100) - 1
+            ? noteCount % 100 || 100
+            : 100,
+        ),
+      );
+    }
   });
 
   it('sorts titles by key and creation dates newest-first', () => {

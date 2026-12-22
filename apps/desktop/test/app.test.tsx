@@ -8,6 +8,7 @@ import type { DesktopApi } from '../src/shared/ipc.js';
 import { App } from '../src/renderer/ui/App.js';
 import { defaultLayout } from '../src/shared/layout.js';
 import {
+  defaultListViewSettings,
   defaultNavigationSettings,
   defaultNavigationStartup,
 } from '../src/shared/ipc.js';
@@ -33,6 +34,7 @@ describe('Desktop App', () => {
         initialThemePreference: 'system',
         initialLayout: defaultLayout,
         initialNavigation: defaultNavigationStartup,
+        initialListView: defaultListViewSettings,
         getAppInfo: vi.fn().mockResolvedValue({
           ok: true,
           data: {
@@ -66,6 +68,20 @@ describe('Desktop App', () => {
             ok: true,
             data: { navigation },
           })),
+        getListView: vi.fn().mockResolvedValue({
+          ok: true,
+          data: { listView: defaultListViewSettings },
+        }),
+        setListView: vi
+          .fn<DesktopApi['setListView']>()
+          .mockImplementation(async (listView) => ({
+            ok: true,
+            data: { listView },
+          })),
+        listNotes: vi.fn<DesktopApi['listNotes']>().mockResolvedValue({
+          ok: true,
+          data: { notes: [], derivedMetadataPending: false },
+        }),
         getNavigationCounts: vi.fn().mockResolvedValue({
           ok: true,
           data: {

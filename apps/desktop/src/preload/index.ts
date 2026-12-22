@@ -7,6 +7,7 @@ import {
   type DesktopApi,
   type EffectiveTheme,
   type LayoutPreference,
+  type ListViewSettings,
   type NavigationSettings,
   type NoteListRequest,
   type NoteSearchRequest,
@@ -19,10 +20,12 @@ import {
 } from './validated-event.js';
 import { resolveInitialLayoutArgument } from './layout-arguments.js';
 import { resolveInitialNavigationArgument } from './navigation-arguments.js';
+import { resolveInitialListViewArgument } from './list-view-arguments.js';
 import { resolveInitialThemeArguments } from './theme-arguments.js';
 
 const initialLayout = resolveInitialLayoutArgument(process.argv);
 const initialNavigation = resolveInitialNavigationArgument(process.argv);
+const initialListView = resolveInitialListViewArgument(process.argv);
 const initialThemeArguments = resolveInitialThemeArguments(
   process.argv,
   window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
@@ -64,6 +67,7 @@ const api: DesktopApi = Object.freeze({
   initialThemePreference,
   initialLayout,
   initialNavigation,
+  initialListView,
   getAppInfo: () =>
     invokeValidated(
       'app:getInfo',
@@ -119,6 +123,20 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['navigation:set'].request,
       ipcContracts['navigation:set'].response,
       { navigation },
+    ),
+  getListView: () =>
+    invokeValidated(
+      'listView:get',
+      ipcContracts['listView:get'].request,
+      ipcContracts['listView:get'].response,
+      {},
+    ),
+  setListView: (listView: ListViewSettings) =>
+    invokeValidated(
+      'listView:set',
+      ipcContracts['listView:set'].request,
+      ipcContracts['listView:set'].response,
+      { listView },
     ),
   createNote: () =>
     invokeValidated(
