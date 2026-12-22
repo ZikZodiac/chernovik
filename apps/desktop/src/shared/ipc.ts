@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+import type {
+  NoteFlags,
+  NoteListFilter,
+  NoteRecord,
+  NoteSortOrder,
+  SearchResult,
+  TagTreeNode,
+} from '@chernovik/core';
 import { layoutLimits, type LayoutSettings } from './layout.js';
 
 export const themePreferenceSchema = z.enum(['system', 'light', 'dark']);
@@ -31,42 +39,132 @@ export const layoutSettingsSchema = z
   })
   .strict();
 
-const ipcErrorSchema = z.object({
-  code: z.enum([
-    'INVALID_REQUEST',
-    'UNTRUSTED_ORIGIN',
-    'INVALID_RESPONSE',
-    'INTERNAL_ERROR',
-  ]),
-  message: z.string(),
-});
+const ipcErrorSchema = z
+  .object({
+    code: z.enum([
+      'INVALID_REQUEST',
+      'UNTRUSTED_ORIGIN',
+      'INVALID_RESPONSE',
+      'INTERNAL_ERROR',
+      'DATABASE_NEWER',
+      'STORAGE_UNAVAILABLE',
+      'STORAGE_ERROR',
+      'NOTE_NOT_FOUND',
+      'NOTE_NOT_TRASHED',
+    ]),
+    message: z.string(),
+  })
+  .strict();
 
 function resultSchema<T extends z.ZodType>(dataSchema: T) {
   return z.union([
-    z.object({ ok: z.literal(true), data: dataSchema }),
-    z.object({ ok: z.literal(false), error: ipcErrorSchema }),
+    z.object({ ok: z.literal(true), data: dataSchema }).strict(),
+    z.object({ ok: z.literal(false), error: ipcErrorSchema }).strict(),
   ]);
 }
 
-export const appInfoSchema = z.object({
-  version: z.string(),
-  electron: z.string(),
-  chromium: z.string(),
-  platform: z.string(),
-});
+const noteIdSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+  );
+const noteFlagsSchema = z
+  .object({
+    pinned: z.boolean(),
+    favorite: z.boolean(),
+    archived: z.boolean(),
+  })
+  .strict();
+const noteRecordSchema = z
+  .object({
+    id: noteIdSchema,
+    title: z.string(),
+    titleKey: z.string(),
+    excerpt: z.string(),
+    createdAt: z.number().int().nonnegative(),
+    updatedAt: z.number().int().nonnegative(),
+    isPinned: z.boolean(),
+    isFavorite: z.boolean(),
+    isArchived: z.boolean(),
+    trashedAt: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+const noteFilterSchema = z.union([
+  z.enum(['all', 'favorite', 'archive', 'trash']),
+  z.object({ tag: z.string().min(1).max(512) }).strict(),
+]);
+const noteCursorSchema = z
+  .object({
+    filter: z.string().min(1).max(512),
+    sort: z.enum(['title', 'created', 'updated', 'trash']),
+    pinned: z.union([z.literal(0), z.literal(1)]),
+    sortValue: z.union([z.number(), z.string()]),
+    updatedAt: z.number().int().nonnegative().optional(),
+    ftsId: z.number().int().positive(),
+  })
+  .strict();
+const listNotesRequestSchema = z
+  .object({
+    filter: noteFilterSchema.optional(),
+    sort: z.enum(['title', 'created', 'updated']).optional(),
+    cursor: noteCursorSchema.optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  })
+  .strict();
+const searchRequestSchema = z
+  .object({
+    query: z.string().max(512),
+    filter: noteFilterSchema.optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    prefix: z.boolean().optional(),
+  })
+  .strict();
+const updateBytesSchema = z.custom<Uint8Array<ArrayBufferLike>>(
+  (value) => value instanceof Uint8Array && value.byteLength <= 8 * 1024 * 1024,
+);
+const noteListPageSchema = z
+  .object({
+    notes: z.array(noteRecordSchema),
+    nextCursor: noteCursorSchema.optional(),
+  })
+  .strict();
+const tagTreeNodeSchema: z.ZodType<TagTreeNode> = z.lazy(() =>
+  z
+    .object({
+      key: z.string(),
+      displayName: z.string(),
+      color: z.string().nullable(),
+      count: z.number().int().nonnegative(),
+      children: z.array(tagTreeNodeSchema),
+    })
+    .strict(),
+);
 
-export const windowBoundsSchema = z.object({
-  x: z.number().int(),
-  y: z.number().int(),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
-});
+export const appInfoSchema = z
+  .object({
+    version: z.string(),
+    electron: z.string(),
+    chromium: z.string(),
+    platform: z.string(),
+  })
+  .strict();
 
-export const windowStateSchema = z.object({
-  bounds: windowBoundsSchema,
-  isMaximized: z.boolean(),
-  displayId: z.string(),
-});
+export const windowBoundsSchema = z
+  .object({
+    x: z.number().int(),
+    y: z.number().int(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+  })
+  .strict();
+
+export const windowStateSchema = z
+  .object({
+    bounds: windowBoundsSchema,
+    isMaximized: z.boolean(),
+    displayId: z.string(),
+  })
+  .strict();
 
 export const ipcContracts = {
   'app:getInfo': {
@@ -75,11 +173,11 @@ export const ipcContracts = {
   },
   'theme:get': {
     request: z.object({}).strict(),
-    response: resultSchema(z.object({ theme: themePreferenceSchema })),
+    response: resultSchema(z.object({ theme: themePreferenceSchema }).strict()),
   },
   'theme:set': {
     request: z.object({ theme: themePreferenceSchema }).strict(),
-    response: resultSchema(z.object({ theme: themePreferenceSchema })),
+    response: resultSchema(z.object({ theme: themePreferenceSchema }).strict()),
   },
   'window:getState': {
     request: z.object({}).strict(),
@@ -92,6 +190,74 @@ export const ipcContracts = {
   'layout:set': {
     request: z.object({ layout: layoutValueSchema }).strict(),
     response: resultSchema(z.object({ layout: layoutSettingsSchema }).strict()),
+  },
+  'notes:create': {
+    request: z.object({}).strict(),
+    response: resultSchema(z.object({ id: noteIdSchema }).strict()),
+  },
+  'notes:open': {
+    request: z.object({ id: noteIdSchema }).strict(),
+    response: resultSchema(
+      z
+        .object({
+          id: noteIdSchema,
+          state: updateBytesSchema,
+          flags: noteFlagsSchema,
+        })
+        .strict(),
+    ),
+  },
+  'notes:appendUpdate': {
+    request: z.object({ id: noteIdSchema, update: updateBytesSchema }).strict(),
+    response: resultSchema(
+      z.object({ updatedAt: z.number().int().nonnegative() }).strict(),
+    ),
+  },
+  'notes:list': {
+    request: listNotesRequestSchema,
+    response: resultSchema(noteListPageSchema),
+  },
+  'notes:search': {
+    request: searchRequestSchema,
+    response: resultSchema(
+      z
+        .object({
+          results: z.array(
+            z
+              .object({ ...noteRecordSchema.shape, snippet: z.string() })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+  },
+  'notes:setFlag': {
+    request: z
+      .object({
+        id: noteIdSchema,
+        flag: z.enum(['pinned', 'favorite', 'archived']),
+        value: z.boolean(),
+      })
+      .strict(),
+    response: resultSchema(
+      z.object({ id: noteIdSchema, flags: noteFlagsSchema }).strict(),
+    ),
+  },
+  'notes:trash': {
+    request: z.object({ id: noteIdSchema }).strict(),
+    response: resultSchema(z.object({ id: noteIdSchema }).strict()),
+  },
+  'notes:restore': {
+    request: z.object({ id: noteIdSchema }).strict(),
+    response: resultSchema(z.object({ id: noteIdSchema }).strict()),
+  },
+  'notes:deleteForever': {
+    request: z.object({ id: noteIdSchema }).strict(),
+    response: resultSchema(z.object({ deleted: z.literal(true) }).strict()),
+  },
+  'tags:tree': {
+    request: z.object({}).strict(),
+    response: resultSchema(z.array(tagTreeNodeSchema)),
   },
   'theme:changed': {
     event: effectiveThemeSchema,
@@ -107,9 +273,29 @@ export type LayoutPreference = LayoutSettings;
 export type AppInfo = z.infer<typeof appInfoSchema>;
 export type WindowBounds = z.infer<typeof windowBoundsSchema>;
 export type WindowState = z.infer<typeof windowStateSchema>;
+export type DesktopNoteFlags = NoteFlags;
+export type DesktopNoteRecord = NoteRecord;
+export type DesktopNoteListPage = z.infer<typeof noteListPageSchema>;
+export type DesktopNoteCursor = z.infer<typeof noteCursorSchema>;
+export type DesktopSearchResult = SearchResult;
 
+export interface NoteListRequest {
+  filter?: NoteListFilter;
+  sort?: NoteSortOrder;
+  cursor?: DesktopNoteCursor;
+  limit?: number;
+}
+
+export interface NoteSearchRequest {
+  query: string;
+  filter?: NoteListFilter;
+  limit?: number;
+  prefix?: boolean;
+}
+
+export type IpcError = z.infer<typeof ipcErrorSchema>;
 export type IpcResult<T> =
-  { ok: true; data: T } | { ok: false; error: z.infer<typeof ipcErrorSchema> };
+  { ok: true; data: T } | { ok: false; error: IpcError };
 
 export interface DesktopApi {
   readonly initialTheme: EffectiveTheme;
@@ -125,6 +311,27 @@ export interface DesktopApi {
   setLayout(
     layout: LayoutPreference,
   ): Promise<IpcResult<{ layout: LayoutPreference }>>;
+  createNote(): Promise<IpcResult<{ id: string }>>;
+  openNote(
+    id: string,
+  ): Promise<IpcResult<{ id: string; state: Uint8Array; flags: NoteFlags }>>;
+  appendNoteUpdate(
+    id: string,
+    update: Uint8Array,
+  ): Promise<IpcResult<{ updatedAt: number }>>;
+  listNotes(request?: NoteListRequest): Promise<IpcResult<DesktopNoteListPage>>;
+  searchNotes(
+    request: NoteSearchRequest,
+  ): Promise<IpcResult<{ results: SearchResult[] }>>;
+  setNoteFlag(
+    id: string,
+    flag: 'pinned' | 'favorite' | 'archived',
+    value: boolean,
+  ): Promise<IpcResult<{ id: string; flags: NoteFlags }>>;
+  trashNote(id: string): Promise<IpcResult<{ id: string }>>;
+  restoreNote(id: string): Promise<IpcResult<{ id: string }>>;
+  deleteNoteForever(id: string): Promise<IpcResult<{ deleted: true }>>;
+  getTagTree(): Promise<IpcResult<TagTreeNode[]>>;
   onThemeChanged(listener: (theme: EffectiveTheme) => void): () => void;
   onLayoutTogglePanel(
     listener: (panel: 'navigation' | 'list') => void,
@@ -132,8 +339,8 @@ export interface DesktopApi {
 }
 
 export function ipcFailure(
-  code: z.infer<typeof ipcErrorSchema>['code'],
+  code: IpcError['code'],
   message: string,
-): { ok: false; error: z.infer<typeof ipcErrorSchema> } {
+): { ok: false; error: IpcError } {
   return { ok: false, error: { code, message } };
 }

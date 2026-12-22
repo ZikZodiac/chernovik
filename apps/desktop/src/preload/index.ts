@@ -7,6 +7,8 @@ import {
   type DesktopApi,
   type EffectiveTheme,
   type LayoutPreference,
+  type NoteListRequest,
+  type NoteSearchRequest,
   type ThemePreference,
 } from '../shared/ipc.js';
 import { strings } from '../shared/strings.js';
@@ -99,6 +101,80 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['layout:set'].request,
       ipcContracts['layout:set'].response,
       { layout },
+    ),
+  createNote: () =>
+    invokeValidated(
+      'notes:create',
+      ipcContracts['notes:create'].request,
+      ipcContracts['notes:create'].response,
+      {},
+    ),
+  openNote: (id: string) =>
+    invokeValidated(
+      'notes:open',
+      ipcContracts['notes:open'].request,
+      ipcContracts['notes:open'].response,
+      { id },
+    ),
+  appendNoteUpdate: (id: string, update: Uint8Array) =>
+    invokeValidated(
+      'notes:appendUpdate',
+      ipcContracts['notes:appendUpdate'].request,
+      ipcContracts['notes:appendUpdate'].response,
+      { id, update },
+    ),
+  listNotes: (request: NoteListRequest = {}) =>
+    invokeValidated(
+      'notes:list',
+      ipcContracts['notes:list'].request,
+      ipcContracts['notes:list'].response,
+      request,
+    ),
+  searchNotes: (request: NoteSearchRequest) =>
+    invokeValidated(
+      'notes:search',
+      ipcContracts['notes:search'].request,
+      ipcContracts['notes:search'].response,
+      request,
+    ),
+  setNoteFlag: (
+    id: string,
+    flag: 'pinned' | 'favorite' | 'archived',
+    value: boolean,
+  ) =>
+    invokeValidated(
+      'notes:setFlag',
+      ipcContracts['notes:setFlag'].request,
+      ipcContracts['notes:setFlag'].response,
+      { id, flag, value },
+    ),
+  trashNote: (id: string) =>
+    invokeValidated(
+      'notes:trash',
+      ipcContracts['notes:trash'].request,
+      ipcContracts['notes:trash'].response,
+      { id },
+    ),
+  restoreNote: (id: string) =>
+    invokeValidated(
+      'notes:restore',
+      ipcContracts['notes:restore'].request,
+      ipcContracts['notes:restore'].response,
+      { id },
+    ),
+  deleteNoteForever: (id: string) =>
+    invokeValidated(
+      'notes:deleteForever',
+      ipcContracts['notes:deleteForever'].request,
+      ipcContracts['notes:deleteForever'].response,
+      { id },
+    ),
+  getTagTree: () =>
+    invokeValidated(
+      'tags:tree',
+      ipcContracts['tags:tree'].request,
+      ipcContracts['tags:tree'].response,
+      {},
     ),
   onThemeChanged: (listener: (theme: EffectiveTheme) => void) => {
     const handler = (_event: IpcRendererEvent, value: unknown) => {

@@ -21,6 +21,10 @@ import { installApplicationMenu } from './menu.js';
 import { appOrigin, registerAppProtocol } from './protocol.js';
 import { SettingsStore } from './settings-store.js';
 import {
+  createStorageWorkerClient,
+  type StorageWorkerClient,
+} from './storage-worker-client.js';
+import {
   restoreWindowState,
   WindowStateStore,
   type WindowDisplay,
@@ -53,8 +57,11 @@ if (userDataArgument) {
 let mainWindow: BrowserWindow | null = null;
 let windowStateStore: WindowStateStore | null = null;
 let settingsStore: SettingsStore | null = null;
+let storageWorker: StorageWorkerClient | null = null;
 let flushWindowState: (() => void) | null = null;
 let effectiveTheme: EffectiveTheme = 'light';
+let storageCloseStarted = false;
+let allowQuitAfterStorageClose = false;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -79,7 +86,33 @@ if (!hasSingleInstanceLock) {
       app.quit();
     });
 
-  app.on('before-quit', () => flushWindowState?.());
+  app.on('before-quit', (event) => {
+    flushWindowState?.();
+    if (allowQuitAfterStorageClose || !storageWorker) {
+      return;
+    }
+    event.preventDefault();
+    if (storageCloseStarted) {
+      return;
+    }
+    storageCloseStarted = true;
+    const timeout = setTimeout(() => {
+      console.error('Timed out while closing the note storage worker.');
+      allowQuitAfterStorageClose = true;
+      app.quit();
+    }, 3_000);
+    timeout.unref();
+    void storageWorker
+      .close()
+      .catch(() => {
+        console.error('Failed to close the note storage worker cleanly.');
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        allowQuitAfterStorageClose = true;
+        app.quit();
+      });
+  });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
@@ -97,13 +130,23 @@ async function startApplication(): Promise<void> {
   const settings = new SettingsStore(app.getPath('userData'));
   settingsStore = settings;
   windowStateStore = new WindowStateStore(app.getPath('userData'));
+  const storageClient = createStorageWorkerClient(
+    join(app.getPath('userData'), 'library', 'chernovik.db'),
+  );
+  storageWorker = storageClient;
+  await storageClient.start();
   nativeTheme.themeSource = settings.get().theme;
   effectiveTheme = getEffectiveTheme();
 
-  registerIpcHandlers(settings, windowStateStore, (theme) => {
-    nativeTheme.themeSource = theme;
-    publishThemeIfChanged();
-  });
+  registerIpcHandlers(
+    settings,
+    windowStateStore,
+    (theme) => {
+      nativeTheme.themeSource = theme;
+      publishThemeIfChanged();
+    },
+    storageClient,
+  );
 
   nativeTheme.on('updated', publishThemeIfChanged);
   installApplicationMenu(development);

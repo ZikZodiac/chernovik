@@ -1,7 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import console from 'node:console';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import process from 'node:process';
 import { createConnection, createServer } from 'node:net';
@@ -71,7 +77,9 @@ async function verifyPackagedApp(extraArguments) {
   try {
     await waitForWindowAndSettings(app, profileDirectory);
     console.log('PACKAGED_APP_WINDOW_TITLE=Черновик');
-    console.log('PACKAGED_APP_USER_DATA=settings.json,window-state.json');
+    console.log(
+      'PACKAGED_APP_USER_DATA=settings.json,window-state.json,library/chernovik.db',
+    );
   } finally {
     try {
       await stopApp(app, profileDirectory);
@@ -163,6 +171,7 @@ async function waitForWindowAndSettings(app, profileDirectory) {
   const deadline = Date.now() + 30_000;
   const settingsPath = join(profileDirectory, 'settings.json');
   const windowStatePath = join(profileDirectory, 'window-state.json');
+  const databasePath = join(profileDirectory, 'library', 'chernovik.db');
   while (Date.now() < deadline) {
     if (app.child.exitCode !== null || app.child.signalCode !== null) {
       const result = await app.closed;
@@ -178,7 +187,10 @@ async function waitForWindowAndSettings(app, profileDirectory) {
     if (
       hasWindowWithTitle() &&
       exists(settingsPath) &&
-      exists(windowStatePath)
+      exists(windowStatePath) &&
+      exists(databasePath) &&
+      readFileSync(databasePath).subarray(0, 16).toString() ===
+        'SQLite format 3\u0000'
     ) {
       return;
     }

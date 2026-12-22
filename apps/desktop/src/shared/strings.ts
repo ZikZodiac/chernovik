@@ -20,6 +20,12 @@ export const strings = {
   ipcInvalidRequest: 'Запрос содержит неверные данные.',
   ipcInvalidResponse: 'Получен неверный ответ приложения.',
   ipcInternalError: 'Не удалось выполнить запрос.',
+  databaseSchemaTooNew:
+    'База данных создана более новой версией приложения и не была изменена.',
+  storageUnavailable: 'Хранилище заметок временно недоступно.',
+  storageError: 'Не удалось выполнить операцию с хранилищем заметок.',
+  noteNotFound: 'Заметка не найдена.',
+  noteNotTrashed: 'Окончательно удалить можно только заметку из корзины.',
   menuFile: 'Файл',
   menuEdit: 'Правка',
   menuView: 'Вид',

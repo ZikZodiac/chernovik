@@ -6,20 +6,21 @@
   "main": "out/main/index.js",
   "scripts": {
     "electron:install": "install-electron",
-    "dev": "pnpm run electron:install && pnpm --filter @chernovik/tokens build && electron-vite dev",
-    "build": "pnpm --filter @chernovik/tokens build && electron-vite build",
-    "build:e2e": "pnpm --filter @chernovik/tokens build && electron-vite build --mode e2e",
+    "dev": "pnpm run electron:install && pnpm --filter @chernovik/core build && pnpm --filter @chernovik/tokens build && electron-vite dev",
+    "build": "pnpm --filter @chernovik/core build && pnpm --filter @chernovik/tokens build && electron-vite build",
+    "build:e2e": "pnpm --filter @chernovik/core build && pnpm --filter @chernovik/tokens build && electron-vite build --mode e2e",
     "start": "pnpm run electron:install && electron-vite preview",
     "package:dir": "electron-builder --dir --publish never",
     "package:smoke": "node scripts/package-smoke.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.preload.json && tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
+    "typecheck": "pnpm --filter @chernovik/core build && tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.preload.json && tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint src test e2e scripts electron.vite.config.ts playwright.config.ts",
     "format": "prettier --write src test e2e scripts *.json *.ts *.yml",
     "format:check": "prettier --check src test e2e scripts *.json *.ts *.yml",
-    "test": "pnpm --filter @chernovik/tokens build && vitest run --config ../../vitest.config.ts --project desktop",
+    "test": "pnpm --filter @chernovik/core build && pnpm --filter @chernovik/tokens build && vitest run --config ../../vitest.config.ts --project desktop",
     "e2e": "pnpm run electron:install && pnpm run build:e2e && playwright test --config playwright.config.ts"
   },
   "dependencies": {
+    "@chernovik/core": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

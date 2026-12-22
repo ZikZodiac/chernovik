@@ -65,7 +65,7 @@ Desktop на Electron и Android используют одну переноси�
 
 В остальной схеме используются возможности SQLite 3.27.0: обычные таблицы, `INTEGER PRIMARY KEY AUTOINCREMENT`, `UNIQUE`, `CHECK`, первичные и внешние ключи с `ON DELETE CASCADE`, `CREATE INDEX`, триггеры, `PRAGMA user_version`, FTS5 external-content с `content_rowid`, токенайзер `unicode61` и префиксы. Из `WITHOUT ROWID`, частичных индексов, `STRICT`, `RETURNING`, generated columns, UPSERT, JSON1 и расширений ничего не используется. [Документация FTS5](https://www.sqlite.org/fts5.html) описывает сборку модуля, prefix-индексы, `unicode61` и external-content.
 
-Android обязан поставлять собственную сборку SQLite версии не ниже 3.27.0 с FTS5; это требование для задачи 8.5. Desktop использует `better-sqlite3`, собранный с SQLite не ниже 3.27.0.
+Android обязан поставлять собственную сборку SQLite версии не ниже 3.27.0 с FTS5; это требование для задачи 8.5. Desktop использует встроенный `node:sqlite` Electron с SQLite не ниже 3.27.0 и FTS5; выбор runtime и ограничения описаны в [ADR-0013](./0013-desktop-sqlite-engine.md).
 
 ## Последствия
 
