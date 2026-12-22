@@ -65,6 +65,158 @@ test.afterEach(async () => {
   profileDirectories = [];
 });
 
+interface NavigationIconGeometry {
+  id: string;
+  level: number;
+  iconX: number;
+  slotWidth: number;
+  hasDisclosure: boolean;
+  emptySlot: boolean;
+}
+
+async function setNavigationPanelWidth(page: Page, width: number) {
+  const separator = page.getByRole('separator', {
+    name: 'Изменить ширину панели навигации',
+  });
+  const currentWidthAttribute = await separator.getAttribute('aria-valuenow');
+  if (currentWidthAttribute === null) {
+    throw new Error('Navigation resize separator has no current width.');
+  }
+  const bounds = await separator.boundingBox();
+  if (!bounds) {
+    throw new Error('Navigation resize separator is not visible.');
+  }
+
+  const startX = bounds.x + bounds.width / 2;
+  const y = bounds.y + 24;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX + width - Number(currentWidthAttribute), y, {
+    steps: 2,
+  });
+  await page.mouse.up();
+
+  await expect(separator).toHaveAttribute('aria-valuenow', String(width));
+  await expect
+    .poll(() =>
+      page
+        .locator('.navigation-panel')
+        .evaluate((element) => element.getBoundingClientRect().width),
+    )
+    .toBe(width);
+}
+
+async function expectNavigationIndentation(page: Page, width: number) {
+  const rows = await page.locator('.navigation-treeitem').evaluateAll((items) =>
+    items.map((item) => {
+      const id = item.getAttribute('data-navigation-id');
+      const icon = item.querySelector('.navigation-row-icon svg');
+      const slot = item.querySelector(
+        '.navigation-disclosure, .navigation-disclosure-slot',
+      );
+      const level = Number(item.getAttribute('aria-level'));
+      if (!id || !icon || !slot || !Number.isInteger(level)) {
+        throw new Error('Navigation tree row is missing geometry elements.');
+      }
+
+      return {
+        id,
+        level,
+        iconX: icon.getBoundingClientRect().x,
+        slotWidth: slot.getBoundingClientRect().width,
+        hasDisclosure: slot.classList.contains('navigation-disclosure'),
+        emptySlot:
+          slot.classList.contains('navigation-disclosure-slot') &&
+          slot.childElementCount === 0 &&
+          slot.textContent?.trim() === '',
+      };
+    }),
+  );
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const getRow = (id: string): NavigationIconGeometry => {
+    const row = rowById.get(id);
+    if (!row) {
+      throw new Error(`Navigation tree row was not rendered: ${id}`);
+    }
+    return row;
+  };
+  const indentStep = tokens.space['space-4'];
+
+  await expect
+    .poll(() =>
+      page
+        .locator('.navigation-panel')
+        .evaluate((element) => element.getBoundingClientRect().width),
+    )
+    .toBe(width);
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.slotWidth).toBe(indentStep);
+    expect(row.emptySlot).toBe(!row.hasDisclosure);
+  }
+
+  expect(getRow('notes').level).toBe(1);
+  expect(getRow('fixed:archive').level).toBe(1);
+  expect(getRow('fixed:trash').level).toBe(1);
+  for (const id of [
+    'fixed:untagged',
+    'fixed:tasks',
+    'fixed:today',
+    'fixed:pinned',
+  ]) {
+    expect(getRow(id).level).toBe(2);
+  }
+
+  for (const level of [1, 2, 3, 4]) {
+    const levelRows = rows.filter((row) => row.level === level);
+    expect(levelRows.length).toBeGreaterThan(1);
+    const firstRow = levelRows[0];
+    if (!firstRow) {
+      throw new Error(`No navigation tree rows at level ${level}.`);
+    }
+    for (const row of levelRows.slice(1)) {
+      expect(Math.abs(row.iconX - firstRow.iconX)).toBeLessThanOrEqual(1);
+    }
+  }
+
+  const tagRows = rows.filter((row) => row.id.startsWith('tag:'));
+  expect(tagRows.some((row) => row.level === 4)).toBe(true);
+  for (const row of tagRows) {
+    const tagSegments = row.id.slice('tag:'.length).split('/');
+    expect(row.level).toBe(tagSegments.length);
+    if (tagSegments.length === 1) {
+      continue;
+    }
+
+    const parentId = `tag:${tagSegments.slice(0, -1).join('/')}`;
+    const parent = getRow(parentId);
+    expect(parent.level).toBe(row.level - 1);
+    expect(Math.abs(row.iconX - parent.iconX - indentStep)).toBeLessThanOrEqual(
+      1,
+    );
+  }
+
+  const topLevelIconXs = [
+    getRow('notes').iconX,
+    getRow('fixed:archive').iconX,
+    getRow('fixed:trash').iconX,
+  ];
+  expect(
+    Math.max(...topLevelIconXs) - Math.min(...topLevelIconXs),
+  ).toBeLessThanOrEqual(1);
+
+  const pinnedLabel = page.locator(
+    '[data-navigation-id="fixed:pinned"] .navigation-row-label',
+  );
+  const pinnedLabelSize = await pinnedLabel.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(pinnedLabelSize.scrollWidth).toBeLessThanOrEqual(
+    pinnedLabelSize.clientWidth,
+  );
+}
+
 test('launches securely, switches themes, and stays offline', async () => {
   currentApp = await launchApp(createProfile());
   await installRequestAudit(currentApp);
@@ -725,7 +877,7 @@ test('renders real navigation data and persists selection and expansion', async 
   const notes = [
     { text: 'Обычная заметка без тегов', flag: undefined },
     {
-      text: '# Задача\n\n- [ ] Проверить навигацию #проект/план/готово',
+      text: '# Задача\n\n- [ ] Проверить навигацию #проект/план/готово/деталь #проект/план/готово/срок #проект/план/в-работе #проект/черновик',
       flag: undefined,
     },
     { text: 'Закреплённая заметка #закреплено', flag: 'pinned' as const },
@@ -791,18 +943,25 @@ test('renders real navigation data and persists selection and expansion', async 
   await page
     .getByRole('button', { name: 'Развернуть тег проект/план' })
     .click();
+  await page
+    .getByRole('button', { name: 'Развернуть тег проект/план/готово' })
+    .click();
   const planRow = page.locator('[data-navigation-id="tag:проект/план"]');
   await expect(planRow.locator('.navigation-row-label')).toHaveText('план');
   await expect(planRow).toHaveAttribute('aria-label', 'проект/план, 1 заметка');
   const selectedTag = page.getByRole('treeitem', {
-    name: 'проект/план/готово, 1 заметка',
+    name: 'проект/план/готово/деталь, 1 заметка',
   });
   await expect(selectedTag.locator('.navigation-row-label')).toHaveText(
-    'готово',
+    'деталь',
+  );
+  await expect(selectedTag).toHaveAttribute(
+    'aria-label',
+    'проект/план/готово/деталь, 1 заметка',
   );
   await selectedTag.click();
   await expect(page.locator('.navigation-selection-header h2')).toHaveText(
-    'проект/план/готово',
+    'проект/план/готово/деталь',
   );
   await expect(page.locator('.navigation-selection-count')).toHaveText(
     '1 заметка',
@@ -842,34 +1001,12 @@ test('renders real navigation data and persists selection and expansion', async 
   });
   await page.getByRole('button', { name: 'Светлая' }).click();
 
-  await page
-    .getByRole('button', {
-      name: 'Свернуть или развернуть раздел «Заметки»',
-    })
-    .click();
-  await expect(
-    page.getByRole('treeitem', { name: 'Заметки, 3 заметки' }),
-  ).toHaveAttribute('aria-expanded', 'false');
-  const navigationSeparator = page.getByRole('separator', {
-    name: 'Изменить ширину панели навигации',
-  });
-  await navigationSeparator.focus();
-  await page.keyboard.press('Home');
-  await expect(navigationSeparator).toHaveAttribute('aria-valuenow', '220');
+  await setNavigationPanelWidth(page, 250);
+  await expectNavigationIndentation(page, 250);
+  await setNavigationPanelWidth(page, 220);
+  await expectNavigationIndentation(page, 220);
+
   await page.getByRole('button', { name: 'Тёмная' }).click();
-  await page.screenshot({
-    path: join(
-      navigationScreenshotsDirectory,
-      'navigation-dark-collapsed-220.png',
-    ),
-    fullPage: true,
-    animations: 'disabled',
-  });
-  await page
-    .getByRole('button', {
-      name: 'Свернуть или развернуть раздел «Заметки»',
-    })
-    .click();
   await page.screenshot({
     path: join(
       navigationScreenshotsDirectory,
@@ -878,20 +1015,6 @@ test('renders real navigation data and persists selection and expansion', async 
     fullPage: true,
     animations: 'disabled',
   });
-  await expect
-    .poll(() =>
-      navigationPanel.evaluate((element) =>
-        Math.round(element.getBoundingClientRect().width),
-      ),
-    )
-    .toBe(220);
-  const pinnedLabelAt220 = await pinnedLabel.evaluate((element) => ({
-    clientWidth: element.clientWidth,
-    scrollWidth: element.scrollWidth,
-  }));
-  expect(pinnedLabelAt220.scrollWidth).toBeLessThanOrEqual(
-    pinnedLabelAt220.clientWidth,
-  );
   await page.getByRole('button', { name: 'Светлая' }).click();
   await page.screenshot({
     path: join(
@@ -901,16 +1024,28 @@ test('renders real navigation data and persists selection and expansion', async 
     fullPage: true,
     animations: 'disabled',
   });
+
   await page
     .getByRole('button', {
       name: 'Свернуть или развернуть раздел «Заметки»',
     })
     .click();
-  await page.getByRole('button', { name: 'Светлая' }).click();
+  await expect(
+    page.getByRole('treeitem', { name: 'Заметки, 3 заметки' }),
+  ).toHaveAttribute('aria-expanded', 'false');
   await page.screenshot({
     path: join(
       navigationScreenshotsDirectory,
       'navigation-light-collapsed-220.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'Тёмная' }).click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-dark-collapsed-220.png',
     ),
     fullPage: true,
     animations: 'disabled',
@@ -930,9 +1065,13 @@ test('renders real navigation data and persists selection and expansion', async 
       return settings.navigation;
     })
     .toMatchObject({
-      selected: { tag: 'проект/план/готово' },
+      selected: { tag: 'проект/план/готово/деталь' },
       notesGroupExpanded: false,
-      expandedTags: ['проект', 'проект/план'],
+      expandedTags: expect.arrayContaining([
+        'проект',
+        'проект/план',
+        'проект/план/готово',
+      ]),
     });
 
   await currentApp.close();
@@ -947,12 +1086,12 @@ test('renders real navigation data and persists selection and expansion', async 
       ?.getAttribute('aria-expanded'),
   }));
   expect(earlyState).toEqual({
-    selectedTitle: 'проект/план/готово',
+    selectedTitle: 'проект/план/готово/деталь',
     notesExpanded: 'false',
   });
   await expect(
     restartedPage.getByRole('treeitem', {
-      name: 'проект/план/готово, 1 заметка, выбрано',
+      name: 'проект/план/готово/деталь, 1 заметка, выбрано',
     }),
   ).toBeVisible();
   await expect(

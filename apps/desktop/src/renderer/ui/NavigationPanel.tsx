@@ -68,6 +68,7 @@ type NavigationEntry =
   | { kind: 'empty'; id: 'tag-empty' };
 
 const navigationRowHeight = tokens.space['space-8'];
+const navigationIndentStep = tokens.space['space-4'];
 const navigationOverscan = 10;
 
 const fixedItems: {
@@ -581,6 +582,9 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
       <Tooltip label={row.label}>
         <div
           className={`navigation-tree-row${selected ? ' is-selected' : ''}`}
+          style={{
+            paddingInlineStart: (row.level - 1) * navigationIndentStep,
+          }}
           onClick={() => {
             if (row.view !== undefined) {
               onSelect(row.view);
