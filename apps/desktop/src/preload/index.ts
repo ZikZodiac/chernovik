@@ -6,9 +6,14 @@ import {
   ipcFailure,
   type DesktopApi,
   type EffectiveTheme,
+  type LayoutPreference,
   type ThemePreference,
 } from '../shared/ipc.js';
 import { strings } from '../shared/strings.js';
+import {
+  subscribeValidatedEvent,
+  type EventSubscriptionPort,
+} from './validated-event.js';
 import { resolveInitialThemeArguments } from './theme-arguments.js';
 
 const initialThemeArguments = resolveInitialThemeArguments(
@@ -78,6 +83,20 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['window:getState'].response,
       {},
     ),
+  getLayout: () =>
+    invokeValidated(
+      'layout:get',
+      ipcContracts['layout:get'].request,
+      ipcContracts['layout:get'].response,
+      {},
+    ),
+  setLayout: (layout: LayoutPreference) =>
+    invokeValidated(
+      'layout:set',
+      ipcContracts['layout:set'].request,
+      ipcContracts['layout:set'].response,
+      { layout },
+    ),
   onThemeChanged: (listener: (theme: EffectiveTheme) => void) => {
     const handler = (_event: IpcRendererEvent, value: unknown) => {
       const parsed = ipcContracts['theme:changed'].event.safeParse(value);
@@ -88,7 +107,23 @@ const api: DesktopApi = Object.freeze({
     ipcRenderer.on('theme:changed', handler);
     return () => ipcRenderer.removeListener('theme:changed', handler);
   },
+  onLayoutTogglePanel: (listener: (panel: 'navigation' | 'list') => void) =>
+    subscribeValidatedEvent(
+      ipcEventSource,
+      'layout:toggle-panel',
+      ipcContracts['layout:toggle-panel'].event,
+      ({ panel }) => listener(panel),
+    ),
 });
+
+const ipcEventSource: EventSubscriptionPort = {
+  on(channel, listener) {
+    ipcRenderer.on(channel, listener);
+  },
+  removeListener(channel, listener) {
+    ipcRenderer.removeListener(channel, listener);
+  },
+};
 
 contextBridge.exposeInMainWorld('chernovik', api);
 

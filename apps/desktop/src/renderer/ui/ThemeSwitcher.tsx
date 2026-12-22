@@ -42,6 +42,7 @@ export function ThemeSwitcher({ theme, onThemeChange }: ThemeSwitcherProps) {
             className="theme-option"
             key={option.value}
             onClick={() => void selectTheme(option.value)}
+            title={option.label}
             type="button"
           >
             <Icon icon={option.icon} size="small" />

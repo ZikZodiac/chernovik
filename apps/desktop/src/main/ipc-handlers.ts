@@ -6,6 +6,7 @@ import {
   effectiveThemeSchema,
   ipcContracts,
   ipcFailure,
+  layoutSettingsSchema,
   type EffectiveTheme,
   type ThemePreference,
 } from '../shared/ipc.js';
@@ -17,7 +18,10 @@ const requestOrigin =
     ? new URL(process.env.ELECTRON_RENDERER_URL ?? 'http://localhost').origin
     : 'app://bundle';
 
-type RequestChannel = Exclude<keyof typeof ipcContracts, 'theme:changed'>;
+type RequestChannel = Exclude<
+  keyof typeof ipcContracts,
+  'theme:changed' | 'layout:toggle-panel'
+>;
 
 export function registerIpcHandlers(
   settingsStore: SettingsStore,
@@ -72,6 +76,31 @@ export function registerIpcHandlers(
               message: strings.windowStateUnavailable,
             },
           };
+    },
+  );
+
+  registerHandler(
+    'layout:get',
+    ipcContracts['layout:get'].request,
+    ipcContracts['layout:get'].response,
+    () => ({
+      ok: true,
+      data: { layout: layoutSettingsSchema.parse(settingsStore.get().layout) },
+    }),
+  );
+
+  registerHandler(
+    'layout:set',
+    ipcContracts['layout:set'].request,
+    ipcContracts['layout:set'].response,
+    ({ layout }) => {
+      const settings = settingsStore.setLayout(layout);
+      return {
+        ok: true,
+        data: {
+          layout: layoutSettingsSchema.parse(settings.layout),
+        },
+      };
     },
   );
 }
@@ -136,10 +165,37 @@ function isTrustedFrame(event: IpcMainInvokeEvent): boolean {
     return false;
   }
   try {
-    return isTrustedOrigin(new URL(event.senderFrame.url));
+    return isTrustedUrl(event.senderFrame.url);
   } catch {
     return false;
   }
+}
+
+export function isTrustedWindow(window: BrowserWindow): boolean {
+  return isTrustedUrl(window.webContents.getURL());
+}
+
+export function sendLayoutTogglePanel(panel: 'navigation' | 'list'): void {
+  const parsed = ipcContracts['layout:toggle-panel'].event.safeParse({ panel });
+  if (!parsed.success) {
+    console.error('Refused to emit an invalid layout panel event.');
+    return;
+  }
+  const window = BrowserWindow.getFocusedWindow();
+  if (!window || !isTrustedWindow(window)) {
+    return;
+  }
+  window.webContents.send('layout:toggle-panel', parsed.data);
+}
+
+function isTrustedUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return isTrustedOrigin(url);
 }
 
 function isTrustedOrigin(url: URL): boolean {

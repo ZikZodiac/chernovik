@@ -56,9 +56,18 @@ test('launches securely, switches themes, and stays offline', async () => {
   await installRequestAudit(currentApp);
   const page = await currentApp.firstWindow();
 
-  await expect(page.getByRole('heading', { name: 'Черновик' })).toBeVisible();
+  await expect(page.locator('.app-toolbar')).toHaveAttribute(
+    'aria-label',
+    'Черновик',
+  );
   await expect(page.locator('.app-version')).toContainText(/Electron \d/);
   expect(await page.title()).toBe('Черновик');
+  await expect(
+    page.getByRole('complementary', { name: 'Навигация' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Список заметок' }),
+  ).toBeVisible();
   const electronNodeVersion = await currentApp.evaluate(
     () => process.versions.node,
   );
@@ -115,6 +124,7 @@ test('launches securely, switches themes, and stays offline', async () => {
   await page.screenshot({
     path: join(screenshotsDirectory, 'desktop-light.png'),
     fullPage: true,
+    animations: 'disabled',
   });
   expect(await getCanvasColor(page)).toBe(
     toRgb(tokens.color['bg-canvas'].light),
@@ -124,6 +134,7 @@ test('launches securely, switches themes, and stays offline', async () => {
   await page.screenshot({
     path: join(screenshotsDirectory, 'desktop-dark.png'),
     fullPage: true,
+    animations: 'disabled',
   });
   expect(await getCanvasColor(page)).toBe(
     toRgb(tokens.color['bg-canvas'].dark),
@@ -138,6 +149,16 @@ test('launches securely, switches themes, and stays offline', async () => {
     nativeTheme.themeSource = 'light';
   });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  await page.getByRole('button', { name: 'Скрыть панель навигации' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Показать панель навигации' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.screenshot({
+    path: join(screenshotsDirectory, 'desktop-navigation-hidden.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
 
   const cspViolation = page.waitForEvent('console', {
     predicate: (message) =>
@@ -274,7 +295,178 @@ test('restores window bounds and backs up corrupted settings', async () => {
     JSON.parse(readFileSync(join(damagedProfile, 'settings.json'), 'utf8')),
   ).toEqual({
     theme: 'system',
+    layout: {
+      navigationWidth: 236,
+      listWidth: 300,
+      navigationVisible: true,
+      listVisible: true,
+    },
   });
+});
+
+test('persists panel widths and visibility after restart', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+
+  const result = await page.evaluate(() =>
+    window.chernovik.setLayout({
+      navigationWidth: 244,
+      listWidth: 312,
+      navigationVisible: false,
+      listVisible: true,
+    }),
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    data: {
+      layout: {
+        navigationWidth: 244,
+        listWidth: 312,
+        navigationVisible: false,
+        listVisible: true,
+      },
+    },
+  });
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  const restartedPage = await currentApp.firstWindow();
+  await expect(
+    restartedPage.getByRole('button', { name: 'Показать панель навигации' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await expect(
+    restartedPage.getByRole('button', { name: 'Скрыть список заметок' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(() =>
+      restartedPage
+        .locator('.workspace')
+        .evaluate((element) =>
+          getComputedStyle(element).getPropertyValue('--layout-list-track'),
+        ),
+    )
+    .toBe('312px');
+});
+
+test('fits the three panels at the minimum window size', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  await expect(page.locator('.editor-panel')).toBeVisible();
+
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(960, 600);
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(960);
+
+  const geometry = await page.evaluate(() => {
+    const workspace = document.querySelector('.workspace');
+    const editor = document.querySelector('.editor-panel');
+    if (!workspace || !editor) {
+      throw new Error('Workspace panels were not rendered.');
+    }
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      editorWidth: editor.getBoundingClientRect().width,
+      workspaceWidth: workspace.getBoundingClientRect().width,
+    };
+  });
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
+  expect(geometry.editorWidth).toBeGreaterThanOrEqual(400);
+  expect(geometry.workspaceWidth).toBe(960);
+});
+
+test('resizes a panel with the mouse and persists the width', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  const separator = page.getByRole('separator', {
+    name: 'Изменить ширину панели навигации',
+  });
+  const bounds = await separator.boundingBox();
+  if (!bounds) {
+    throw new Error('Navigation resize separator is not visible.');
+  }
+
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2 + 12, bounds.y + 24);
+  await page.mouse.up();
+
+  await expect(separator).toHaveAttribute('aria-valuenow', '248');
+  await expect
+    .poll(async () => {
+      const state = await page.evaluate(() => window.chernovik.getLayout());
+      return state.ok ? state.data.layout.navigationWidth : null;
+    })
+    .toBe(248);
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  await expect(
+    (await currentApp.firstWindow()).getByRole('separator', {
+      name: 'Изменить ширину панели навигации',
+    }),
+  ).toHaveAttribute('aria-valuenow', '248');
+});
+
+test('Ctrl+B toggles navigation once while search has focus', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  await page.getByRole('searchbox', { name: 'Поиск' }).focus();
+  await page.keyboard.press('Control+b');
+  await expect(
+    page.getByRole('button', { name: 'Показать панель навигации' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+Alt+b');
+  await expect(
+    page.getByRole('button', { name: 'Показать список заметок' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the View menu toggles navigation and persists the setting', async () => {
+  const profile = createProfile();
+  const app = await launchApp(profile);
+  currentApp = app;
+  const page = await app.firstWindow();
+  await page.bringToFront();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.focus(),
+  );
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        Boolean(BrowserWindow.getFocusedWindow()),
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      app.evaluate(({ Menu }) =>
+        Boolean(Menu.getApplicationMenu()?.getMenuItemById('view-navigation')),
+      ),
+    )
+    .toBe(true);
+  await app.evaluate(({ BrowserWindow, Menu }) => {
+    const window = BrowserWindow.getFocusedWindow();
+    const item = Menu.getApplicationMenu()?.getMenuItemById('view-navigation');
+    if (!window || !item) {
+      throw new Error('The View menu item is unavailable.');
+    }
+    item.click();
+  });
+  await expect(
+    page.getByRole('button', { name: 'Показать панель навигации' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+
+  await app.close();
+  currentApp = await launchApp(profile);
+  await expect(
+    (await currentApp.firstWindow()).getByRole('button', {
+      name: 'Показать панель навигации',
+    }),
+  ).toHaveAttribute('aria-pressed', 'false');
 });
 
 async function launchApp(userDataPath: string): Promise<ElectronApplication> {
@@ -346,13 +538,18 @@ async function installRequestAudit(
   mkdirSync(screenshotsDirectory, { recursive: true });
   await electronApp.evaluate(({ session }) => {
     globalThis.__chernovikExternalRequests = [];
-    session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-      const isAppRequest = details.url.startsWith('app://');
-      if (!isAppRequest) {
-        globalThis.__chernovikExternalRequests?.push(details.url);
-      }
-      callback({ cancel: !isAppRequest });
-    });
+    session.defaultSession.webRequest.onBeforeRequest(
+      (
+        details: { url: string },
+        callback: (response: { cancel: boolean }) => void,
+      ) => {
+        const isAppRequest = details.url.startsWith('app://');
+        if (!isAppRequest) {
+          globalThis.__chernovikExternalRequests?.push(details.url);
+        }
+        callback({ cancel: !isAppRequest });
+      },
+    );
   });
 }
 

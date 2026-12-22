@@ -19,6 +19,35 @@ describe('IPC schemas', () => {
     expect(schema.safeParse('sepia').success).toBe(false);
   });
 
+  it('validates layout requests and panel-toggle events', () => {
+    expect(
+      ipcContracts['layout:set'].request.safeParse({
+        layout: {
+          navigationWidth: -10,
+          listWidth: 999,
+          navigationVisible: true,
+          listVisible: false,
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      ipcContracts['layout:set'].request.safeParse({
+        layout: {
+          navigationWidth: 236,
+          listWidth: 300,
+          navigationVisible: true,
+          listVisible: true,
+          extra: true,
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      ipcContracts['layout:toggle-panel'].event.safeParse({
+        panel: 'sidebar',
+      }).success,
+    ).toBe(false);
+  });
+
   it('falls back to the system theme for unknown preload arguments', () => {
     expect(
       resolveInitialThemeArguments(
