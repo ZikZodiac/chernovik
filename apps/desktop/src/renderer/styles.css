@@ -197,7 +197,8 @@ samp {
   min-width: 0;
   align-items: center;
   gap: var(--chernovik-space-1);
-  padding: var(--chernovik-space-1);
+  padding-block: var(--chernovik-space-1);
+  padding-inline-end: 0;
   border-radius: var(--chernovik-radius-sm);
   color: var(--chernovik-text-primary);
   cursor: pointer;
@@ -205,39 +206,6 @@ samp {
     background-color var(--chernovik-motion-hover)
       var(--chernovik-motion-easing),
     color var(--chernovik-motion-hover) var(--chernovik-motion-easing);
-}
-
-.navigation-treeitem[aria-level='2']
-  > .kit-tooltip-anchor
-  > .navigation-tree-row {
-  gap: 0;
-  padding-inline-start: var(--chernovik-space-1);
-}
-
-.navigation-treeitem[aria-level='2'] .navigation-count,
-.navigation-treeitem[aria-level='2'] .navigation-updating {
-  margin-inline-start: var(--chernovik-space-1);
-}
-
-.navigation-treeitem[aria-level='3']
-  > .kit-tooltip-anchor
-  > .navigation-tree-row {
-  padding-inline-start: var(--chernovik-space-6);
-}
-
-.navigation-treeitem[aria-level='4']
-  > .kit-tooltip-anchor
-  > .navigation-tree-row {
-  padding-inline-start: var(--chernovik-space-8);
-}
-
-.navigation-treeitem[aria-level='5']
-  > .kit-tooltip-anchor
-  > .navigation-tree-row,
-.navigation-treeitem[aria-level='6']
-  > .kit-tooltip-anchor
-  > .navigation-tree-row {
-  padding-inline-start: var(--chernovik-space-10);
 }
 
 .navigation-tree-row:hover {
@@ -272,9 +240,9 @@ samp {
 .navigation-disclosure,
 .navigation-disclosure-slot {
   display: inline-flex;
-  width: var(--chernovik-space-6);
-  height: var(--chernovik-space-6);
-  flex: 0 0 var(--chernovik-space-6);
+  width: var(--chernovik-space-4);
+  height: var(--chernovik-space-4);
+  flex: 0 0 var(--chernovik-space-4);
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -328,7 +296,7 @@ samp {
 
 .navigation-row-icon {
   display: inline-flex;
-  flex: 0 0 var(--chernovik-space-6);
+  flex: 0 0 var(--chernovik-space-4);
   align-items: center;
   justify-content: center;
   color: var(--chernovik-text-secondary-strong);
