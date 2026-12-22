@@ -15,7 +15,8 @@
     "format": "prettier --write . && pnpm -r run format",
     "format:check": "prettier --check . && pnpm -r run format:check",
     "test": "pnpm -r run test",
-    "tokens:check": "pnpm --filter @chernovik/tokens check"
+    "tokens:check": "pnpm --filter @chernovik/tokens check",
+    "contrast:check": "node scripts/check-contrast.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

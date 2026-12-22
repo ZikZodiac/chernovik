@@ -3,14 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LayoutPreference } from '../../shared/ipc.js';
 import { strings } from '../../shared/strings.js';
 import {
-  defaultLayout,
   getLayoutGeometry,
   resetPanelWidth,
   resizePanel,
   type LayoutGeometry,
 } from '../../shared/layout.js';
 
-export function useLayoutState(viewportWidth: number): {
+export function useLayoutState(
+  viewportWidth: number,
+  initialLayout: LayoutPreference,
+): {
   layout: LayoutPreference;
   geometry: LayoutGeometry;
   error: string | null;
@@ -19,9 +21,9 @@ export function useLayoutState(viewportWidth: number): {
   togglePanel: (panel: 'navigation' | 'list') => void;
   resetPanel: (panel: 'navigation' | 'list') => void;
 } {
-  const [layout, setLayout] = useState<LayoutPreference>(defaultLayout);
+  const [layout, setLayout] = useState<LayoutPreference>(initialLayout);
   const [error, setError] = useState<string | null>(null);
-  const currentLayout = useRef<LayoutPreference>(defaultLayout);
+  const currentLayout = useRef<LayoutPreference>(initialLayout);
   const latestWrite = useRef(0);
 
   const applyLayout = useCallback((next: LayoutPreference): void => {

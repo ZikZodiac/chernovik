@@ -14,8 +14,10 @@ import {
   subscribeValidatedEvent,
   type EventSubscriptionPort,
 } from './validated-event.js';
+import { resolveInitialLayoutArgument } from './layout-arguments.js';
 import { resolveInitialThemeArguments } from './theme-arguments.js';
 
+const initialLayout = resolveInitialLayoutArgument(process.argv);
 const initialThemeArguments = resolveInitialThemeArguments(
   process.argv,
   window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
@@ -55,6 +57,7 @@ async function invokeValidated<
 const api: DesktopApi = Object.freeze({
   initialTheme,
   initialThemePreference,
+  initialLayout,
   getAppInfo: () =>
     invokeValidated(
       'app:getInfo',

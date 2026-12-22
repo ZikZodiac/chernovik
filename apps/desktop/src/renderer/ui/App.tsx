@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { List, PanelLeft, Plus, Search, Settings } from 'lucide-react';
 
 import type {
@@ -14,11 +8,12 @@ import type {
 } from '../../shared/ipc.js';
 import { layoutLimits } from '../../shared/layout.js';
 import { strings } from '../../shared/strings.js';
+import { ComponentCatalog } from './ComponentCatalog.js';
 import { Icon } from './Icon.js';
-import { Notice } from './Notice.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
 import { useLayoutState } from './useLayoutState.js';
+import { ToastProvider, useToast } from './kit/Toast.js';
 
 type WorkspaceStyle = CSSProperties & {
   '--layout-navigation-track': string;
@@ -36,6 +31,19 @@ interface PanelShortcut {
 const shortcutDeduplicationWindow = 100;
 
 export function App() {
+  const catalogRequested =
+    new URLSearchParams(window.location.search).get('catalog') === '1';
+  const catalogEnabled = import.meta.env.DEV || import.meta.env.MODE === 'e2e';
+
+  return (
+    <ToastProvider>
+      {catalogRequested && catalogEnabled ? <ComponentCatalog /> : <AppShell />}
+    </ToastProvider>
+  );
+}
+
+function AppShell() {
+  const catalogLinkEnabled = import.meta.env.DEV;
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [theme, setTheme] = useState<ThemePreference>(
     window.chernovik.initialThemePreference,
@@ -45,15 +53,14 @@ export function App() {
   );
   const [error, setError] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
-  const [notice, setNotice] = useState<string | null>(null);
   const [resizing, setResizing] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
+  const { showToast } = useToast();
   const searchInput = useRef<HTMLInputElement>(null);
   const editorInput = useRef<HTMLTextAreaElement>(null);
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
   const menuPanelShortcut = useRef<PanelShortcut | null>(null);
-  const layout = useLayoutState(viewportWidth);
-  const dismissNotice = useCallback(() => setNotice(null), []);
+  const layout = useLayoutState(viewportWidth, window.chernovik.initialLayout);
 
   useEffect(() => {
     const updateViewportWidth = (): void => setViewportWidth(window.innerWidth);
@@ -170,80 +177,16 @@ export function App() {
     ? strings.hideNotesList
     : strings.showNotesList;
 
-  const showNextStageNotice = (): void => setNotice(strings.nextStageNotice);
+  const showNextStageNotice = (): void => showToast(strings.nextStageNotice);
 
   return (
-    <main
+    <div
       className={`app-shell${resizing ? ' is-resizing' : ''}`}
       data-effective-theme={effectiveTheme}
     >
-      <div
-        aria-label={strings.appShellLabel}
-        className="workspace"
-        data-testid="workspace"
-        style={workspaceStyle}
-      >
-        <h1 className="visually-hidden">{strings.appTitle}</h1>
-        <aside
-          aria-hidden={!geometry.navigationVisible}
-          aria-label={strings.navigationPanelLabel}
-          className="workspace-panel navigation-panel"
-          data-visible={geometry.navigationVisible}
-          inert={!geometry.navigationVisible}
-        >
-          <h2>{strings.navigationPanelLabel}</h2>
-          <p>{strings.navigationPlaceholder}</p>
-          {appInfo ? (
-            <p className="app-version" aria-label={strings.appVersionLabel}>
-              {strings.formatAppVersion(appInfo)}
-            </p>
-          ) : null}
-        </aside>
-        <ResizeSeparator
-          panel="navigation"
-          value={geometry.navigationWidth}
-          label={strings.toggleNavigationSeparator}
-          visible={geometry.navigationSplitterVisible}
-          onResize={(width) => layout.updateDraft('navigation', width)}
-          onCommit={(width) => layout.commitWidth('navigation', width)}
-          onReset={() => layout.resetPanel('navigation')}
-          onResizeStart={() => setResizing(true)}
-          onResizeEnd={() => setResizing(false)}
-        />
-        <section
-          aria-hidden={!geometry.listVisible}
-          aria-label={strings.notesListPanelLabel}
-          className="workspace-panel notes-list-panel"
-          data-visible={geometry.listVisible}
-          inert={!geometry.listVisible}
-        >
-          <h2>{strings.notesListPanelLabel}</h2>
-          <p>{strings.notesListPlaceholder}</p>
-        </section>
-        <ResizeSeparator
-          panel="list"
-          value={geometry.listWidth}
-          label={strings.toggleListSeparator}
-          visible={geometry.listSplitterVisible}
-          onResize={(width) => layout.updateDraft('list', width)}
-          onCommit={(width) => layout.commitWidth('list', width)}
-          onReset={() => layout.resetPanel('list')}
-          onResizeStart={() => setResizing(true)}
-          onResizeEnd={() => setResizing(false)}
-        />
-        <section
-          aria-label={strings.editorPanelLabel}
-          className="workspace-panel editor-panel"
-        >
-          <textarea
-            ref={editorInput}
-            aria-label={strings.editorTextLabel}
-            className="editor-placeholder"
-            placeholder={strings.editorPlaceholder}
-            readOnly
-          />
-        </section>
-      </div>
+      <a className="skip-link" href="#main-content">
+        {strings.skipToContent}
+      </a>
 
       <header className="app-toolbar" aria-label={strings.appTitle}>
         <div className="toolbar-panel-controls">
@@ -283,6 +226,11 @@ export function App() {
         </label>
 
         <div className="toolbar-actions">
+          {catalogLinkEnabled ? (
+            <a className="dev-catalog-link" href="?catalog=1">
+              {strings.openComponentCatalog}
+            </a>
+          ) : null}
           <button
             aria-label={strings.newNote}
             className="toolbar-icon-button"
@@ -305,13 +253,85 @@ export function App() {
         </div>
       </header>
 
+      <main
+        aria-label={strings.appShellLabel}
+        className="workspace"
+        data-testid="workspace"
+        id="main-content"
+        style={workspaceStyle}
+      >
+        <h1 className="visually-hidden">{strings.appTitle}</h1>
+        {geometry.navigationVisible ? (
+          <nav
+            aria-label={strings.navigationPanelLabel}
+            className="workspace-panel navigation-panel"
+          >
+            <h2>{strings.navigationPanelLabel}</h2>
+            <p>{strings.navigationPlaceholder}</p>
+            {appInfo ? (
+              <p className="app-version" aria-label={strings.appVersionLabel}>
+                {strings.formatAppVersion(appInfo)}
+              </p>
+            ) : null}
+          </nav>
+        ) : null}
+        {geometry.navigationSplitterVisible ? (
+          <ResizeSeparator
+            panel="navigation"
+            value={geometry.navigationWidth}
+            label={strings.toggleNavigationSeparator}
+            visible
+            onResize={(width) => layout.updateDraft('navigation', width)}
+            onCommit={(width) => layout.commitWidth('navigation', width)}
+            onReset={() => layout.resetPanel('navigation')}
+            onResizeStart={() => setResizing(true)}
+            onResizeEnd={() => setResizing(false)}
+          />
+        ) : null}
+        {geometry.listVisible ? (
+          <section
+            aria-label={strings.notesListPanelLabel}
+            className="workspace-panel notes-list-panel"
+            role="region"
+          >
+            <h2>{strings.notesListPanelLabel}</h2>
+            <p>{strings.notesListPlaceholder}</p>
+          </section>
+        ) : null}
+        {geometry.listSplitterVisible ? (
+          <ResizeSeparator
+            panel="list"
+            value={geometry.listWidth}
+            label={strings.toggleListSeparator}
+            visible
+            onResize={(width) => layout.updateDraft('list', width)}
+            onCommit={(width) => layout.commitWidth('list', width)}
+            onReset={() => layout.resetPanel('list')}
+            onResizeStart={() => setResizing(true)}
+            onResizeEnd={() => setResizing(false)}
+          />
+        ) : null}
+        <section
+          aria-label={strings.editorPanelLabel}
+          className="workspace-panel editor-panel"
+          role="region"
+        >
+          <textarea
+            ref={editorInput}
+            aria-label={strings.editorTextLabel}
+            className="editor-placeholder"
+            placeholder={strings.editorPlaceholder}
+            readOnly
+          />
+        </section>
+      </main>
+
       {layout.error || error ? (
         <p className="error-message app-error" role="alert">
           {layout.error || error}
         </p>
       ) : null}
-      {notice ? <Notice message={notice} onDismiss={dismissNotice} /> : null}
-    </main>
+    </div>
   );
 }
 

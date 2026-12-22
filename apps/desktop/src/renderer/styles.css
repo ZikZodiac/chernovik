@@ -1,7 +1,10 @@
 @import '@chernovik/tokens/tokens.css';
 @import './fonts.css';
+@import './ui/kit/kit.css';
 
 :root {
+  --chernovik-focus-ring: var(--chernovik-accent-primary-text);
+  --chernovik-focus-ring-width: calc(var(--chernovik-space-1) / 2);
   color-scheme: light;
   font-family: var(--chernovik-font-sans), sans-serif;
   font-size: var(--chernovik-type-body-size);
@@ -47,11 +50,8 @@ samp {
   line-height: var(--chernovik-type-code-line-height);
 }
 
-button:focus-visible,
-.resize-separator:focus-visible,
-.search-field input:focus-visible,
-.editor-placeholder:focus-visible {
-  outline: var(--chernovik-icon-stroke-min) solid var(--chernovik-accent-solid);
+*:focus-visible {
+  outline: var(--chernovik-focus-ring-width) solid var(--chernovik-focus-ring);
   outline-offset: var(--chernovik-space-1);
 }
 
@@ -80,6 +80,22 @@ button:focus-visible,
   min-width: 0;
   overflow: hidden;
   background: var(--chernovik-bg-canvas);
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--chernovik-space-2);
+  inset-inline-start: var(--chernovik-space-2);
+  transform: translateY(-200%);
+  padding: var(--chernovik-space-2) var(--chernovik-space-3);
+  border-radius: var(--chernovik-radius-sm);
+  background: var(--chernovik-bg-surface);
+  color: var(--chernovik-text-primary);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 .workspace {

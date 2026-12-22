@@ -7,3 +7,13 @@ Desktop использует три панели: навигация (236 px п�
 Запуск разработки: `pnpm --filter @chernovik/desktop dev`.
 
 Типы Node — линия 24.x, как в Electron (Node 24.24.0 в рантайме); при обновлении Electron обновлять типы в пределах той же мажорной линии.
+
+## Компоненты и доступность
+
+Переиспользуемые Button, IconButton, Input, Tooltip, Menu, Popover, Dialog, Chip, ListItem и Toast находятся в `src/renderer/ui/kit/`. Они не вызывают IPC; сообщения приложения передаются через ToastProvider. Всплывающие элементы используют нативные возможности Chromium Electron 45, а стили — токены `@chernovik/tokens`.
+
+В dev-режиме каталог компонентов доступен по ссылке «Каталог компонентов» на верхней панели и маршруту `?catalog=1`. Он также включён в тестовую e2e-сборку, но отсутствует в production-сборке. Проверка клавиатуры, доступных имён, светлой/тёмной темы и Electron API запускается командой `pnpm --filter @chernovik/desktop e2e`.
+
+Focus ring видим на всех интерактивных элементах; клавиатурный порядок следует порядку панелей, скрытые панели исключены из DOM. Системная настройка уменьшения движения отключает анимации. Скрипт `pnpm contrast:check` проверяет WCAG-контраст токенов; его список пар и известные исключения «ждёт решения по дизайну» описаны в [ADR-0011](../../docs/adr/0011-desktop-components-and-accessibility.md).
+
+Основные локальные проверки: `pnpm --filter @chernovik/desktop test`, `pnpm --filter @chernovik/desktop e2e` и `pnpm contrast:check`.

@@ -8,7 +8,11 @@ import type { DesktopApi } from '../src/shared/ipc.js';
 import { App } from '../src/renderer/ui/App.js';
 import { defaultLayout } from '../src/shared/layout.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState({}, '', '/');
+  vi.unstubAllEnvs();
+});
 
 describe('Desktop App', () => {
   const setLayout = vi.fn<DesktopApi['setLayout']>();
@@ -23,6 +27,7 @@ describe('Desktop App', () => {
       value: {
         initialTheme: 'light',
         initialThemePreference: 'system',
+        initialLayout: defaultLayout,
         getAppInfo: vi.fn().mockResolvedValue({
           ok: true,
           data: {
@@ -91,5 +96,52 @@ describe('Desktop App', () => {
 
     await user.keyboard('{Control>}k{/Control}');
     expect(document.activeElement).toBe(search);
+  });
+
+  it('omits the navigation landmark on the first render when initially hidden', () => {
+    const hiddenLayout = { ...defaultLayout, navigationVisible: false };
+    Object.defineProperty(window, 'chernovik', {
+      configurable: true,
+      value: {
+        ...window.chernovik,
+        initialLayout: hiddenLayout,
+        getLayout: vi.fn().mockResolvedValue({
+          ok: true,
+          data: { layout: hiddenLayout },
+        }),
+      } satisfies DesktopApi,
+    });
+
+    render(<App />);
+
+    expect(screen.queryByRole('navigation', { name: 'Навигация' })).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Показать панель навигации' })
+        .getAttribute('aria-pressed'),
+    ).toBe('false');
+  });
+
+  it('does not expose the catalog route in a production build', () => {
+    window.history.pushState({}, '', '/?catalog=1');
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('MODE', 'production');
+
+    render(<App />);
+
+    expect(screen.queryByTestId('component-catalog')).toBeNull();
+    expect(screen.getByRole('banner', { name: 'Черновик' })).toBeDefined();
+  });
+
+  it('shows a catalog link only in development', () => {
+    vi.stubEnv('DEV', true);
+
+    render(<App />);
+
+    expect(
+      screen
+        .getByRole('link', { name: 'Каталог компонентов' })
+        .getAttribute('href'),
+    ).toBe('?catalog=1');
   });
 });

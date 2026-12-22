@@ -52,6 +52,7 @@ if (userDataArgument) {
 
 let mainWindow: BrowserWindow | null = null;
 let windowStateStore: WindowStateStore | null = null;
+let settingsStore: SettingsStore | null = null;
 let flushWindowState: (() => void) | null = null;
 let effectiveTheme: EffectiveTheme = 'light';
 
@@ -93,12 +94,13 @@ if (!hasSingleInstanceLock) {
 
 async function startApplication(): Promise<void> {
   app.setName(strings.appTitle);
-  const settingsStore = new SettingsStore(app.getPath('userData'));
+  const settings = new SettingsStore(app.getPath('userData'));
+  settingsStore = settings;
   windowStateStore = new WindowStateStore(app.getPath('userData'));
-  nativeTheme.themeSource = settingsStore.get().theme;
+  nativeTheme.themeSource = settings.get().theme;
   effectiveTheme = getEffectiveTheme();
 
-  registerIpcHandlers(settingsStore, windowStateStore, (theme) => {
+  registerIpcHandlers(settings, windowStateStore, (theme) => {
     nativeTheme.themeSource = theme;
     publishThemeIfChanged();
   });
@@ -118,7 +120,11 @@ async function startApplication(): Promise<void> {
 }
 
 function createMainWindow(): void {
+  const settings = settingsStore;
   const store = windowStateStore;
+  if (!settings) {
+    throw new Error('Settings storage is not initialized.');
+  }
   if (!store) {
     throw new Error('Window state storage is not initialized.');
   }
@@ -144,12 +150,17 @@ function createMainWindow(): void {
       additionalArguments: [
         `--chernovik-initial-theme=${effectiveTheme}`,
         `--chernovik-theme-preference=${nativeTheme.themeSource}`,
+        `--chernovik-layout=${Buffer.from(
+          JSON.stringify(settings.get().layout),
+          'utf8',
+        ).toString('base64url')}`,
       ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      devTools: development,
     },
   });
 
@@ -177,6 +188,16 @@ function createMainWindow(): void {
   });
   window.webContents.on('will-redirect', (event, url) => {
     if (!isTrustedUrl(url)) {
+      event.preventDefault();
+    }
+  });
+  window.webContents.on('before-input-event', (event, input) => {
+    if (
+      !development &&
+      input.type === 'keyDown' &&
+      (input.key === 'F12' ||
+        (input.control && input.shift && input.key.toLowerCase() === 'i'))
+    ) {
       event.preventDefault();
     }
   });
