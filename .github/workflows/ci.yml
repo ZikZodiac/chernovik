@@ -304,6 +304,11 @@ jobs:
       - name: Package Linux directory
         run: pnpm --filter @chernovik/desktop package:dir
 
+      - name: Configure packaged Linux sandbox helper
+        run: |
+          sudo chown root:root apps/desktop/release/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 apps/desktop/release/linux-unpacked/chrome-sandbox
+
       - name: Smoke test packaged Linux app
         env:
           PACKAGED_APP_EXECUTABLE: release/linux-unpacked/chernovik
