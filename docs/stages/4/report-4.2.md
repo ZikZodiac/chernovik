@@ -67,7 +67,11 @@ pnpm --filter @chernovik/desktop e2e
   нему, ARIA-атрибуты среднего элемента и сохранение клавиатурного фокуса.
   Benchmark 10 000 заметок прошёл: P95 обычного поиска 87,7 мс при лимите
   100 мс.
-- Android Gradle проверки не запускались: задача касается только Desktop.
+- GitHub Actions PR #30 — все проверки прошли: `android`, `ci-ok`,
+  `desktop-e2e`, `editor-e2e`, `package-linux`, `package-windows`,
+  `schema-compat-3.27` и `ts`.
+- Android Gradle команды локально не запускались: задача Desktop-only; CI job
+  `android` завершился успешно.
 
 ## Отклонения и принятые решения
 
