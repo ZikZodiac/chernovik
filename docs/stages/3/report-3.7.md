@@ -57,7 +57,8 @@ ad88244 fix(ci): preserve packaged linux sandbox helper
 - `pnpm tokens:check`, `pnpm build` — успешно.
 - `pnpm --filter @chernovik/desktop e2e` — успешно, 10/10.
 - `PACKAGED_APP_EXECUTABLE=release/linux-unpacked/chernovik pnpm --filter @chernovik/desktop package:smoke` — успешно локально; ASAR top-level: `node_modules,out,package.json`.
-- Финальный CI run [50989496772](https://github.com/ZikZodiac/chernovik/actions/runs/50989496772) — все jobs успешно: `package-linux` 46 с, `package-windows` 60 с, `ci-ok` успешно.
+- Packaging CI run [50989496772](https://github.com/ZikZodiac/chernovik/actions/runs/50989496772) — все jobs успешно: `package-linux` 46 с, `package-windows` 60 с, `ci-ok` успешно. Он подтвердил метрики пакетов, указанные ниже.
+- Финальный CI run [50990134455](https://github.com/ZikZodiac/chernovik/actions/runs/50990134455), запущенный после добавления отчёта, — все jobs успешно: `package-linux` 55 с, `package-windows` 68 с, `ci-ok` успешно.
 - Linux: распакованный каталог 294 821 911 байт; `app.asar` 7 072 217 байт.
 - Windows: распакованный каталог 382 058 068 байт; `app.asar` 7 072 217 байт.
 - На обеих платформах smoke подтвердил окно «Черновик», запрет Node execution и закрытый порт Inspector; top-level `app.asar`: `node_modules,out,package.json`.
