@@ -117,6 +117,7 @@ fi
 | `apps/android/scripts/check-no-google-in-rustore.sh`              | Успешно: `No Google dependencies found in rustoreReleaseRuntimeClasspath.`                                                         |
 | `bash scripts/schema-compat-3.27.sh`                              | Успешно: SQLite 3.27 schema/FTS checks пройдены; SQLite 3.26 ожидаемо отклоняет `remove_diacritics=2`.                             |
 | `git diff --check`                                                | Успешно.                                                                                                                           |
+| PR #25 CI                                                         | [Run 50967856127](https://github.com/ZikZodiac/chernovik/actions/runs/50967856127) успешно прошёл: все шесть jobs.                 |
 
 ## Отклонения и принятые решения
 
