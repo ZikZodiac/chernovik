@@ -1,0 +1,25 @@
+appId: app.chernovik.notes
+productName: Черновик
+executableName: chernovik
+asar: true
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+linux:
+  target:
+    - target: dir
+      arch:
+        - x64
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true

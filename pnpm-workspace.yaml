@@ -5,3 +5,5 @@ overrides:
   '@lezer/common': 1.5.7
   '@lezer/markdown': 1.6.3
   yjs: 13.6.27
+allowBuilds:
+  electron-winstaller: false

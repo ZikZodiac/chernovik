@@ -17,3 +17,14 @@ Desktop использует три панели: навигация (236 px п�
 Focus ring видим на всех интерактивных элементах; клавиатурный порядок следует порядку панелей, скрытые панели исключены из DOM. Системная настройка уменьшения движения отключает анимации. Скрипт `pnpm contrast:check` проверяет WCAG-контраст токенов; его список пар и известные исключения «ждёт решения по дизайну» описаны в [ADR-0011](../../docs/adr/0011-desktop-components-and-accessibility.md).
 
 Основные локальные проверки: `pnpm --filter @chernovik/desktop test`, `pnpm --filter @chernovik/desktop e2e` и `pnpm contrast:check`.
+
+## Упаковка для проверки
+
+Для сборки распакованного приложения на текущей платформе выполните из корня репозитория:
+
+```sh
+pnpm --filter @chernovik/desktop build
+pnpm --filter @chernovik/desktop package:dir
+```
+
+Результат находится в `apps/desktop/release/`. Сборка включает `out/**`, `package.json` и production-зависимости в `app.asar`; dev-зависимости, подписи, установщики и автообновления не включаются. Для дымовой проверки упакованного бинарника задайте `PACKAGED_APP_EXECUTABLE` как путь относительно `apps/desktop` и запустите `pnpm --filter @chernovik/desktop package:smoke`. Smoke-тест работает как чёрный ящик: Linux использует `xdotool` (и Xvfb), Windows проверяет заголовок окна процесса; затем проверяются файлы пользовательского профиля, ограничения fuses и отсутствие зависших процессов. Playwright `_electron` используется только для e2e неупакованного приложения: его Node Inspector несовместим с отключённым fuse `enableNodeCliInspectArguments`.

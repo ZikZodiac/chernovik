@@ -10,25 +10,22 @@
     "build": "pnpm --filter @chernovik/tokens build && electron-vite build",
     "build:e2e": "pnpm --filter @chernovik/tokens build && electron-vite build --mode e2e",
     "start": "pnpm run electron:install && electron-vite preview",
+    "package:dir": "electron-builder --dir --publish never",
+    "package:smoke": "node scripts/package-smoke.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.preload.json && tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
-    "lint": "eslint src test e2e electron.vite.config.ts playwright.config.ts",
-    "format": "prettier --write src test e2e *.json *.ts",
-    "format:check": "prettier --check src test e2e *.json *.ts",
+    "lint": "eslint src test e2e scripts electron.vite.config.ts playwright.config.ts",
+    "format": "prettier --write src test e2e scripts *.json *.ts *.yml",
+    "format:check": "prettier --check src test e2e scripts *.json *.ts *.yml",
     "test": "pnpm --filter @chernovik/tokens build && vitest run --config ../../vitest.config.ts --project desktop",
     "e2e": "pnpm run electron:install && pnpm run build:e2e && playwright test --config playwright.config.ts"
   },
   "dependencies": {
-    "@chernovik/tokens": "workspace:*",
-    "@fontsource-variable/inter": "5.3.2",
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "electron": "45.8.2",
-    "electron-vite": "6.0.0",
-    "lucide-react": "1.94.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@chernovik/tokens": "workspace:*",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@playwright/test": "1.66.1",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",
@@ -36,6 +33,12 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "jsdom": "31.3.0"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "jsdom": "31.3.0",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }
