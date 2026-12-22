@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
@@ -193,10 +194,7 @@ export async function initializeSqliteDatabase(
       );
     }
     if (currentVersion < INITIAL_SCHEMA_VERSION) {
-      const backupPath = `${databasePath}.bak-${currentVersion}`;
-      if (existsSync(backupPath)) {
-        throw new Error('A pre-migration database backup already exists.');
-      }
+      const backupPath = `${databasePath}.bak-${currentVersion}-${Date.now()}-${randomUUID()}`;
       const source = new DatabaseSync(databasePath, { readOnly: true });
       try {
         await backup(source, backupPath);

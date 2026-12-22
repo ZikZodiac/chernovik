@@ -20,7 +20,9 @@ import {
 import {
   applyUpdate,
   createNoteDoc,
+  encodeDiff,
   encodeFullState,
+  encodeStateVector,
   getText,
   type NoteFlags,
 } from '@chernovik/core';
@@ -573,12 +575,14 @@ test('preserves committed note updates across 50 forced process terminations', a
   }
 });
 
-test('benchmarks list and search IPC with 10,000 indexed notes', async () => {
+test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   test.setTimeout(300_000);
   currentApp = await launchApp(createProfile());
   const page = await currentApp.firstWindow();
   const batchSize = 100;
   const noteCount = 10_000;
+  let appendNoteId: string | undefined;
+  let appendDoc: ReturnType<typeof createNoteDoc> | undefined;
 
   for (let offset = 0; offset < noteCount; offset += batchSize) {
     const created = await page.evaluate(async (count) => {
@@ -592,12 +596,22 @@ test('benchmarks list and search IPC with 10,000 indexed notes', async () => {
         throw new Error(result.error.message);
       }
       const id = result.data.id;
-      const doc = createNoteDoc(
-        id,
-        `# Benchmark note ${offset + index}\n\nchernovik-benchmark-token entry ${offset + index}`,
-      );
+      const noteIndex = offset + index;
+      const content = [
+        `# Benchmark note ${noteIndex}`,
+        `chernovik-benchmark-token entry ${noteIndex}`,
+        `#bench/group-${String(noteIndex % 100).padStart(2, '0')}`,
+        ...(noteIndex % 100 === 0 ? ['rarebenchmarktoken'] : []),
+        ...(noteIndex === 0 ? ['x'.repeat(50_000)] : []),
+      ].join('\n\n');
+      const doc = createNoteDoc(id, content);
       const update = encodeFullState(doc);
-      doc.destroy();
+      if (noteIndex === 0) {
+        appendNoteId = id;
+        appendDoc = doc;
+      } else {
+        doc.destroy();
+      }
       return { id, update };
     });
     const appended = await page.evaluate(
@@ -614,8 +628,13 @@ test('benchmarks list and search IPC with 10,000 indexed notes', async () => {
     }
   }
 
+  const appendNote = appendNoteId;
+  const longNoteDoc = appendDoc;
+  if (!appendNote || !longNoteDoc) {
+    throw new Error('The benchmark did not retain its 50,000-character note.');
+  }
   const pageSizes = await page.evaluate(async () => {
-    const [list, search] = await Promise.all([
+    const [list, commonSearch, rareSearch, tagTree] = await Promise.all([
       window.chernovik.listNotes({
         filter: 'all',
         sort: 'updated',
@@ -625,54 +644,134 @@ test('benchmarks list and search IPC with 10,000 indexed notes', async () => {
         query: 'chernovik-benchmark-token',
         limit: 200,
       }),
+      window.chernovik.searchNotes({
+        query: 'rarebenchmarktoken',
+        limit: 200,
+      }),
+      window.chernovik.getTagTree(),
     ]);
     return {
       list: list.ok ? list.data.notes.length : null,
-      search: search.ok ? search.data.results.length : null,
+      commonSearch: commonSearch.ok ? commonSearch.data.results.length : null,
+      rareSearch: rareSearch.ok ? rareSearch.data.results.length : null,
+      tagRoots:
+        tagTree.ok && tagTree.data[0]?.children.length === 100
+          ? tagTree.data.length
+          : null,
     };
   });
-  expect(pageSizes).toEqual({ list: 200, search: 200 });
+  expect(pageSizes).toEqual({
+    list: 200,
+    commonSearch: 200,
+    rareSearch: 100,
+    tagRoots: 1,
+  });
 
-  const timings = await page.evaluate(async () => {
-    const measure = async (operation: () => Promise<unknown>) => {
-      const start = performance.now();
-      await operation();
-      return performance.now() - start;
-    };
-    const list: number[] = [];
-    const search: number[] = [];
-    for (let sample = 0; sample < 20; sample += 1) {
-      list.push(
-        await measure(() =>
-          window.chernovik.listNotes({
-            filter: 'all',
-            sort: 'updated',
-            limit: 200,
-          }),
-        ),
-      );
-      search.push(
-        await measure(() =>
-          window.chernovik.searchNotes({
-            query: 'chernovik-benchmark-token',
-            limit: 200,
-          }),
-        ),
-      );
-    }
-    return { list, search };
-  });
+  const appendUpdates: Uint8Array[] = [];
+  const longNoteText = longNoteDoc.getText('content');
+  for (let sample = 0; sample < 50; sample += 1) {
+    const stateVector = encodeStateVector(longNoteDoc);
+    longNoteText.insert(longNoteText.length, 'x');
+    appendUpdates.push(encodeDiff(longNoteDoc, stateVector));
+  }
+  const timings = await page.evaluate(
+    async ({ appendNote, appendUpdates }) => {
+      const measure = async (
+        operation: () => Promise<{
+          ok: boolean;
+          error?: { message: string };
+        }>,
+      ) => {
+        const start = performance.now();
+        const result = await operation();
+        const elapsed = performance.now() - start;
+        if (!result.ok) {
+          throw new Error(result.error?.message ?? 'Storage operation failed.');
+        }
+        return elapsed;
+      };
+      const list: number[] = [];
+      const commonSearch: number[] = [];
+      const rareSearch: number[] = [];
+      const tagsTree: number[] = [];
+      const appendUpdate: number[] = [];
+      for (let sample = 0; sample < 50; sample += 1) {
+        list.push(
+          await measure(() =>
+            window.chernovik.listNotes({
+              filter: 'all',
+              sort: 'updated',
+              limit: 200,
+            }),
+          ),
+        );
+        commonSearch.push(
+          await measure(() =>
+            window.chernovik.searchNotes({
+              query: 'chernovik-benchmark-token',
+              limit: 200,
+            }),
+          ),
+        );
+        rareSearch.push(
+          await measure(() =>
+            window.chernovik.searchNotes({
+              query: 'rarebenchmarktoken',
+              limit: 200,
+            }),
+          ),
+        );
+        tagsTree.push(await measure(() => window.chernovik.getTagTree()));
+        const update = appendUpdates[sample];
+        if (!update) {
+          throw new Error(`Missing appendUpdate sample ${sample}.`);
+        }
+        appendUpdate.push(
+          await measure(() =>
+            window.chernovik.appendNoteUpdate(appendNote, update),
+          ),
+        );
+      }
+      return { list, commonSearch, rareSearch, tagsTree, appendUpdate };
+    },
+    { appendNote, appendUpdates },
+  );
   const summary = {
     noteCount,
-    sampleCount: 20,
+    rareSearchResultCount: pageSizes.rareSearch,
+    longNoteCharacters: getText(longNoteDoc).length,
+    sampleCount: 50,
     listMedianMs: percentile(timings.list, 0.5),
     listP95Ms: percentile(timings.list, 0.95),
-    searchMedianMs: percentile(timings.search, 0.5),
-    searchP95Ms: percentile(timings.search, 0.95),
+    commonSearchMedianMs: percentile(timings.commonSearch, 0.5),
+    commonSearchP95Ms: percentile(timings.commonSearch, 0.95),
+    rareSearchMedianMs: percentile(timings.rareSearch, 0.5),
+    rareSearchP95Ms: percentile(timings.rareSearch, 0.95),
+    tagsTreeMedianMs: percentile(timings.tagsTree, 0.5),
+    tagsTreeP95Ms: percentile(timings.tagsTree, 0.95),
+    appendUpdateMedianMs: percentile(timings.appendUpdate, 0.5),
+    appendUpdateP95Ms: percentile(timings.appendUpdate, 0.95),
   };
   console.info(`STORAGE_BENCHMARK=${JSON.stringify(summary)}`);
-  expect(summary.listP95Ms).toBeLessThan(100);
-  expect(summary.searchP95Ms).toBeLessThan(200);
+  expect(summary.longNoteCharacters).toBeGreaterThanOrEqual(50_000);
+  expect(summary.listP95Ms).toBeLessThanOrEqual(50);
+  expect(summary.commonSearchP95Ms).toBeLessThanOrEqual(100);
+  expect(summary.rareSearchP95Ms).toBeLessThanOrEqual(100);
+  expect(summary.tagsTreeP95Ms).toBeLessThanOrEqual(100);
+  expect(summary.appendUpdateP95Ms).toBeLessThanOrEqual(50);
+  const persisted = await page.evaluate(
+    (id) => window.chernovik.openNote(id),
+    appendNote,
+  );
+  expect(persisted.ok).toBe(true);
+  if (!persisted.ok) {
+    throw new Error(persisted.error.message);
+  }
+  const persistedDoc = createNoteDoc(appendNote, '');
+  applyUpdate(persistedDoc, persisted.data.state);
+  expect(getText(persistedDoc)).toBe(getText(longNoteDoc));
+  persistedDoc.destroy();
+  longNoteDoc.destroy();
 });
 
 test('fits the three panels at the minimum window size', async () => {

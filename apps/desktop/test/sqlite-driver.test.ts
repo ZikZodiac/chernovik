@@ -1,5 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -101,7 +107,6 @@ describe('SQLite driver', () => {
   it('creates a consistent pre-migration backup before applying schema version 1', async () => {
     const directory = makeTemporaryDirectory();
     const databasePath = join(directory, 'library', 'chernovik.db');
-    const backupPath = `${databasePath}.bak-0`;
     mkdirSyncForDatabase(databasePath);
     const legacy = new DatabaseSync(databasePath);
     legacy.exec(
@@ -112,6 +117,11 @@ describe('SQLite driver', () => {
     const { driver } = await initializeSqliteDatabase(databasePath, schemaSql);
     driver.close();
 
+    const backupNames = readdirSync(dirname(databasePath)).filter((name) =>
+      name.startsWith('chernovik.db.bak-0-'),
+    );
+    expect(backupNames).toHaveLength(1);
+    const backupPath = join(dirname(databasePath), backupNames[0] ?? '');
     const backupDatabase = new DatabaseSync(backupPath, { readOnly: true });
     try {
       expect(
@@ -121,6 +131,47 @@ describe('SQLite driver', () => {
     } finally {
       backupDatabase.close();
     }
+  });
+
+  it('creates a new backup on retry after a failed migration', async () => {
+    const directory = makeTemporaryDirectory();
+    const databasePath = join(directory, 'library', 'chernovik.db');
+    mkdirSyncForDatabase(databasePath);
+    const legacy = new DatabaseSync(databasePath);
+    legacy.exec(
+      "CREATE TABLE retained_data (value TEXT); INSERT INTO retained_data VALUES ('preserved'); PRAGMA user_version = 0;",
+    );
+    legacy.close();
+
+    await expect(
+      initializeSqliteDatabase(
+        databasePath,
+        `${schemaSql}\n--#\nTHIS IS NOT VALID SQL`,
+      ),
+    ).rejects.toThrow();
+
+    const { driver } = await initializeSqliteDatabase(databasePath, schemaSql);
+    driver.close();
+
+    const backupNames = readdirSync(dirname(databasePath)).filter((name) =>
+      name.startsWith('chernovik.db.bak-0-'),
+    );
+    expect(backupNames).toHaveLength(2);
+    expect(new Set(backupNames).size).toBe(2);
+    for (const backupName of backupNames) {
+      const backupDatabase = new DatabaseSync(
+        join(dirname(databasePath), backupName),
+        { readOnly: true },
+      );
+      try {
+        expect(
+          backupDatabase.prepare('SELECT value FROM retained_data').get(),
+        ).toEqual({ value: 'preserved' });
+      } finally {
+        backupDatabase.close();
+      }
+    }
+    expect(checkDatabaseIntegrity(databasePath)).toEqual(['ok']);
   });
 
   it('refuses a newer schema without changing the database file', async () => {
