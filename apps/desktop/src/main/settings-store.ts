@@ -5,8 +5,11 @@ import { z } from 'zod';
 import { writeJsonAtomically } from './atomic-json.js';
 import {
   layoutValueSchema,
+  navigationSettingsSchema,
   themePreferenceSchema,
+  defaultNavigationSettings,
   type ThemePreference,
+  type NavigationSettings,
 } from '../shared/ipc.js';
 import {
   clampLayoutSettings,
@@ -15,13 +18,22 @@ import {
 } from '../shared/layout.js';
 
 const settingsSchema = z
-  .object({ theme: themePreferenceSchema, layout: z.unknown().optional() })
+  .object({
+    theme: themePreferenceSchema,
+    layout: z.unknown().optional(),
+    navigation: z.unknown().optional(),
+  })
   .strict();
-const defaultSettings = { theme: 'system', layout: defaultLayout } as const;
+const defaultSettings = {
+  theme: 'system',
+  layout: defaultLayout,
+  navigation: defaultNavigationSettings,
+} as const;
 
 export interface Settings {
   theme: ThemePreference;
   layout: LayoutSettings;
+  navigation: NavigationSettings;
 }
 
 export class SettingsStore {
@@ -48,6 +60,16 @@ export class SettingsStore {
     const nextSettings = {
       ...this.currentSettings,
       layout: clampLayoutSettings(layout),
+    };
+    writeJsonAtomically(this.filePath, nextSettings);
+    this.currentSettings = nextSettings;
+    return nextSettings;
+  }
+
+  setNavigation(navigation: NavigationSettings): Settings {
+    const nextSettings = {
+      ...this.currentSettings,
+      navigation: navigationSettingsSchema.parse(navigation),
     };
     writeJsonAtomically(this.filePath, nextSettings);
     this.currentSettings = nextSettings;
@@ -81,24 +103,42 @@ export class SettingsStore {
       return this.resetCorruptSettings();
     }
 
-    const { theme, layout } = parsedSettings.data;
-    if (layout === undefined) {
-      const migratedSettings = { theme, layout: defaultLayout };
-      writeJsonAtomically(this.filePath, migratedSettings);
-      return migratedSettings;
-    }
-
-    const parsedLayout = layoutValueSchema.safeParse(layout);
-    if (!parsedLayout.success) {
+    const { theme, layout, navigation } = parsedSettings.data;
+    const parsedLayout =
+      layout === undefined ? undefined : layoutValueSchema.safeParse(layout);
+    const parsedNavigation =
+      navigation === undefined
+        ? undefined
+        : navigationSettingsSchema.safeParse(
+            sanitizeNavigationSettings(navigation),
+          );
+    const invalidLayout = parsedLayout?.success === false;
+    const invalidNavigation = parsedNavigation?.success === false;
+    if (invalidLayout || invalidNavigation) {
       copyFileSync(this.filePath, `${this.filePath}.bak`);
-      const recoveredSettings = { theme, layout: defaultLayout };
-      writeJsonAtomically(this.filePath, recoveredSettings);
-      return recoveredSettings;
     }
 
-    const normalizedLayout = clampLayoutSettings(parsedLayout.data);
-    const normalizedSettings = { theme, layout: normalizedLayout };
-    if (JSON.stringify(layout) !== JSON.stringify(normalizedLayout)) {
+    const resolvedLayout =
+      parsedLayout?.success === true
+        ? clampLayoutSettings(parsedLayout.data)
+        : defaultLayout;
+    const resolvedNavigation =
+      parsedNavigation?.success === true
+        ? parsedNavigation.data
+        : defaultNavigationSettings;
+    const normalizedSettings = {
+      theme,
+      layout: resolvedLayout,
+      navigation: resolvedNavigation,
+    };
+    const shouldWrite =
+      layout === undefined ||
+      navigation === undefined ||
+      invalidLayout ||
+      invalidNavigation ||
+      JSON.stringify(layout) !== JSON.stringify(resolvedLayout) ||
+      JSON.stringify(navigation) !== JSON.stringify(resolvedNavigation);
+    if (shouldWrite) {
       writeJsonAtomically(this.filePath, normalizedSettings);
     }
     return normalizedSettings;
@@ -109,6 +149,31 @@ export class SettingsStore {
     writeJsonAtomically(this.filePath, defaultSettings);
     return defaultSettings;
   }
+}
+
+function sanitizeNavigationSettings(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value;
+  }
+
+  const record = value as Record<string, unknown>;
+  const expandedTags = record.expandedTags;
+  if (!Array.isArray(expandedTags)) {
+    return value;
+  }
+
+  return {
+    selected: record.selected,
+    notesGroupExpanded: record.notesGroupExpanded,
+    expandedTags: [
+      ...new Set(
+        expandedTags.filter(
+          (tag): tag is string =>
+            typeof tag === 'string' && tag.length > 0 && tag.length <= 512,
+        ),
+      ),
+    ].slice(0, 2000),
+  };
 }
 
 function isMissingFile(error: unknown): error is NodeJS.ErrnoException {

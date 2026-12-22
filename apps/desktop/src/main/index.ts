@@ -197,6 +197,13 @@ function createMainWindow(): void {
           JSON.stringify(settings.get().layout),
           'utf8',
         ).toString('base64url')}`,
+        `--chernovik-navigation=${Buffer.from(
+          JSON.stringify({
+            selected: settings.get().navigation.selected,
+            notesGroupExpanded: settings.get().navigation.notesGroupExpanded,
+          }),
+          'utf8',
+        ).toString('base64url')}`,
       ],
       contextIsolation: true,
       nodeIntegration: false,

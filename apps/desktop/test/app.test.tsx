@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopApi } from '../src/shared/ipc.js';
 import { App } from '../src/renderer/ui/App.js';
 import { defaultLayout } from '../src/shared/layout.js';
+import {
+  defaultNavigationSettings,
+  defaultNavigationStartup,
+} from '../src/shared/ipc.js';
 
 afterEach(() => {
   cleanup();
@@ -28,6 +32,7 @@ describe('Desktop App', () => {
         initialTheme: 'light',
         initialThemePreference: 'system',
         initialLayout: defaultLayout,
+        initialNavigation: defaultNavigationStartup,
         getAppInfo: vi.fn().mockResolvedValue({
           ok: true,
           data: {
@@ -51,6 +56,32 @@ describe('Desktop App', () => {
           data: { layout: defaultLayout },
         }),
         setLayout,
+        getNavigation: vi.fn().mockResolvedValue({
+          ok: true,
+          data: { navigation: defaultNavigationSettings },
+        }),
+        setNavigation: vi
+          .fn<DesktopApi['setNavigation']>()
+          .mockImplementation(async (navigation) => ({
+            ok: true,
+            data: { navigation },
+          })),
+        getNavigationCounts: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            counts: {
+              all: 0,
+              untagged: 0,
+              tasks: 0,
+              today: 0,
+              pinned: 0,
+              archive: 0,
+              trash: 0,
+            },
+            derivedMetadataPending: false,
+          },
+        }),
+        getTagTree: vi.fn().mockResolvedValue({ ok: true, data: [] }),
         onThemeChanged: vi.fn(() => () => undefined),
         onLayoutTogglePanel: vi.fn(() => () => undefined),
       } satisfies DesktopApi,
