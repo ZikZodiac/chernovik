@@ -414,7 +414,7 @@ function listAsarEntries(archivePath) {
   const asar = appBuilderRequire('@electron/asar');
   return asar
     .listPackage(archivePath)
-    .map((entry) => entry.replace(/^\/+/, ''));
+    .map((entry) => entry.replace(/\\/g, '/').replace(/^\/+/, ''));
 }
 
 function assertEmpty(values, description) {
