@@ -17,8 +17,8 @@ export const tokens = {
       "dark": "#EAE9E4"
     },
     "text-secondary": {
-      "light": "#85827C",
-      "dark": "#99978F"
+      "light": "#6B6862",
+      "dark": "#A3A199"
     },
     "text-secondary-strong": {
       "light": "#6D6B66",
@@ -60,12 +60,16 @@ export const tokens = {
       "light": "#E5E1DA",
       "dark": "#3A3935"
     },
+    "border-control": {
+      "light": "#85817A",
+      "dark": "#807D76"
+    },
     "text-on-accent": {
       "light": "#FFFFFF",
       "dark": "#FFFFFF"
     },
     "success": {
-      "light": "#2B8251",
+      "light": "#1E7040",
       "dark": "#55B87A"
     },
     "success-muted": {
@@ -73,7 +77,7 @@ export const tokens = {
       "dark": "#243B2F"
     },
     "warning": {
-      "light": "#A56411",
+      "light": "#8F5409",
       "dark": "#E6A94A"
     },
     "warning-muted": {
@@ -81,7 +85,7 @@ export const tokens = {
       "dark": "#44351F"
     },
     "error": {
-      "light": "#D33939",
+      "light": "#BF2F2F",
       "dark": "#F1786B"
     },
     "error-muted": {
@@ -89,7 +93,7 @@ export const tokens = {
       "dark": "#4A2929"
     },
     "info": {
-      "light": "#3679A0",
+      "light": "#2D6C92",
       "dark": "#69A8D1"
     },
     "info-muted": {

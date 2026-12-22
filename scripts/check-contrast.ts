@@ -17,8 +17,8 @@ function main(): void {
   const failures = results.filter((result) => !result.knownException);
 
   for (const result of results) {
-    const level = result.knownException ? 'ПРЕДУПРЕЖДЕНИЕ' : 'ОШИБКА';
-    const note = result.knownException ? ' — ждёт решения по дизайну' : '';
+    const level = result.knownException ? 'ИСКЛЮЧЕНИЕ' : 'ОШИБКА';
+    const note = result.exceptionReason ? ` — ${result.exceptionReason}` : '';
     console.log(`${level}: ${formatResult(result)}${note}`);
   }
 

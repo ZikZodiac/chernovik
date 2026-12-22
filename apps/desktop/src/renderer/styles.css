@@ -268,14 +268,14 @@ samp {
   align-items: center;
   gap: var(--chernovik-space-2);
   padding: var(--chernovik-space-2) var(--chernovik-space-3);
-  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-control);
   border-radius: var(--chernovik-radius-md);
   background: var(--chernovik-bg-canvas);
   color: var(--chernovik-text-secondary-strong);
 }
 
 .search-field:focus-within {
-  border-color: var(--chernovik-accent-solid);
+  border-color: var(--chernovik-focus-ring);
 }
 
 .search-field input {
