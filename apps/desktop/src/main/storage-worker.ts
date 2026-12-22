@@ -22,6 +22,7 @@ import {
   initializeSqliteDatabase,
   SqliteDriver,
 } from './sqlite-driver.js';
+import { createDerivedMetadataBackfillRunner } from './derived-metadata-backfill.js';
 import schemaSql from '../../../../packages/core/schema.sql?raw';
 import migrationSql from '../../../../packages/core/schema-v2.sql?raw';
 
@@ -41,7 +42,26 @@ let driver: SqliteDriver | undefined;
 let store: NoteStore | undefined;
 let initializationError: IpcError | undefined;
 let closed = false;
-let backfillImmediate: NodeJS.Immediate | undefined;
+const backfillRunner = createDerivedMetadataBackfillRunner({
+  runBatch: () => {
+    const noteStore = store;
+    if (!noteStore) {
+      throw new Error('Note store is not initialized.');
+    }
+    return noteStore.backfillDerivedMetadata({ batchSize: 50 });
+  },
+  onSkippedNotes: (failed) => {
+    console.warn(
+      'Derived metadata backfill could not parse notes in this batch:',
+      failed,
+    );
+  },
+  onStopped: () => {
+    console.error(
+      'Derived metadata backfill stopped after five consecutive failures; derived metadata remains pending.',
+    );
+  },
+});
 
 void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
   .then((database) => {
@@ -62,7 +82,7 @@ void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
       sqliteVersion: database.sqliteVersion,
       compileOptions: database.compileOptions,
     });
-    scheduleDerivedMetadataBackfill();
+    backfillRunner.start();
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);
@@ -261,32 +281,8 @@ function closeDatabase(): void {
     return;
   }
   closed = true;
-  if (backfillImmediate !== undefined) {
-    clearImmediate(backfillImmediate);
-    backfillImmediate = undefined;
-  }
+  backfillRunner.close();
   driver?.close();
-}
-
-function scheduleDerivedMetadataBackfill(): void {
-  if (closed || !store || backfillImmediate !== undefined) {
-    return;
-  }
-  backfillImmediate = setImmediate(() => {
-    backfillImmediate = undefined;
-    const noteStore = store;
-    if (closed || !noteStore) {
-      return;
-    }
-    try {
-      const result = noteStore.backfillDerivedMetadata({ batchSize: 50 });
-      if (result.remaining > 0) {
-        scheduleDerivedMetadataBackfill();
-      }
-    } catch {
-      console.error('Derived metadata backfill failed.');
-    }
-  });
 }
 
 function toNoteListQuery(request: ListRequest): NoteListQuery {

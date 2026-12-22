@@ -123,6 +123,7 @@ export interface NavigationCountsResult {
 
 export interface BackfillDerivedMetadataResult {
   processed: number;
+  failed: number;
   remaining: number;
 }
 
@@ -577,13 +578,23 @@ export class NoteStore {
       const update = this.driver.prepare(
         'UPDATE notes SET open_task_count = ? WHERE id = ? AND open_task_count = -1',
       );
+      let failed = 0;
       for (const { id } of rows) {
-        const doc = this.loadDoc(id);
+        const updates = this.readUpdates(id).map((row) => row.update_blob);
+        const doc = createNoteDoc(id);
+        let openTaskCount: number;
         try {
-          update.run(extractMetadata(getText(doc)).openTaskCount, id);
+          for (const updateBlob of updates) {
+            applyUpdate(doc, updateBlob);
+          }
+          openTaskCount = extractMetadata(getText(doc)).openTaskCount;
+        } catch {
+          openTaskCount = 0;
+          failed += 1;
         } finally {
           doc.destroy();
         }
+        update.run(openTaskCount, id);
       }
       const remaining =
         this.driver
@@ -591,7 +602,7 @@ export class NoteStore {
             'SELECT count(*) AS count FROM notes WHERE open_task_count = -1',
           )
           .get<{ count: number }>()?.count ?? 0;
-      return { processed: rows.length, remaining };
+      return { processed: rows.length, failed, remaining };
     });
   }
 

@@ -487,6 +487,7 @@ describe('NoteStore lists, search, and tags', () => {
       const store = new NoteStore(driver, () => 'unused', clock);
       expect(store.backfillDerivedMetadata({ batchSize: 1 })).toEqual({
         processed: 1,
+        failed: 0,
         remaining: 1,
       });
       expect(
@@ -508,6 +509,7 @@ describe('NoteStore lists, search, and tags', () => {
       const resumedStore = new NoteStore(driver, () => 'unused', clock);
       expect(resumedStore.backfillDerivedMetadata({ batchSize: 1 })).toEqual({
         processed: 1,
+        failed: 0,
         remaining: 0,
       });
       expect(
@@ -526,6 +528,79 @@ describe('NoteStore lists, search, and tags', () => {
       driver?.close();
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it('continues past malformed Yjs state and records a safe task count', () => {
+    const { driver, store } = createStore();
+    const taskId = store.createNote('- [ ] ordinary task');
+    const plainId = store.createNote('ordinary note');
+    const corruptedId = store.createNote('- [ ] corrupted task');
+    const pendingIds = [taskId, plainId, corruptedId];
+    driver
+      .prepare('UPDATE notes SET open_task_count = -1 WHERE id IN (?, ?, ?)')
+      .run(...pendingIds);
+    driver
+      .prepare('UPDATE note_updates SET update_blob = ? WHERE note_id = ?')
+      .run(Uint8Array.of(0xff), corruptedId);
+
+    expect(store.backfillDerivedMetadata({ batchSize: 10 })).toEqual({
+      processed: 3,
+      failed: 1,
+      remaining: 0,
+    });
+    expect(
+      driver
+        .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+        .get(taskId)?.open_task_count,
+    ).toBe(1);
+    expect(
+      driver
+        .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+        .get(plainId)?.open_task_count,
+    ).toBe(0);
+    expect(
+      driver
+        .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+        .get(corruptedId)?.open_task_count,
+    ).toBe(0);
+    expect(
+      store.getNavigationCounts({ today: { from: 0, to: 10_000_000_000_000 } })
+        .derivedMetadataPending,
+    ).toBe(false);
+  });
+
+  it('keeps metadata pending after a failed database write and can retry', () => {
+    const { driver, store, clock } = createStore();
+    const id = store.createNote('- [ ] retry task');
+    driver
+      .prepare('UPDATE notes SET open_task_count = -1 WHERE id = ?')
+      .run(id);
+    const faultDriver = new FaultInjectingDriver(driver, 1);
+    const retryStore = new NoteStore(faultDriver, () => 'unused', clock);
+
+    expect(() => retryStore.backfillDerivedMetadata({ batchSize: 10 })).toThrow(
+      'Injected SQL write failure',
+    );
+    expect(
+      retryStore.getNavigationCounts({
+        today: { from: 0, to: 10_000_000_000_000 },
+      }).derivedMetadataPending,
+    ).toBe(true);
+
+    expect(retryStore.backfillDerivedMetadata({ batchSize: 10 })).toEqual({
+      processed: 1,
+      failed: 0,
+      remaining: 0,
+    });
+    expect(
+      driver.prepare('SELECT open_task_count FROM notes WHERE id = ?').get(id)
+        ?.open_task_count,
+    ).toBe(1);
+    expect(
+      retryStore.getNavigationCounts({
+        today: { from: 0, to: 10_000_000_000_000 },
+      }).derivedMetadataPending,
+    ).toBe(false);
   });
 
   it('filters untagged, open tasks, pinned notes, and active date ranges', () => {

@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: готово. Фильтры и счётчики реализованы в core, миграция SQLite v2 и фоновый backfill подключены в Desktop, проверки локально и в GitHub Actions прошли.
+Статус: готово. Фильтры и счётчики реализованы в core, миграция SQLite v2 и фоновый backfill подключены в Desktop. В PR #29 добавлена устойчивость к повреждённым Yjs-состояниям и временным ошибкам базы.
 
 PR: [#29](https://github.com/ZikZodiac/chernovik/pull/29).
 
@@ -10,6 +10,7 @@ PR: [#29](https://github.com/ZikZodiac/chernovik/pull/29).
 
 - Реализованы core-фильтры `untagged`, `tasks`, `pinned`, `activeBetween` и однопроходное получение счётчиков.
 - Добавлены parser-derived `openTaskCount`, SQLite v2-миграция и возобновляемый backfill пачками по 50 записей.
+- Ошибка разбора одной заметки теперь записывает безопасный счётчик `0` и не останавливает пачку; ошибка всей пачки повторяется до пяти раз с задержкой в секунду.
 - Подключены строгие схемы Desktop IPC и канал `notes:navigationCounts`; backfill уступает очередь обычным IPC-запросам между пачками.
 - Добавлены unit, schema, IPC, E2E, migration-compatibility и interruption/resume проверки.
 - Обновлены контракты, ADR-0015, benchmark, README, план и CHANGELOG.
@@ -45,14 +46,14 @@ pnpm --filter @chernovik/desktop e2e
 pnpm --filter @chernovik/desktop package:dir
 ```
 
-Для CI: [workflow run 51009329382](https://github.com/ZikZodiac/chernovik/actions/runs/51009329382).
+CI и актуальный статус проверок: [PR #29](https://github.com/ZikZodiac/chernovik/pull/29).
 
 ## Результаты проверок
 
 Локально:
 
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm tokens:check` — успешно.
-- `pnpm test` — успешно: core 276, tokens 11, editor 130, editor-host 4, desktop 58 тестов.
+- `pnpm test` — успешно: core 278, tokens 11, editor 130, editor-host 4, desktop 60 тестов.
 - `bash scripts/schema-compat-3.27.sh` — успешно: SQLite 3.27 прошла миграцию и проверку индекса; SQLite 3.26 ожидаемо отклонила FTS-токенайзер.
 - `pnpm --filter @chernovik/desktop e2e` — 14/14 успешно. Проверены 10 000 заметок, прерывание backfill после частичной обработки, возобновление и `PRAGMA integrity_check = ok`.
 - `pnpm --filter @chernovik/desktop package:dir` — успешно.
