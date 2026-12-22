@@ -193,8 +193,19 @@ describe('NavigationPanel', () => {
     const child = screen.getByRole('treeitem', {
       name: 'Работа/Проект, 1 заметка',
     });
-    await user.click(
+    expect(
+      within(child).getByText('Проект', {
+        selector: '.navigation-row-label',
+      }),
+    ).toBeTruthy();
+    expect(child.getAttribute('aria-label')).toBe('Работа/Проект, 1 заметка');
+    expect(
       within(child).getByText('Работа/Проект', {
+        selector: '.kit-tooltip-surface',
+      }),
+    ).toBeTruthy();
+    await user.click(
+      within(child).getByText('Проект', {
         selector: '.navigation-row-label',
       }),
     );

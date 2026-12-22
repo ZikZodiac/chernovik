@@ -791,9 +791,15 @@ test('renders real navigation data and persists selection and expansion', async 
   await page
     .getByRole('button', { name: 'Развернуть тег проект/план' })
     .click();
+  const planRow = page.locator('[data-navigation-id="tag:проект/план"]');
+  await expect(planRow.locator('.navigation-row-label')).toHaveText('план');
+  await expect(planRow).toHaveAttribute('aria-label', 'проект/план, 1 заметка');
   const selectedTag = page.getByRole('treeitem', {
     name: 'проект/план/готово, 1 заметка',
   });
+  await expect(selectedTag.locator('.navigation-row-label')).toHaveText(
+    'готово',
+  );
   await selectedTag.click();
   await expect(page.locator('.navigation-selection-header h2')).toHaveText(
     'проект/план/готово',
@@ -801,12 +807,40 @@ test('renders real navigation data and persists selection and expansion', async 
   await expect(page.locator('.navigation-selection-count')).toHaveText(
     '1 заметка',
   );
+  const navigationPanel = page.locator('.navigation-panel');
+  const pinnedLabel = page.locator(
+    '[data-navigation-id="fixed:pinned"] .navigation-row-label',
+  );
+  await expect
+    .poll(() =>
+      navigationPanel.evaluate((element) =>
+        Math.round(element.getBoundingClientRect().width),
+      ),
+    )
+    .toBe(236);
+  const pinnedLabelAt236 = await pinnedLabel.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(pinnedLabelAt236.scrollWidth).toBeLessThanOrEqual(
+    pinnedLabelAt236.clientWidth,
+  );
   await page.getByRole('button', { name: 'Светлая' }).click();
   await page.screenshot({
     path: join(navigationScreenshotsDirectory, 'navigation-light-expanded.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await page.getByRole('button', { name: 'Тёмная' }).click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-dark-expanded-236.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'Светлая' }).click();
 
   await page
     .getByRole('button', {
@@ -816,14 +850,12 @@ test('renders real navigation data and persists selection and expansion', async 
   await expect(
     page.getByRole('treeitem', { name: 'Заметки, 3 заметки' }),
   ).toHaveAttribute('aria-expanded', 'false');
-  await page.evaluate(() =>
-    window.chernovik.setLayout({
-      navigationWidth: 220,
-      listWidth: 300,
-      navigationVisible: true,
-      listVisible: true,
-    }),
-  );
+  const navigationSeparator = page.getByRole('separator', {
+    name: 'Изменить ширину панели навигации',
+  });
+  await navigationSeparator.focus();
+  await page.keyboard.press('Home');
+  await expect(navigationSeparator).toHaveAttribute('aria-valuenow', '220');
   await page.getByRole('button', { name: 'Тёмная' }).click();
   await page.screenshot({
     path: join(
@@ -842,6 +874,29 @@ test('renders real navigation data and persists selection and expansion', async 
     path: join(
       navigationScreenshotsDirectory,
       'navigation-dark-expanded-220.png',
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await expect
+    .poll(() =>
+      navigationPanel.evaluate((element) =>
+        Math.round(element.getBoundingClientRect().width),
+      ),
+    )
+    .toBe(220);
+  const pinnedLabelAt220 = await pinnedLabel.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(pinnedLabelAt220.scrollWidth).toBeLessThanOrEqual(
+    pinnedLabelAt220.clientWidth,
+  );
+  await page.getByRole('button', { name: 'Светлая' }).click();
+  await page.screenshot({
+    path: join(
+      navigationScreenshotsDirectory,
+      'navigation-light-expanded-220.png',
     ),
     fullPage: true,
     animations: 'disabled',

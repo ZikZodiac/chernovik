@@ -49,6 +49,7 @@ interface NavigationPanelProps {
 interface TreeRow {
   id: string;
   label: string;
+  displayLabel?: string;
   icon: LucideIcon;
   level: number;
   position: number;
@@ -613,7 +614,9 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
           <span className="navigation-row-icon">
             <Icon icon={row.icon} size="small" />
           </span>
-          <span className="navigation-row-label">{row.label}</span>
+          <span className="navigation-row-label">
+            {row.displayLabel ?? row.label}
+          </span>
           {row.pending && derivedMetadataPending ? (
             <span
               aria-label={strings.navigationUpdated}
@@ -699,6 +702,7 @@ function buildTagRows(nodes: readonly TagTreeNode[]): TreeRow[] {
     currentNodes.map((node, index) => ({
       id: `tag:${node.key}`,
       label: node.displayName,
+      displayLabel: node.displayName.split('/').at(-1) ?? node.displayName,
       icon: Hash,
       level,
       position: isRoot ? index + 4 : index + 1,
