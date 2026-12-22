@@ -3,12 +3,26 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { writeJsonAtomically } from './atomic-json.js';
-import { themePreferenceSchema, type ThemePreference } from '../shared/ipc.js';
+import {
+  layoutValueSchema,
+  themePreferenceSchema,
+  type ThemePreference,
+} from '../shared/ipc.js';
+import {
+  clampLayoutSettings,
+  defaultLayout,
+  type LayoutSettings,
+} from '../shared/layout.js';
 
-const settingsSchema = z.object({ theme: themePreferenceSchema }).strict();
-const defaultSettings = { theme: 'system' } as const;
+const settingsSchema = z
+  .object({ theme: themePreferenceSchema, layout: z.unknown().optional() })
+  .strict();
+const defaultSettings = { theme: 'system', layout: defaultLayout } as const;
 
-export type Settings = z.infer<typeof settingsSchema>;
+export interface Settings {
+  theme: ThemePreference;
+  layout: LayoutSettings;
+}
 
 export class SettingsStore {
   private readonly filePath: string;
@@ -24,7 +38,17 @@ export class SettingsStore {
   }
 
   setTheme(theme: ThemePreference): Settings {
-    const nextSettings = settingsSchema.parse({ theme });
+    const nextSettings = { ...this.currentSettings, theme };
+    writeJsonAtomically(this.filePath, nextSettings);
+    this.currentSettings = nextSettings;
+    return nextSettings;
+  }
+
+  setLayout(layout: LayoutSettings): Settings {
+    const nextSettings = {
+      ...this.currentSettings,
+      layout: clampLayoutSettings(layout),
+    };
     writeJsonAtomically(this.filePath, nextSettings);
     this.currentSettings = nextSettings;
     return nextSettings;
@@ -52,10 +76,31 @@ export class SettingsStore {
     }
 
     const parsedSettings = settingsSchema.safeParse(parsedJson);
-    if (parsedSettings.success) {
-      return parsedSettings.data;
+    if (!parsedSettings.success) {
+      return this.resetCorruptSettings();
     }
-    return this.resetCorruptSettings();
+
+    const { theme, layout } = parsedSettings.data;
+    if (layout === undefined) {
+      const migratedSettings = { theme, layout: defaultLayout };
+      writeJsonAtomically(this.filePath, migratedSettings);
+      return migratedSettings;
+    }
+
+    const parsedLayout = layoutValueSchema.safeParse(layout);
+    if (!parsedLayout.success) {
+      copyFileSync(this.filePath, `${this.filePath}.bak`);
+      const recoveredSettings = { theme, layout: defaultLayout };
+      writeJsonAtomically(this.filePath, recoveredSettings);
+      return recoveredSettings;
+    }
+
+    const normalizedLayout = clampLayoutSettings(parsedLayout.data);
+    const normalizedSettings = { theme, layout: normalizedLayout };
+    if (JSON.stringify(layout) !== JSON.stringify(normalizedLayout)) {
+      writeJsonAtomically(this.filePath, normalizedSettings);
+    }
+    return normalizedSettings;
   }
 
   private resetCorruptSettings(): Settings {

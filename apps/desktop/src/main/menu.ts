@@ -1,6 +1,7 @@
 import { app, Menu, type MenuItemConstructorOptions } from 'electron';
 
 import { strings } from '../shared/strings.js';
+import { sendLayoutTogglePanel } from './ipc-handlers.js';
 
 export function installApplicationMenu(development: boolean): void {
   const viewMenu: MenuItemConstructorOptions[] = [
@@ -13,6 +14,19 @@ export function installApplicationMenu(development: boolean): void {
     { role: 'zoomOut' },
     { type: 'separator' },
     { role: 'togglefullscreen' },
+    { type: 'separator' },
+    {
+      id: 'view-navigation',
+      label: strings.menuNavigation,
+      accelerator: 'CmdOrCtrl+B',
+      click: () => sendLayoutTogglePanel('navigation'),
+    },
+    {
+      id: 'view-list',
+      label: strings.menuNotesList,
+      accelerator: 'CmdOrCtrl+Alt+B',
+      click: () => sendLayoutTogglePanel('list'),
+    },
   ];
 
   const template: MenuItemConstructorOptions[] = [

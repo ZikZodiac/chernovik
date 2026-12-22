@@ -13,7 +13,7 @@
     "lint": "eslint src test e2e electron.vite.config.ts playwright.config.ts",
     "format": "prettier --write src test e2e *.json *.ts",
     "format:check": "prettier --check src test e2e *.json *.ts",
-    "test": "vitest run --config ../../vitest.config.ts --project desktop",
+    "test": "pnpm --filter @chernovik/tokens build && vitest run --config ../../vitest.config.ts --project desktop",
     "e2e": "pnpm run electron:install && pnpm run build && playwright test --config playwright.config.ts"
   },
   "dependencies": {
