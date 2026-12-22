@@ -112,6 +112,16 @@ describe('NoteListPanel', () => {
     expect(title.classList.contains('is-untitled')).toBe(true);
   });
 
+  it('shows only the last tag path segment and keeps the full path accessible', () => {
+    const note = makeNote(0);
+    note.tags = [{ key: 'проект/план', displayName: 'проект/план' }];
+    renderPanel([note]);
+
+    const chip = screen.getByRole('img', { name: 'проект/план' });
+    expect(chip.textContent).toBe('план');
+    expect(chip.getAttribute('title')).toBe('проект/план');
+  });
+
   it('keeps the focused option mounted while scrolling and supports list keyboard selection', async () => {
     const user = userEvent.setup();
     const notes = Array.from({ length: 100 }, (_, index) => makeNote(index));

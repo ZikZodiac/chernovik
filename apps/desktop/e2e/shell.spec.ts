@@ -1386,12 +1386,26 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     'true',
   );
   await page.getByRole('button', { name: 'Светлая' }).click();
+  await waitForSelectedTitleTransition(page);
+  const lightTitleContrast = await getSelectedTitleContrast(page);
+  expect(
+    lightTitleContrast.ratio,
+    JSON.stringify(lightTitleContrast),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(lightTitleContrast.fontWeight).toBe('600');
   await page.screenshot({
     path: join(screenshotsDirectory, 'note-list-light.png'),
     fullPage: true,
     animations: 'disabled',
   });
   await page.getByRole('button', { name: 'Тёмная' }).click();
+  await waitForSelectedTitleTransition(page);
+  const darkTitleContrast = await getSelectedTitleContrast(page);
+  expect(
+    darkTitleContrast.ratio,
+    JSON.stringify(darkTitleContrast),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(darkTitleContrast.fontWeight).toBe('600');
   await page.screenshot({
     path: join(screenshotsDirectory, 'note-list-dark.png'),
     fullPage: true,
@@ -2499,6 +2513,54 @@ function getElectronEnvironment(): Record<string, string> {
   return environment;
 }
 
+async function getSelectedTitleContrast(page: Page): Promise<{
+  backgroundColor: string;
+  rowClassName: string;
+  titleText: string;
+  fontWeight: string;
+  foregroundColor: string;
+  ratio: number;
+}> {
+  return page
+    .locator('.note-list-option.is-selected .note-list-title')
+    .evaluate((title) => {
+      const row = title.closest<HTMLElement>('.note-list-option');
+      if (!row) {
+        throw new Error('The selected note title has no list row.');
+      }
+
+      const parseColor = (value: string): [number, number, number] => {
+        const values = value.match(/[\d.]+/gu)?.map(Number);
+        if (!values || values.length < 3) {
+          throw new Error(`Unsupported computed color: ${value}`);
+        }
+        return [values[0]!, values[1]!, values[2]!];
+      };
+      const luminance = (color: [number, number, number]): number => {
+        const channels = color.map((value) => value / 255);
+        const linear = channels.map((value) =>
+          value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+      };
+      const foreground = luminance(parseColor(getComputedStyle(title).color));
+      const background = luminance(
+        parseColor(getComputedStyle(row).backgroundColor),
+      );
+      const ratio =
+        (Math.max(foreground, background) + 0.05) /
+        (Math.min(foreground, background) + 0.05);
+      return {
+        backgroundColor: getComputedStyle(row).backgroundColor,
+        rowClassName: row.className,
+        titleText: title.textContent ?? '',
+        fontWeight: getComputedStyle(title).fontWeight,
+        foregroundColor: getComputedStyle(title).color,
+        ratio,
+      };
+    });
+}
+
 function createProfile(): string {
   const directory = mkdtempSync(join(tmpdir(), 'chernovik-e2e-'));
   profileDirectories.push(directory);
@@ -2781,6 +2843,16 @@ async function setTheme(page: Page, label: string): Promise<void> {
     'data-theme',
     label === 'Тёмная' ? 'dark' : 'light',
   );
+}
+
+async function waitForSelectedTitleTransition(page: Page): Promise<void> {
+  await page.locator('.note-list-option.is-selected').evaluate(async (row) => {
+    await Promise.all(
+      row
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished),
+    );
+  });
 }
 
 async function getCanvasColor(page: Page): Promise<string> {

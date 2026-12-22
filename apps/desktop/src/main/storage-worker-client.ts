@@ -85,9 +85,32 @@ export class StorageWorkerClient {
 
   async close(timeoutMs = 2_800): Promise<void> {
     this.shuttingDown = true;
-    await this.waitUntilReady();
+    const deadline = Date.now() + timeoutMs;
+    let readyTimer: NodeJS.Timeout | undefined;
+    const ready = await Promise.race([
+      this.waitUntilReady().then(() => true),
+      new Promise<boolean>((resolve) => {
+        readyTimer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+    if (readyTimer !== undefined) {
+      clearTimeout(readyTimer);
+    }
+    if (!ready) {
+      const worker = this.worker;
+      if (worker) {
+        void worker.terminate();
+      }
+      return;
+    }
+
     const worker = this.worker;
     if (!worker) {
+      return;
+    }
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      void worker.terminate();
       return;
     }
 
@@ -97,7 +120,7 @@ export class StorageWorkerClient {
         this.pending.delete(requestId);
         void worker.terminate();
         resolve();
-      }, timeoutMs);
+      }, remainingMs);
       this.pending.set(requestId, {
         resolve: () => {
           clearTimeout(timer);

@@ -476,7 +476,7 @@ samp {
   min-width: 0;
   overflow: hidden;
   font-size: var(--chernovik-type-body-small-size);
-  font-weight: var(--chernovik-type-body-small-weight);
+  font-weight: var(--chernovik-type-h3-weight);
   line-height: var(--chernovik-type-body-small-line-height);
   text-overflow: ellipsis;
   white-space: nowrap;

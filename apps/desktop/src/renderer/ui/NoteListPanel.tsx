@@ -597,9 +597,22 @@ const NoteListRow = memo(function NoteListRow({
             {formatNoteDate(note, sort)}
           </time>
           <span aria-label={strings.noteTags} className="note-list-tags">
-            {note.tags.slice(0, 3).map((tag) => (
-              <Chip key={tag.key} label={tag.displayName} />
-            ))}
+            {note.tags.slice(0, 3).map((tag) => {
+              const separatorIndex = tag.displayName.lastIndexOf('/');
+              const label =
+                separatorIndex < 0
+                  ? tag.displayName
+                  : tag.displayName.slice(separatorIndex + 1) ||
+                    tag.displayName;
+              return (
+                <Chip
+                  ariaLabel={tag.displayName}
+                  key={tag.key}
+                  label={label}
+                  title={tag.displayName}
+                />
+              );
+            })}
             {Math.max((note.tagCount ?? note.tags.length) - 3, 0) > 0 ? (
               <span className="note-list-tag-overflow">
                 +{(note.tagCount ?? note.tags.length) - 3}
