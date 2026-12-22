@@ -72,7 +72,15 @@ export interface NoteFlags {
 }
 
 export type NoteListFilter =
-  'all' | 'favorite' | 'archive' | 'trash' | { tag: string };
+  | 'all'
+  | 'favorite'
+  | 'archive'
+  | 'trash'
+  | 'untagged'
+  | 'tasks'
+  | 'pinned'
+  | { tag: string }
+  | { activeBetween: { from: number; to: number } };
 
 export type NoteSortOrder = 'title' | 'created' | 'updated';
 
@@ -95,6 +103,31 @@ export interface NoteListQuery {
 export interface NoteListPage {
   notes: NoteRecord[];
   nextCursor?: NoteListCursor;
+  derivedMetadataPending: boolean;
+}
+
+export interface NavigationCounts {
+  all: number;
+  untagged: number;
+  tasks: number;
+  today: number;
+  pinned: number;
+  archive: number;
+  trash: number;
+}
+
+export interface NavigationCountsResult {
+  counts: NavigationCounts;
+  derivedMetadataPending: boolean;
+}
+
+export interface BackfillDerivedMetadataResult {
+  processed: number;
+  remaining: number;
+}
+
+export interface NavigationCountsOptions {
+  today: { from: number; to: number };
 }
 
 export interface SearchOptions {
@@ -199,8 +232,8 @@ export class NoteStore {
         .prepare(
           `INSERT INTO notes (
             id, title, title_key, excerpt, created_at, updated_at,
-            search_title, search_text, search_tags
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            search_title, search_text, search_tags, open_task_count
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -212,6 +245,7 @@ export class NoteStore {
           metadata.searchTitle,
           metadata.searchText,
           metadata.searchTags,
+          metadata.openTaskCount,
         );
       this.driver
         .prepare(
@@ -298,6 +332,8 @@ export class NoteStore {
         this.saveMetadata(id, metadata, options.touch !== false);
         this.replaceTags(id, metadata);
         this.replaceLinks(id, metadata);
+      } else if (this.isDerivedMetadataPending(id)) {
+        this.saveOpenTaskCount(id, extractMetadata(nextText).openTaskCount);
       }
 
       this.compactWhenNeeded(id);
@@ -451,16 +487,124 @@ export class NoteStore {
     return {
       notes,
       ...(nextCursor === undefined ? {} : { nextCursor }),
+      derivedMetadataPending: this.hasPendingDerivedMetadata(),
     };
+  }
+
+  getNavigationCounts(
+    options: NavigationCountsOptions,
+  ): NavigationCountsResult {
+    validateActiveBetween(options.today);
+    const row = this.driver
+      .prepare(
+        `SELECT
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 0
+                      THEN 1 END) AS all_count,
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 0
+                           AND NOT EXISTS (
+                             SELECT 1 FROM note_tags
+                             WHERE note_tags.note_id = notes.id
+                           )
+                      THEN 1 END) AS untagged_count,
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 0
+                           AND open_task_count > 0
+                      THEN 1 END) AS tasks_count,
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 0
+                           AND ((created_at >= ? AND created_at < ?)
+                             OR (updated_at >= ? AND updated_at < ?))
+                      THEN 1 END) AS today_count,
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 0
+                           AND is_pinned = 1
+                      THEN 1 END) AS pinned_count,
+           COUNT(CASE WHEN trashed_at IS NULL AND is_archived = 1
+                      THEN 1 END) AS archive_count,
+           COUNT(CASE WHEN trashed_at IS NOT NULL
+                      THEN 1 END) AS trash_count,
+           COUNT(CASE WHEN open_task_count = -1 THEN 1 END) AS pending_count
+         FROM notes`,
+      )
+      .get<{
+        all_count: number;
+        untagged_count: number;
+        tasks_count: number;
+        today_count: number;
+        pinned_count: number;
+        archive_count: number;
+        trash_count: number;
+        pending_count: number;
+      }>(
+        options.today.from,
+        options.today.to,
+        options.today.from,
+        options.today.to,
+      );
+    if (row === undefined) {
+      throw new Error('Unable to read navigation counts.');
+    }
+    return {
+      counts: {
+        all: row.all_count,
+        untagged: row.untagged_count,
+        tasks: row.tasks_count,
+        today: row.today_count,
+        pinned: row.pinned_count,
+        archive: row.archive_count,
+        trash: row.trash_count,
+      },
+      derivedMetadataPending: row.pending_count > 0,
+    };
+  }
+
+  backfillDerivedMetadata({
+    batchSize,
+  }: {
+    batchSize: number;
+  }): BackfillDerivedMetadataResult {
+    if (!Number.isSafeInteger(batchSize) || batchSize <= 0) {
+      throw new RangeError(
+        'Backfill batch size must be a positive safe integer.',
+      );
+    }
+    return this.driver.transaction(() => {
+      const rows = this.driver
+        .prepare(
+          `SELECT id FROM notes
+           WHERE open_task_count = -1
+           ORDER BY fts_id
+           LIMIT ?`,
+        )
+        .all<{ id: string }>(batchSize);
+      const update = this.driver.prepare(
+        'UPDATE notes SET open_task_count = ? WHERE id = ? AND open_task_count = -1',
+      );
+      for (const { id } of rows) {
+        const doc = this.loadDoc(id);
+        try {
+          update.run(extractMetadata(getText(doc)).openTaskCount, id);
+        } finally {
+          doc.destroy();
+        }
+      }
+      const remaining =
+        this.driver
+          .prepare(
+            'SELECT count(*) AS count FROM notes WHERE open_task_count = -1',
+          )
+          .get<{ count: number }>()?.count ?? 0;
+      return { processed: rows.length, remaining };
+    });
   }
 
   search(text: string, options: SearchOptions = {}): SearchResult[] {
     const limit = validateLimit(options.limit);
+    const filter = options.filter ?? 'all';
+    if (typeof filter !== 'string' && 'activeBetween' in filter) {
+      validateActiveBetween(filter.activeBetween);
+    }
     const match = createMatchExpression(text, options.prefix ?? false);
     if (match === undefined) {
       return [];
     }
-    const filter = options.filter ?? 'all';
     const where: string[] = ['notes_fts MATCH ?'];
     const parameters: unknown[] = [match];
     addFilterConditions(filter, where, parameters, 'n');
@@ -954,6 +1098,7 @@ export class NoteStore {
         `UPDATE notes SET
            title = ?, title_key = ?, excerpt = ?,
            search_title = ?, search_text = ?, search_tags = ?,
+           open_task_count = ?,
            updated_at = CASE WHEN ? THEN ? ELSE updated_at END
          WHERE id = ?`,
       )
@@ -964,10 +1109,33 @@ export class NoteStore {
         metadata.searchTitle,
         metadata.searchText,
         metadata.searchTags,
+        metadata.openTaskCount,
         touch ? 1 : 0,
         timestamp,
         id,
       );
+  }
+
+  private saveOpenTaskCount(id: string, openTaskCount: number): void {
+    this.driver
+      .prepare('UPDATE notes SET open_task_count = ? WHERE id = ?')
+      .run(openTaskCount, id);
+  }
+
+  private hasPendingDerivedMetadata(): boolean {
+    return (
+      this.driver
+        .prepare('SELECT 1 FROM notes WHERE open_task_count = -1 LIMIT 1')
+        .get() !== undefined
+    );
+  }
+
+  private isDerivedMetadataPending(id: string): boolean {
+    return (
+      this.driver
+        .prepare('SELECT 1 FROM notes WHERE id = ? AND open_task_count = -1')
+        .get(id) !== undefined
+    );
   }
 
   private replaceTags(id: string, metadata: NoteMetadata): void {
@@ -1093,9 +1261,14 @@ export class NoteStore {
 }
 
 function getFilterKey(filter: NoteListFilter): string {
-  return typeof filter === 'string'
-    ? filter
-    : `tag:${normalizeKey(filter.tag.replace(/^#/u, ''))}`;
+  if (typeof filter === 'string') {
+    return filter;
+  }
+  if ('tag' in filter) {
+    return `tag:${normalizeKey(filter.tag.replace(/^#/u, ''))}`;
+  }
+  validateActiveBetween(filter.activeBetween);
+  return `activeBetween:${filter.activeBetween.from}:${filter.activeBetween.to}`;
 }
 
 function addFilterConditions(
@@ -1116,6 +1289,29 @@ function addFilterConditions(
           `${alias}.is_favorite = 1`,
         );
         return;
+      case 'untagged':
+        where.push(
+          `${alias}.trashed_at IS NULL`,
+          `${alias}.is_archived = 0`,
+          `NOT EXISTS (
+            SELECT 1 FROM note_tags AS nt WHERE nt.note_id = ${alias}.id
+          )`,
+        );
+        return;
+      case 'tasks':
+        where.push(
+          `${alias}.trashed_at IS NULL`,
+          `${alias}.is_archived = 0`,
+          `${alias}.open_task_count > 0`,
+        );
+        return;
+      case 'pinned':
+        where.push(
+          `${alias}.trashed_at IS NULL`,
+          `${alias}.is_archived = 0`,
+          `${alias}.is_pinned = 1`,
+        );
+        return;
       case 'archive':
         where.push(`${alias}.trashed_at IS NULL`, `${alias}.is_archived = 1`);
         return;
@@ -1125,6 +1321,23 @@ function addFilterConditions(
       default:
         throw new Error(`Unknown note filter: ${filter satisfies never}`);
     }
+  }
+
+  if (!('tag' in filter)) {
+    validateActiveBetween(filter.activeBetween);
+    where.push(
+      `${alias}.trashed_at IS NULL`,
+      `${alias}.is_archived = 0`,
+      `((${alias}.created_at >= ? AND ${alias}.created_at < ?)
+        OR (${alias}.updated_at >= ? AND ${alias}.updated_at < ?))`,
+    );
+    parameters.push(
+      filter.activeBetween.from,
+      filter.activeBetween.to,
+      filter.activeBetween.from,
+      filter.activeBetween.to,
+    );
+    return;
   }
 
   const tagKey = normalizeKey(filter.tag.replace(/^#/u, ''));
@@ -1141,6 +1354,20 @@ function addFilterConditions(
      )`,
   );
   parameters.push(tagKey, tagKey, tagKey);
+}
+
+function validateActiveBetween(range: { from: number; to: number }): void {
+  if (
+    !Number.isSafeInteger(range.from) ||
+    range.from < 0 ||
+    !Number.isSafeInteger(range.to) ||
+    range.to < 0 ||
+    range.from >= range.to
+  ) {
+    throw new RangeError(
+      'Active date range must contain increasing non-negative safe integers.',
+    );
+  }
 }
 
 function addCursorCondition(

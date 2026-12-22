@@ -8,6 +8,7 @@ export const storageChannels = [
   'notes:appendUpdate',
   'notes:list',
   'notes:search',
+  'notes:navigationCounts',
   'notes:setFlag',
   'notes:trash',
   'notes:restore',

@@ -25,3 +25,44 @@ STORAGE_BENCHMARK={"noteCount":10000,"rareSearchResultCount":100,"longNoteCharac
 Команда: `pnpm --filter @chernovik/desktop e2e` — успешно, 13/13; benchmark завершился за 12,2 с. В этом же запуске тест долговечности выполнил 50 циклов подтверждённой IPC-записи, принудительного `SIGKILL` процесса Electron и повторного чтения; 50/50 записей восстановлены.
 
 Все пять метрик ниже целевого P95. Результат характеризует один локальный прогон Linux, не заменяет измерения Windows и не является гарантией для других устройств или библиотек.
+
+## Результат 4.2a — фильтры навигации и backfill
+
+Измерение выполнено на той же Linux-машине и Electron/SQLite среде через
+preload IPC. Набор из 10 000 заметок содержал 100 открытых задач, 100
+закреплённых заметок и одну заметку без реального тега (текст `#...` внутри
+inline-кода тегом не считается). После создания всех данных выполнено по 50
+последовательных измерений каждой операции; P95 рассчитан ближайшим рангом.
+Диапазон `activeBetween` и границы `today` включали все созданные заметки.
+
+| Операция                                         |     P95 |     Цель | Результат |
+| ------------------------------------------------ | ------: | -------: | --------- |
+| `notes:navigationCounts`                         |  7,8 мс |  ≤ 50 мс | Пройдено  |
+| Список `untagged`                                |  8,2 мс |  ≤ 50 мс | Пройдено  |
+| Список `tasks`                                   |  2,7 мс |  ≤ 50 мс | Пройдено  |
+| Список `activeBetween`                           |  3,6 мс |  ≤ 50 мс | Пройдено  |
+| Список `pinned`                                  |  3,0 мс |  ≤ 50 мс | Пройдено  |
+| Поиск `chernovik-benchmark-token` внутри `tasks` | 12,0 мс | ≤ 100 мс | Пройдено  |
+
+Для проверки фоновой работы все 10 000 производных значений переведены в
+состояние `-1`. Worker начал обработку, после фиксации 900 строк процесс
+Electron был принудительно завершён. База прошла `PRAGMA integrity_check`,
+после повторного открытия обработка завершилась: `tasks` снова содержал 100
+заметок, `derivedMetadataPending` стал `false`. Полное измеренное время двух
+запусков (первый запуск до прерывания плюс продолжение после открытия) — 1 539
+мс; в продолжении осталось 9 100 заметок. Во время продолжения выполнено 39
+запросов при `derivedMetadataPending = true`: максимальный ответ
+`notes:navigationCounts` — 31,9 мс, `notes:appendUpdate` — 55,9 мс. Цель
+задержки запроса во время пересчёта ≤ 100 мс выполнена.
+
+Точный вывод измерений:
+
+```text
+STORAGE_BENCHMARK={"noteCount":10000,"rareSearchResultCount":100,"longNoteCharacters":50164,"sampleCount":50,"listMedianMs":2.6,"listP95Ms":4.8,"commonSearchMedianMs":46.7,"commonSearchP95Ms":63.9,"rareSearchMedianMs":2.5,"rareSearchP95Ms":4,"tagsTreeMedianMs":13,"tagsTreeP95Ms":20.4,"appendUpdateMedianMs":6.9,"appendUpdateP95Ms":15.4,"navigationCountsMedianMs":5.1,"navigationCountsP95Ms":7.8,"untaggedListP95Ms":8.2,"tasksListP95Ms":2.7,"activeBetweenListP95Ms":3.6,"pinnedListP95Ms":3,"filteredSearchP95Ms":12}
+DERIVED_METADATA_BACKFILL={"noteCount":10000,"durationMs":1539,"partialDurationMs":386,"resumedDurationMs":1153,"maxIpcMs":31.899999998509884,"appendUpdateMs":55.900000002235174,"samplesWhilePending":39,"interruptedAfterProcessed":900}
+```
+
+Команда `pnpm --filter @chernovik/desktop e2e` завершилась успешно: 14/14
+тестов, включая реальные preload-вызовы, 10 000 заметок, прерывание и
+возобновление пересчёта. Это один локальный Linux-прогон; результаты Windows и
+других устройств требуют отдельного измерения.

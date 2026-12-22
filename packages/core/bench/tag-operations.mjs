@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   createNoteDoc,
+  createSqlMigration,
   encodeFullState,
   extractMetadata,
   NoteStore,
@@ -74,10 +75,14 @@ class BenchSqliteDriver {
 const noteCount = 10_000;
 const taggedCount = 1_000;
 const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const schemaV2Migration = createSqlMigration(
+  2,
+  readFileSync(new URL('../schema-v2.sql', import.meta.url), 'utf8'),
+);
 const driver = new BenchSqliteDriver(':memory:');
 
 try {
-  openDatabase(driver, schema);
+  openDatabase(driver, schema, [schemaV2Migration]);
   const insertNote = driver.prepare(
     `INSERT INTO notes (
        id, title, title_key, excerpt, created_at, updated_at,

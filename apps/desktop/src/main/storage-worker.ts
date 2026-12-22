@@ -23,6 +23,7 @@ import {
   SqliteDriver,
 } from './sqlite-driver.js';
 import schemaSql from '../../../../packages/core/schema.sql?raw';
+import migrationSql from '../../../../packages/core/schema-v2.sql?raw';
 
 const port = requireParentPort();
 
@@ -40,8 +41,9 @@ let driver: SqliteDriver | undefined;
 let store: NoteStore | undefined;
 let initializationError: IpcError | undefined;
 let closed = false;
+let backfillImmediate: NodeJS.Immediate | undefined;
 
-void initializeSqliteDatabase(databasePath, schemaSql)
+void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
   .then((database) => {
     driver = database.driver;
     store = new NoteStore(driver, createId, clock);
@@ -60,6 +62,7 @@ void initializeSqliteDatabase(databasePath, schemaSql)
       sqliteVersion: database.sqliteVersion,
       compileOptions: database.compileOptions,
     });
+    scheduleDerivedMetadataBackfill();
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);
@@ -174,6 +177,10 @@ function performOperation(
         ipcContracts[channel].request.parse(untrustedRequest);
       return { results: noteStore.search(query, toSearchOptions(options)) };
     }
+    case 'notes:navigationCounts': {
+      const request = ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.getNavigationCounts(request);
+    }
     case 'notes:setFlag': {
       const { id, flag, value } =
         ipcContracts[channel].request.parse(untrustedRequest);
@@ -254,7 +261,32 @@ function closeDatabase(): void {
     return;
   }
   closed = true;
+  if (backfillImmediate !== undefined) {
+    clearImmediate(backfillImmediate);
+    backfillImmediate = undefined;
+  }
   driver?.close();
+}
+
+function scheduleDerivedMetadataBackfill(): void {
+  if (closed || !store || backfillImmediate !== undefined) {
+    return;
+  }
+  backfillImmediate = setImmediate(() => {
+    backfillImmediate = undefined;
+    const noteStore = store;
+    if (closed || !noteStore) {
+      return;
+    }
+    try {
+      const result = noteStore.backfillDerivedMetadata({ batchSize: 50 });
+      if (result.remaining > 0) {
+        scheduleDerivedMetadataBackfill();
+      }
+    } catch {
+      console.error('Derived metadata backfill failed.');
+    }
+  });
 }
 
 function toNoteListQuery(request: ListRequest): NoteListQuery {

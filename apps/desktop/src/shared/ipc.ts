@@ -90,8 +90,30 @@ const noteRecordSchema = z
   })
   .strict();
 const noteFilterSchema = z.union([
-  z.enum(['all', 'favorite', 'archive', 'trash']),
+  z.enum([
+    'all',
+    'favorite',
+    'archive',
+    'trash',
+    'untagged',
+    'tasks',
+    'pinned',
+  ]),
   z.object({ tag: z.string().min(1).max(512) }).strict(),
+  z
+    .object({
+      activeBetween: z
+        .object({
+          from: z.number().refine(Number.isSafeInteger).nonnegative(),
+          to: z.number().refine(Number.isSafeInteger).nonnegative(),
+        })
+        .strict()
+        .refine(
+          ({ from, to }) => from < to && to - from <= 48 * 60 * 60 * 1000,
+          'Date range must be increasing and no longer than 48 hours.',
+        ),
+    })
+    .strict(),
 ]);
 const noteCursorSchema = z
   .object({
@@ -126,6 +148,18 @@ const noteListPageSchema = z
   .object({
     notes: z.array(noteRecordSchema),
     nextCursor: noteCursorSchema.optional(),
+    derivedMetadataPending: z.boolean(),
+  })
+  .strict();
+const navigationCountsSchema = z
+  .object({
+    all: z.number().int().nonnegative(),
+    untagged: z.number().int().nonnegative(),
+    tasks: z.number().int().nonnegative(),
+    today: z.number().int().nonnegative(),
+    pinned: z.number().int().nonnegative(),
+    archive: z.number().int().nonnegative(),
+    trash: z.number().int().nonnegative(),
   })
   .strict();
 const tagTreeNodeSchema: z.ZodType<TagTreeNode> = z.lazy(() =>
@@ -231,6 +265,30 @@ export const ipcContracts = {
         .strict(),
     ),
   },
+  'notes:navigationCounts': {
+    request: z
+      .object({
+        today: z
+          .object({
+            from: z.number().refine(Number.isSafeInteger).nonnegative(),
+            to: z.number().refine(Number.isSafeInteger).nonnegative(),
+          })
+          .strict()
+          .refine(
+            ({ from, to }) => from < to,
+            'Date range must be increasing.',
+          ),
+      })
+      .strict(),
+    response: resultSchema(
+      z
+        .object({
+          counts: navigationCountsSchema,
+          derivedMetadataPending: z.boolean(),
+        })
+        .strict(),
+    ),
+  },
   'notes:setFlag': {
     request: z
       .object({
@@ -278,6 +336,7 @@ export type DesktopNoteRecord = NoteRecord;
 export type DesktopNoteListPage = z.infer<typeof noteListPageSchema>;
 export type DesktopNoteCursor = z.infer<typeof noteCursorSchema>;
 export type DesktopSearchResult = SearchResult;
+export type DesktopNavigationCounts = z.infer<typeof navigationCountsSchema>;
 
 export interface NoteListRequest {
   filter?: NoteListFilter;
@@ -323,6 +382,14 @@ export interface DesktopApi {
   searchNotes(
     request: NoteSearchRequest,
   ): Promise<IpcResult<{ results: SearchResult[] }>>;
+  getNavigationCounts(request: {
+    today: { from: number; to: number };
+  }): Promise<
+    IpcResult<{
+      counts: DesktopNavigationCounts;
+      derivedMetadataPending: boolean;
+    }>
+  >;
   setNoteFlag(
     id: string,
     flag: 'pinned' | 'favorite' | 'archived',

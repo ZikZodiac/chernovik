@@ -137,6 +137,13 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['notes:search'].response,
       request,
     ),
+  getNavigationCounts: (request: { today: { from: number; to: number } }) =>
+    invokeValidated(
+      'notes:navigationCounts',
+      ipcContracts['notes:navigationCounts'].request,
+      ipcContracts['notes:navigationCounts'].response,
+      request,
+    ),
   setNoteFlag: (
     id: string,
     flag: 'pinned' | 'favorite' | 'archived',

@@ -22,6 +22,10 @@ const schemaSql = readFileSync(
   new URL('../../../packages/core/schema.sql', import.meta.url),
   'utf8',
 );
+const migrationSql = readFileSync(
+  new URL('../../../packages/core/schema-v2.sql', import.meta.url),
+  'utf8',
+);
 
 const temporaryDirectories: string[] = [];
 
@@ -48,7 +52,7 @@ describe('SQLite driver', () => {
     const directory = makeTemporaryDirectory();
     const databasePath = join(directory, 'library', 'chernovik.db');
     const { driver, sqliteVersion, compileOptions } =
-      await initializeSqliteDatabase(databasePath, schemaSql);
+      await initializeSqliteDatabase(databasePath, schemaSql, migrationSql);
 
     try {
       expect(sqliteVersion).toMatch(/^\d+\.\d+\.\d+$/u);
@@ -114,7 +118,11 @@ describe('SQLite driver', () => {
     );
     legacy.close();
 
-    const { driver } = await initializeSqliteDatabase(databasePath, schemaSql);
+    const { driver } = await initializeSqliteDatabase(
+      databasePath,
+      schemaSql,
+      migrationSql,
+    );
     driver.close();
 
     const backupNames = readdirSync(dirname(databasePath)).filter((name) =>
@@ -128,6 +136,57 @@ describe('SQLite driver', () => {
         backupDatabase.prepare('SELECT value FROM retained_data').get(),
       ).toEqual({ value: 'preserved' });
       expect(checkDatabaseIntegrity(databasePath)).toEqual(['ok']);
+    } finally {
+      backupDatabase.close();
+    }
+  });
+
+  it('backs up a v1 database before migrating it to v2', async () => {
+    const directory = makeTemporaryDirectory();
+    const databasePath = join(directory, 'library', 'chernovik.db');
+    mkdirSyncForDatabase(databasePath);
+    const legacy = new DatabaseSync(databasePath);
+    legacy.exec(schemaSql);
+    legacy
+      .prepare(
+        'INSERT INTO notes (id, created_at, updated_at) VALUES (?, ?, ?)',
+      )
+      .run('legacy-v1-note', 10, 20);
+    legacy.close();
+
+    const { driver } = await initializeSqliteDatabase(
+      databasePath,
+      schemaSql,
+      migrationSql,
+    );
+    try {
+      expect(driver.getUserVersion()).toBe(2);
+      expect(
+        driver
+          .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+          .get('legacy-v1-note'),
+      ).toEqual({ open_task_count: -1 });
+    } finally {
+      driver.close();
+    }
+
+    const backupNames = readdirSync(dirname(databasePath)).filter((name) =>
+      name.startsWith('chernovik.db.bak-1-'),
+    );
+    expect(backupNames).toHaveLength(1);
+    const backupDatabase = new DatabaseSync(
+      join(dirname(databasePath), backupNames[0] ?? ''),
+      { readOnly: true },
+    );
+    try {
+      expect(
+        backupDatabase.prepare('PRAGMA user_version').get()?.user_version,
+      ).toBe(1);
+      expect(
+        backupDatabase
+          .prepare('SELECT id FROM notes WHERE id = ?')
+          .get('legacy-v1-note'),
+      ).toEqual({ id: 'legacy-v1-note' });
     } finally {
       backupDatabase.close();
     }
@@ -147,10 +206,15 @@ describe('SQLite driver', () => {
       initializeSqliteDatabase(
         databasePath,
         `${schemaSql}\n--#\nTHIS IS NOT VALID SQL`,
+        migrationSql,
       ),
     ).rejects.toThrow();
 
-    const { driver } = await initializeSqliteDatabase(databasePath, schemaSql);
+    const { driver } = await initializeSqliteDatabase(
+      databasePath,
+      schemaSql,
+      migrationSql,
+    );
     driver.close();
 
     const backupNames = readdirSync(dirname(databasePath)).filter((name) =>
@@ -180,13 +244,13 @@ describe('SQLite driver', () => {
     mkdirSyncForDatabase(databasePath);
     const future = new DatabaseSync(databasePath);
     future.exec(
-      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('keep'); PRAGMA user_version = 99;",
+      "CREATE TABLE future_data (value TEXT); INSERT INTO future_data VALUES ('keep'); PRAGMA user_version = 3;",
     );
     future.close();
     const before = readFileSync(databasePath);
 
     await expect(
-      initializeSqliteDatabase(databasePath, schemaSql),
+      initializeSqliteDatabase(databasePath, schemaSql, migrationSql),
     ).rejects.toBeInstanceOf(DatabaseSchemaTooNewError);
     expect(readFileSync(databasePath)).toEqual(before);
   });

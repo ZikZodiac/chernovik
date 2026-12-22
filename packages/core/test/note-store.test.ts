@@ -1,22 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import * as Y from 'yjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createNoteIdGenerator } from '../src/ids.js';
 import { extractMetadata } from '../src/markdown/metadata.js';
-import { getText } from '../src/note-doc.js';
+import { createNoteDoc, encodeFullState, getText } from '../src/note-doc.js';
 import { NoteStore, openDatabase } from '../src/index.js';
 import type { Clock } from '../src/ids.js';
 import { FaultInjectingDriver } from './support/fault-injecting-driver.js';
 import { NodeSqliteDriver } from './support/node-sqlite-driver.js';
-
-const schema = readFileSync(
-  fileURLToPath(new URL('../schema.sql', import.meta.url)),
-  'utf8',
-);
+import { schemaSql, schemaV2Migration } from './support/sqlite-schema.js';
 
 const drivers: NodeSqliteDriver[] = [];
 
@@ -50,7 +44,7 @@ describe('NoteStore core operations', () => {
     const databasePath = join(directory, 'notes.sqlite');
     let driver = new NodeSqliteDriver(databasePath);
     try {
-      openDatabase(driver, schema);
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
       const clock = new TestClock();
       const generateId = createNoteIdGenerator({
         clock,
@@ -62,7 +56,7 @@ describe('NoteStore core operations', () => {
       driver.close();
 
       driver = new NodeSqliteDriver(databasePath);
-      openDatabase(driver, schema);
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
       expect(
         getText(new NoteStore(driver, generateId, clock).loadDoc(id)),
       ).toBe('# Перезапуск\n\nДанные сохранены');
@@ -461,6 +455,247 @@ describe('NoteStore core operations', () => {
 });
 
 describe('NoteStore lists, search, and tags', () => {
+  it('resumes transactional derived-metadata backfill after reopening a v1 database', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'chernovik-backfill-'));
+    const databasePath = join(directory, 'notes.sqlite');
+    let driver: NodeSqliteDriver | undefined = new NodeSqliteDriver(
+      databasePath,
+    );
+    try {
+      openDatabase(driver, schemaSql);
+      const oldNotes = [
+        { id: 'legacy-one', text: '- [ ] legacy task', updatedAt: 123 },
+        { id: 'legacy-two', text: '`- [ ] code only`', updatedAt: 456 },
+      ];
+      for (const note of oldNotes) {
+        driver
+          .prepare(
+            'INSERT INTO notes (id, created_at, updated_at) VALUES (?, ?, ?)',
+          )
+          .run(note.id, note.updatedAt - 10, note.updatedAt);
+        const doc = createNoteDoc(note.id, note.text);
+        driver
+          .prepare(
+            'INSERT INTO note_updates (note_id, sequence, update_blob, created_at) VALUES (?, ?, ?, ?)',
+          )
+          .run(note.id, 1, encodeFullState(doc), note.updatedAt);
+        doc.destroy();
+      }
+
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
+      const clock = new TestClock();
+      const store = new NoteStore(driver, () => 'unused', clock);
+      expect(store.backfillDerivedMetadata({ batchSize: 1 })).toEqual({
+        processed: 1,
+        remaining: 1,
+      });
+      expect(
+        driver
+          .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+          .get('legacy-one')?.open_task_count,
+      ).toBe(1);
+      expect(
+        driver
+          .prepare('SELECT updated_at FROM notes WHERE id = ?')
+          .get('legacy-one')?.updated_at,
+      ).toBe(123);
+      expect(updateCount(driver, 'legacy-one')).toBe(1);
+      driver.close();
+      driver = undefined;
+
+      driver = new NodeSqliteDriver(databasePath);
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
+      const resumedStore = new NoteStore(driver, () => 'unused', clock);
+      expect(resumedStore.backfillDerivedMetadata({ batchSize: 1 })).toEqual({
+        processed: 1,
+        remaining: 0,
+      });
+      expect(
+        driver
+          .prepare('SELECT open_task_count FROM notes WHERE id = ?')
+          .get('legacy-two')?.open_task_count,
+      ).toBe(0);
+      expect(
+        driver.prepare('PRAGMA integrity_check').get()?.integrity_check,
+      ).toBe('ok');
+      expect(
+        resumedStore.getNavigationCounts({ today: { from: 0, to: 1000 } })
+          .derivedMetadataPending,
+      ).toBe(false);
+    } finally {
+      driver?.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('filters untagged, open tasks, pinned notes, and active date ranges', () => {
+    const { store } = createStore();
+    const untagged = store.createNote('`#не-тег`');
+    const openTask = store.createNote('- [ ] Открытая задача');
+    const nestedTask = store.createNote('- пункт\n  - [ ] Вложенная задача');
+    const completed = store.createNote('- [x] готово\n- [X] тоже готово');
+    const codeOnly = store.createNote(
+      '`- [ ] inline`\n\n```\n- [ ] block\n```',
+    );
+    const archivedTask = store.createNote('- [ ] архивная');
+    const trashedTask = store.createNote('- [ ] удалённая');
+    const pinned = store.createNote('Закреплённая');
+    const pinnedArchive = store.createNote('Закреплённая архивная');
+    store.setFlags([archivedTask], {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    store.setFlags([pinned], {
+      pinned: true,
+      favorite: false,
+      archived: false,
+    });
+    store.setFlags([pinnedArchive], {
+      pinned: true,
+      favorite: false,
+      archived: true,
+    });
+    store.trashNotes([trashedTask]);
+
+    expect(store.getTagKeysForNote(untagged)).toEqual([]);
+    expect(
+      store.listNotes({ filter: 'untagged' }).notes.map(({ id }) => id),
+    ).toContain(untagged);
+    expect(
+      store.listNotes({ filter: 'tasks' }).notes.map(({ id }) => id),
+    ).toEqual(expect.arrayContaining([openTask, nestedTask]));
+    const taskIds = store
+      .listNotes({ filter: 'tasks' })
+      .notes.map(({ id }) => id);
+    for (const id of [completed, codeOnly, archivedTask, trashedTask]) {
+      expect(taskIds).not.toContain(id);
+    }
+    expect(
+      store.listNotes({ filter: 'pinned' }).notes.map(({ id }) => id),
+    ).toEqual([pinned]);
+    expect(
+      store.listNotes({ filter: { activeBetween: { from: 0, to: 10 } } }).notes,
+    ).toEqual([]);
+    expect(() =>
+      store.listNotes({ filter: { activeBetween: { from: 10, to: 10 } } }),
+    ).toThrow(RangeError);
+  });
+
+  it('uses inclusive start and exclusive end for date filters and cursor identity', () => {
+    const { store } = createStore();
+    const from = 1_700_000_000_000;
+    const to = from + 86_400_000;
+    const yesterdayUpdatedToday = store.createNote('Вчера создана', {
+      createdAt: from - 1,
+      updatedAt: from,
+    });
+    const startsAtBoundary = store.createNote('На границе', {
+      createdAt: from,
+      updatedAt: from,
+    });
+    const atEnd = store.createNote('На следующем дне', {
+      createdAt: to,
+      updatedAt: to,
+    });
+    const page = store.listNotes({
+      filter: { activeBetween: { from, to } },
+      limit: 1,
+    });
+
+    expect(page.notes.map(({ id }) => id)).toEqual([startsAtBoundary]);
+    expect(page.nextCursor).toBeDefined();
+    expect(() =>
+      store.listNotes({
+        filter: { activeBetween: { from: from + 1, to } },
+        cursor: page.nextCursor,
+      }),
+    ).toThrow('List cursor does not match');
+    expect(
+      store
+        .listNotes({ filter: { activeBetween: { from, to } }, limit: 10 })
+        .notes.map(({ id }) => id),
+    ).toEqual(expect.arrayContaining([yesterdayUpdatedToday]));
+    expect(
+      store
+        .listNotes({ filter: { activeBetween: { from, to } }, limit: 10 })
+        .notes.map(({ id }) => id),
+    ).not.toContain(atEnd);
+    expect(() =>
+      store.search('', {
+        filter: { activeBetween: { from: to, to } },
+      }),
+    ).toThrow(RangeError);
+    expect(
+      store
+        .search('создана', {
+          filter: { activeBetween: { from, to } },
+        })
+        .map(({ id }) => id),
+    ).toContain(yesterdayUpdatedToday);
+  });
+
+  it('matches one-pass navigation counts to complete cursor-paginated lists', () => {
+    const { store } = createStore();
+    const from = 1_700_000_000_000;
+    const to = from + 86_400_000;
+    store.createNote('Без тегов', { createdAt: from, updatedAt: from });
+    store.createNote('- [ ] Задача', {
+      createdAt: from + 1,
+      updatedAt: from + 1,
+    });
+    const pinned = store.createNote('Закреплённая', {
+      createdAt: from + 2,
+      updatedAt: from + 2,
+    });
+    store.setFlags([pinned], {
+      pinned: true,
+      favorite: false,
+      archived: false,
+    });
+    const archived = store.createNote('Архив', {
+      createdAt: from + 3,
+      updatedAt: from + 3,
+    });
+    store.setFlags([archived], {
+      pinned: false,
+      favorite: false,
+      archived: true,
+    });
+    const trashed = store.createNote('Корзина', {
+      createdAt: from + 4,
+      updatedAt: from + 4,
+    });
+    store.trashNotes([trashed]);
+
+    const { counts, derivedMetadataPending } = store.getNavigationCounts({
+      today: { from, to },
+    });
+    expect(derivedMetadataPending).toBe(false);
+    const filters = {
+      all: 'all',
+      untagged: 'untagged',
+      tasks: 'tasks',
+      today: { activeBetween: { from, to } },
+      pinned: 'pinned',
+      archive: 'archive',
+      trash: 'trash',
+    } as const;
+    for (const [key, filter] of Object.entries(filters)) {
+      let page = store.listNotes({ filter, limit: 1 });
+      let total = page.notes.length;
+      while (page.nextCursor !== undefined) {
+        page = store.listNotes({
+          filter,
+          limit: 1,
+          cursor: page.nextCursor,
+        });
+        total += page.notes.length;
+      }
+      expect(counts[key as keyof typeof counts]).toBe(total);
+    }
+  });
+
   it('filters active, favorite, archived, trashed, and descendant-tag notes', () => {
     const { store } = createStore();
     const active = store.createNote('# Активная\n\n#проект/работа');
@@ -915,7 +1150,7 @@ function createStore(): {
 } {
   const driver = new NodeSqliteDriver(':memory:');
   drivers.push(driver);
-  openDatabase(driver, schema);
+  openDatabase(driver, schemaSql, [schemaV2Migration]);
   const clock = new TestClock();
   const generateId = createNoteIdGenerator({
     clock,

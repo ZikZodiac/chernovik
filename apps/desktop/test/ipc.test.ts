@@ -68,7 +68,30 @@ describe('IPC schemas', () => {
     ).toBe(false);
     expect(listSchema.safeParse({ limit: 200 }).success).toBe(true);
     expect(listSchema.safeParse({ limit: 201 }).success).toBe(false);
-    expect(listSchema.safeParse({ filter: 'untagged' }).success).toBe(false);
+    expect(listSchema.safeParse({ filter: 'untagged' }).success).toBe(true);
+    expect(listSchema.safeParse({ filter: 'not-a-filter' }).success).toBe(
+      false,
+    );
+    expect(
+      listSchema.safeParse({
+        filter: { activeBetween: { from: 0, to: 48 * 60 * 60 * 1000 } },
+      }).success,
+    ).toBe(true);
+    expect(
+      listSchema.safeParse({
+        filter: { activeBetween: { from: 0, to: 48 * 60 * 60 * 1000 + 1 } },
+      }).success,
+    ).toBe(false);
+    expect(
+      listSchema.safeParse({
+        filter: { activeBetween: { from: 1.5, to: 3 } },
+      }).success,
+    ).toBe(false);
+    expect(
+      ipcContracts['notes:navigationCounts'].request.safeParse({
+        today: { from: 0, to: 86_400_000 },
+      }).success,
+    ).toBe(true);
     expect(searchSchema.safeParse({ query: 'x'.repeat(512) }).success).toBe(
       true,
     );
@@ -89,6 +112,35 @@ describe('IPC schemas', () => {
         error: { code: 'STORAGE_ERROR', message: 'Unavailable', extra: true },
       }).success,
     ).toBe(false);
+    expect(
+      ipcContracts['notes:list'].response.safeParse({
+        ok: true,
+        data: { notes: [], derivedMetadataPending: false },
+      }).success,
+    ).toBe(true);
+    expect(
+      ipcContracts['notes:list'].response.safeParse({
+        ok: true,
+        data: { notes: [], derivedMetadataPending: false, extra: true },
+      }).success,
+    ).toBe(false);
+    expect(
+      ipcContracts['notes:navigationCounts'].response.safeParse({
+        ok: true,
+        data: {
+          counts: {
+            all: 0,
+            untagged: 0,
+            tasks: 0,
+            today: 0,
+            pinned: 0,
+            archive: 0,
+            trash: 0,
+          },
+          derivedMetadataPending: false,
+        },
+      }).success,
+    ).toBe(true);
   });
 
   it('falls back to the system theme for unknown preload arguments', () => {

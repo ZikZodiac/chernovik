@@ -28,12 +28,14 @@ interface SqlDriver {
 }
 ```
 
-Хост читает `schema.sql` и передаёт SQL вместе с драйвером в
-`openDatabase(driver, schemaSql)`. Инициализация включает WAL, foreign keys и
-`synchronous=NORMAL`, затем применяет схему версии 1 через
-`splitSchemaStatements`. Миграция выполняется вперёд и транзакционно; база с
-`user_version` выше последней поддерживаемой версии отклоняется. Для будущих
-версий функция принимает третий аргумент — упорядочиваемый список миграций.
+Хост читает `schema.sql` и SQL-файлы миграций, затем передаёт их вместе с
+драйвером в `openDatabase(driver, schemaSql, migrations)`. Инициализация
+включает WAL, foreign keys и `synchronous=NORMAL`, затем применяет схему
+версии 1 и последовательные транзакционные миграции. `schema-v2.sql` добавляет
+`open_task_count` и индекс фильтра задач; SQL остаётся отдельным переносимым
+файлом с разделителями `--#`. `createSqlMigration(version, sql)` создаёт
+миграцию, исполняющую его инструкции. База с `user_version` выше последней
+поддерживаемой версии отклоняется; `LATEST_SCHEMA_VERSION` равен 2.
 
 Создайте `NoteStore`, передав ему драйвер, отдельный экземпляр генератора
 `createNoteIdGenerator` и `Clock`. Идентификаторы и время не берутся из
@@ -51,12 +53,14 @@ const page = notes.listNotes({ filter: 'all', sort: 'updated' });
 ```
 
 `listNotes` использует курсорную пагинацию; по умолчанию сортирует по
-`updated_at` по убыванию, с закреплёнными заметками сверху. Фильтр `all`
-исключает архив и корзину. Фильтры `favorite`, `archive`, `trash` и `{ tag }`
-доступны отдельно; тег выбирается вместе с потомками. Отдельного фильтра
-«недавние» нет: это `filter: 'all'` с `sort: 'updated'`. Счётчики в `getTagTree`
-считают заметки тега и потомков среди активных заметок, исключая архив и
-корзину.
+`updated_at` по убыванию, с закреплёнными заметками сверху. Фильтры включают
+`all`, `untagged`, `tasks`, `pinned`, `archive`, `trash`, `favorite`, `{ tag }`
+и `{ activeBetween: { from, to } }`; их точная семантика описана в
+`docs/contracts/navigation-filters.md`. Поиск принимает те же фильтры.
+`getNavigationCounts({ today: { from, to } })` возвращает счётчики навигации
+одним запросом. Флаг `derivedMetadataPending` обозначает ещё не завершённый
+пересчёт старых заметок v1; `backfillDerivedMetadata({ batchSize })` выполняет
+одну возобновляемую транзакционную пачку, не меняя `updated_at` и журнал Yjs.
 
 FTS5-запросы экранируются ядром; для префиксного поиска используйте
 `search(text, { prefix: true })`. Результат включает сниппет с границами
@@ -168,8 +172,10 @@ BOM и заменяет `\r\n` на `\n`, оставляя одиночный `\
 | `mergeUpdates(updates)`                                | Объединяет Yjs-обновления без восстановления документа.                               | `const merged = mergeUpdates(updates);`                                                    |
 | `extractMetadata(markdown)`                            | Извлекает заголовок, теги, ссылки, текст поиска и счётчики.                           | `const metadata = extractMetadata(markdown);`                                              |
 | `foldForSearch(text)` / `normalizeKey(text)`           | Нормализует текст поиска и ключи заголовков.                                          | `const query = foldForSearch('Ёлка');`                                                     |
-| `openDatabase(driver, schemaSql)`                      | Инициализирует переносимую схему SQLite через драйвер хоста.                          | `openDatabase(driver, schemaSql);`                                                         |
+| `openDatabase(driver, schemaSql, migrations)`          | Инициализирует схему SQLite и миграции, переданные хостом.                            | `openDatabase(driver, schemaSql, [createSqlMigration(2, migrationSql)]);`                  |
 | `splitSchemaStatements(schemaSql)`                     | Разделяет SQL-схему по маркерам `--#`, сохраняя тела триггеров.                       | `const statements = splitSchemaStatements(schemaSql);`                                     |
+| `createSqlMigration(version, sql)`                     | Создаёт миграцию, исполняющую разделённые инструкции SQL.                             | `const migration = createSqlMigration(2, migrationSql);`                                   |
+| `LATEST_SCHEMA_VERSION`                                | Последняя поддерживаемая версия SQLite-схемы ядра.                                    | `if (version > LATEST_SCHEMA_VERSION) reject();`                                           |
 | `new NoteStore(driver, createId, clock)`               | Создаёт синхронное хранилище заметок.                                                 | `const store = new NoteStore(driver, createId, clock);`                                    |
 | `store.runInTransaction(fn)`                           | Группирует синхронные операции хранилища в одну транзакцию.                           | `store.runInTransaction(() => store.createNote('# Черновик'));`                            |
 | `store.createNote(markdown)`                           | Создаёт заметку и начальное Yjs-обновление атомарно.                                  | `const id = store.createNote('# Черновик');`                                               |
@@ -178,6 +184,8 @@ BOM и заменяет `\r\n` на `\n`, оставляя одиночный `\
 | `store.setFlags(ids, flags)`                           | Атомарно задаёт закрепление, избранное и архив для заметок.                           | `store.setFlags([id], { pinned: true, favorite: false, archived: false });`                |
 | `store.trashNotes(ids)` / `store.restoreNotes(ids)`    | Помещает заметки в корзину или восстанавливает их.                                    | `store.trashNotes([id]);`                                                                  |
 | `store.listNotes(query)`                               | Возвращает страницу заметок по фильтру и сортировке.                                  | `store.listNotes({ filter: 'favorite', limit: 50 });`                                      |
+| `store.getNavigationCounts(options)`                   | Возвращает однопроходные счётчики пунктов навигации и состояние пересчёта.            | `store.getNavigationCounts({ today: { from, to } });`                                      |
+| `store.backfillDerivedMetadata(options)`               | Пересчитывает одну атомарную пачку производных метаданных старых заметок.             | `store.backfillDerivedMetadata({ batchSize: 50 });`                                        |
 | `store.search(text, options)`                          | Ищет по FTS5; `{ prefix: true }` включает поиск по префиксу.                          | `store.search('преф', { prefix: true, limit: 50 });`                                       |
 | `store.getTagTree()`                                   | Возвращает иерархию тегов со счётчиками активных заметок.                             | `const tags = store.getTagTree();`                                                         |
 | `store.assignTag(ids, tag)`                            | Атомарно назначает тег списку заметок.                                                | `store.assignTag([id], 'проект/работа');`                                                  |

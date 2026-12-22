@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   createNoteIdGenerator,
+  createSqlMigration,
   encodeFullState,
   NoteStore,
   openDatabase,
@@ -72,6 +73,10 @@ class BenchSqliteDriver {
 
 const sourceCount = 1_000;
 const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+const schemaV2Migration = createSqlMigration(
+  2,
+  readFileSync(new URL('../schema-v2.sql', import.meta.url), 'utf8'),
+);
 const driver = new BenchSqliteDriver(':memory:');
 let timestamp = 1_800_000_000_000;
 const clock = { now: () => (timestamp += 1) };
@@ -81,7 +86,7 @@ const generateId = createNoteIdGenerator({
 });
 
 try {
-  openDatabase(driver, schema);
+  openDatabase(driver, schema, [schemaV2Migration]);
   const store = new NoteStore(driver, generateId, clock);
   let targetId = '';
   driver.transaction(() => {

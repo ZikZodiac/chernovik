@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import * as Y from 'yjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createNoteIdGenerator } from '../src/ids.js';
@@ -12,11 +10,7 @@ import type {
   SqlStatement,
 } from '../src/db/sql-driver.js';
 import { NodeSqliteDriver } from './support/node-sqlite-driver.js';
-
-const schema = readFileSync(
-  fileURLToPath(new URL('../schema.sql', import.meta.url)),
-  'utf8',
-);
+import { schemaSql, schemaV2Migration } from './support/sqlite-schema.js';
 const drivers: NodeSqliteDriver[] = [];
 
 afterEach(() => {
@@ -396,7 +390,7 @@ function createStore(): {
 } {
   const driver = new NodeSqliteDriver(':memory:');
   drivers.push(driver);
-  openDatabase(driver, schema);
+  openDatabase(driver, schemaSql, [schemaV2Migration]);
   const clock = new TestClock();
   const generateId = createNoteIdGenerator({
     clock,
