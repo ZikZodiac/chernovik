@@ -2,7 +2,7 @@
 
 ## Итог
 
-Статус: частично. Desktop подключён к `@chernovik/core` через встроенный `node:sqlite` в отдельном worker thread; проверены миграции, строго валидируемый IPC, сохранность после `SIGKILL` и производительность на 10 000 заметках. Локальные проверки Linux пройдены; удалённый CI, включая Windows packaging и Android jobs, ожидает PR.
+Статус: готово. Desktop подключён к `@chernovik/core` через встроенный `node:sqlite` в отдельном worker thread; проверены миграции, строго валидируемый IPC, сохранность после `SIGKILL` и производительность на 10 000 заметках. Локальные проверки и все обязательные jobs CI прошли.
 
 ## Что сделано
 
@@ -14,14 +14,14 @@
 
 ## Изменённые файлы
 
-Реализация относительно `origin/main` до добавления этого отчёта:
+Реализация относительно `origin/main` без этого отчёта:
 
 ```text
  CHANGELOG.md                                    |   1 +
  apps/desktop/README.md                          |   8 +
  apps/desktop/e2e/shell.spec.ts                  | 328 ++++++++++++++++++++++++
  apps/desktop/electron.vite.config.ts            |  32 ++-
- apps/desktop/package.json                       |   7 +-
+ apps/desktop/package.json                       |  11 +-
  apps/desktop/scripts/package-smoke.mjs          |  18 +-
  apps/desktop/src/main/index.ts                  |  53 +++-
  apps/desktop/src/main/ipc-handlers.ts           |  36 ++-
@@ -45,12 +45,13 @@
  docs/spec.md                                    |   4 +-
  docs/stages/4/benchmark-4.1.md                  |  24 ++
  pnpm-lock.yaml                                  |  11 +-
- 28 files changed, 2096 insertions(+), 61 deletions(-)
+ 28 files changed, 2098 insertions(+), 63 deletions(-)
 ```
 
-Этот отчёт добавляет `docs/stages/4/report-4.1.md`. Коммиты реализации относительно `origin/main`:
+Этот отчёт добавляет `docs/stages/4/report-4.1.md`. Коммиты реализации и CI fix относительно `origin/main` (до финального обновления этого отчёта):
 
 ```text
+e2eb608 fix(desktop): build core before checks
 4de93c1 feat(desktop): add SQLite-backed storage worker
 a9a6941 docs(plan): update stage 4 navigation decision
 ```
@@ -64,6 +65,7 @@ a9a6941 docs(plan): update stage 4 navigation decision
 - `pnpm build`.
 - `pnpm --filter @chernovik/desktop package:dir`.
 - Linux: `PACKAGED_APP_EXECUTABLE=release/linux-unpacked/chernovik pnpm --filter @chernovik/desktop package:smoke`.
+- PR: [#28](https://github.com/ZikZodiac/chernovik/pull/28).
 
 ## Результаты проверок
 
@@ -79,7 +81,8 @@ a9a6941 docs(plan): update stage 4 navigation decision
 - `pnpm --filter @chernovik/desktop package:dir` — успешно, Linux x64.
 - `PACKAGED_APP_EXECUTABLE=release/linux-unpacked/chernovik pnpm --filter @chernovik/desktop package:smoke` — успешно: окно «Черновик», база `library/chernovik.db`, Node execution и Inspector заблокированы.
 - `git diff --check` — успешно.
-- Windows packaging и удалённый CI локально не запускались; ожидаются в PR. Android Gradle jobs также не запускались локально.
+- CI run [51002398100](https://github.com/ZikZodiac/chernovik/actions/runs/51002398100) для PR #28 — успешно: `ts`, `android`, `schema-compat-3.27`, `editor-e2e`, `desktop-e2e`, `package-linux`, `package-windows` и `ci-ok`.
+- Первый CI run [50999951966](https://github.com/ZikZodiac/chernovik/actions/runs/50999951966) выявил отсутствие собранного `@chernovik/core` при запуске Desktop typecheck в чистом checkout. В Desktop scripts добавлена сборка core перед typecheck и unit tests; локальные проверки и полный повторный CI прошли.
 - `git clean -xfd` не выполнялся: команда удаляет игнорируемые и неотслеживаемые файлы всего checkout. Проверки выполнялись при чистом Git working tree после коммита.
 
 ## Отклонения и принятые решения
@@ -88,7 +91,7 @@ a9a6941 docs(plan): update stage 4 navigation decision
 
 ## Не сделано
 
-- Удалённая проверка Linux/Windows packaging и Android jobs в CI; будет запущена PR.
+Нет.
 
 ## Новые зависимости
 
@@ -98,4 +101,4 @@ a9a6941 docs(plan): update stage 4 navigation decision
 
 ## Вопросы и риски
 
-Перед обновлением Electron повторно проверить стабильность `node:sqlite`, SQLite ≥ 3.27.0, FTS5, миграции и worker packaging. Вопросов, блокирующих локальную реализацию, нет.
+Перед обновлением Electron повторно проверить стабильность `node:sqlite`, SQLite ≥ 3.27.0, FTS5, миграции и worker packaging. PR #28 открыт, CI чистый и ожидает ревью; задача не мержилась.
