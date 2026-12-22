@@ -6,4 +6,4 @@ overrides:
   '@lezer/markdown': 1.6.3
   yjs: 13.6.27
 allowBuilds:
-  electron-winstaller: true
+  electron-winstaller: false
