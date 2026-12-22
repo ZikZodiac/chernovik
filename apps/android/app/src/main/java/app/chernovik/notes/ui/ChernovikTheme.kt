@@ -25,7 +25,7 @@ fun ChernovikTheme(content: @Composable () -> Unit) {
             onSurface = palette.textPrimary,
             surfaceVariant = palette.bgSubtle,
             onSurfaceVariant = palette.textSecondaryStrong,
-            outline = palette.borderSubtle,
+            outline = palette.borderControl,
             error = palette.error,
             onError = palette.textOnAccent,
         )
@@ -42,7 +42,7 @@ fun ChernovikTheme(content: @Composable () -> Unit) {
             onSurface = palette.textPrimary,
             surfaceVariant = palette.bgSubtle,
             onSurfaceVariant = palette.textSecondaryStrong,
-            outline = palette.borderSubtle,
+            outline = palette.borderControl,
             error = palette.error,
             onError = palette.textOnAccent,
         )

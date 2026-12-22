@@ -97,7 +97,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'bg-surface': { light: '#FFFFFF', dark: '#272724' },
     'bg-subtle': { light: '#F0EEE9', dark: '#32322E' },
     'text-primary': { light: '#242321', dark: '#EAE9E4' },
-    'text-secondary': { light: '#85827C', dark: '#99978F' },
+    'text-secondary': { light: '#6B6862', dark: '#A3A199' },
     'accent-primary': { light: '#DE4C4F', dark: '#E45B5D' },
     'text-secondary-strong': { light: '#6D6B66', dark: '#9C9A92' },
     'accent-primary-text': { light: '#CE262A', dark: '#E9797A' },
@@ -108,11 +108,12 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'accent-solid-hover': { light: '#B53A3E', dark: '#B53A3E' },
     'accent-solid-pressed': { light: '#A93337', dark: '#A93337' },
     'border-subtle': { light: '#E5E1DA', dark: '#3A3935' },
+    'border-control': { light: '#85817A', dark: '#807D76' },
     'text-on-accent': { light: '#FFFFFF', dark: '#FFFFFF' },
-    success: { light: '#2B8251', dark: '#55B87A' },
-    warning: { light: '#A56411', dark: '#E6A94A' },
-    error: { light: '#D33939', dark: '#F1786B' },
-    info: { light: '#3679A0', dark: '#69A8D1' },
+    success: { light: '#1E7040', dark: '#55B87A' },
+    warning: { light: '#8F5409', dark: '#E6A94A' },
+    error: { light: '#BF2F2F', dark: '#F1786B' },
+    info: { light: '#2D6C92', dark: '#69A8D1' },
   });
   expect(parsed.color.error.light).not.toBe(
     parsed.color['accent-primary'].light,
@@ -178,6 +179,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
 
 it('keeps derived text colors at WCAG 4.5 on all supported surfaces', () => {
   const foregrounds = [
+    'text-secondary',
     'text-secondary-strong',
     'accent-primary-text',
     'accent-hover-text',
@@ -194,6 +196,19 @@ it('keeps derived text colors at WCAG 4.5 on all supported surfaces', () => {
           ),
         ).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  }
+});
+
+it('keeps interactive control borders at WCAG 3:1 on neutral surfaces', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const background of ['bg-canvas', 'bg-surface', 'bg-subtle']) {
+      expect(
+        contrastRatioPrecise(
+          color('border-control', theme),
+          color(background, theme),
+        ),
+      ).toBeGreaterThanOrEqual(3);
     }
   }
 });
@@ -248,6 +263,21 @@ it('keeps semantic status colors readable as text and icons', () => {
   }
 });
 
+it('keeps semantic status colors readable on muted surfaces', () => {
+  const statuses = ['success', 'warning', 'error', 'info'];
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const status of statuses) {
+      expect(
+        contrastRatioPrecise(
+          color(status, theme),
+          color(`${status}-muted`, theme),
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
 it('matches generated files to the deterministic source artifacts', async () => {
   const artifacts = await generateArtifacts();
   for (const [name, contents] of Object.entries(artifacts)) {
@@ -264,16 +294,30 @@ it('provides scoped light and dark token themes for embedded editors', async () 
   expect(css).toContain('[data-chernovik-theme="dark"]');
 });
 
-it('uses the WCAG relative luminance formula and preserves known violations only', () => {
-  expect(contrastRatio('#85827C', '#FAF9F6')).toBe(3.64);
-  expect(contrastRatio('#85827C', '#F0EEE9')).toBe(3.3);
+it('checks text, icon and solid-button colors against WCAG thresholds', () => {
+  expect(contrastRatio('#000000', '#FFFFFF')).toBe(21);
+  expect(contrastRatio('#6B6862', '#FAF9F6')).toBe(5.27);
+  expect(contrastRatio('#6B6862', '#F0EEE9')).toBe(4.79);
   expect(contrastRatio('#DE4C4F', '#FAF9F6')).toBe(3.8);
-  expect(contrastRatio('#FFFFFF', '#DE4C4F')).toBe(4);
-  expect(contrastRatio('#FFFFFF', '#E45B5D')).toBe(3.53);
   expect(contrastRatio('#E45B5D', '#4A2A29')).toBe(3.6);
 
   const rows = contrastRows(tokens);
-  expect(rows).toHaveLength(34);
+  expect(rows).toHaveLength(54);
+  expect(
+    rows
+      .filter((row) => row.foreground === 'text-on-accent')
+      .map((row) => row.background)
+      .sort(),
+  ).toEqual(
+    [
+      'accent-solid',
+      'accent-solid-hover',
+      'accent-solid-pressed',
+      'accent-solid',
+      'accent-solid-hover',
+      'accent-solid-pressed',
+    ].sort(),
+  );
   const violations = rows.filter((row) => row.ratio < row.threshold);
   const violationKeys = violations.map(
     (row) => `${row.theme}|${row.foreground}|${row.background}`,

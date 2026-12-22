@@ -434,41 +434,54 @@ export function contrastRatioPrecise(first: string, second: string): number {
 }
 
 export function contrastRows(tokens: Tokens): ContrastRow[] {
-  const textColors = [
-    'text-primary',
-    'text-secondary',
-    'accent-primary',
-    'accent-hover',
-  ];
   const backgrounds = ['bg-canvas', 'bg-surface', 'bg-subtle', 'accent-muted'];
   const rows: ContrastRow[] = [];
   for (const theme of ['light', 'dark'] as const) {
-    for (const foreground of textColors) {
-      for (const background of backgrounds) {
-        rows.push({
-          theme,
-          foreground,
-          background,
-          ratio: contrastRatio(
-            tokens.color[foreground]![theme],
-            tokens.color[background]![theme],
-          ),
-          threshold: 4.5,
-          interfaceThreshold: 3,
-        });
+    for (const [foregrounds, threshold] of [
+      [
+        [
+          'text-primary',
+          'text-secondary',
+          'accent-primary-text',
+          'accent-hover-text',
+        ],
+        4.5,
+      ],
+      [['accent-primary', 'accent-hover'], 3],
+    ] as const) {
+      for (const foreground of foregrounds) {
+        for (const background of backgrounds) {
+          rows.push({
+            theme,
+            foreground,
+            background,
+            ratio: contrastRatio(
+              tokens.color[foreground]![theme],
+              tokens.color[background]![theme],
+            ),
+            threshold,
+            interfaceThreshold: 3,
+          });
+        }
       }
     }
-    rows.push({
-      theme,
-      foreground: 'text-on-accent',
-      background: 'accent-primary',
-      ratio: contrastRatio(
-        tokens.color['text-on-accent']![theme],
-        tokens.color['accent-primary']![theme],
-      ),
-      threshold: 4.5,
-      interfaceThreshold: 3,
-    });
+    for (const background of [
+      'accent-solid',
+      'accent-solid-hover',
+      'accent-solid-pressed',
+    ]) {
+      rows.push({
+        theme,
+        foreground: 'text-on-accent',
+        background,
+        ratio: contrastRatio(
+          tokens.color['text-on-accent']![theme],
+          tokens.color[background]![theme],
+        ),
+        threshold: 4.5,
+        interfaceThreshold: 3,
+      });
+    }
   }
   return rows;
 }

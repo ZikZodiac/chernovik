@@ -17,6 +17,16 @@ interface ContrastResult extends PairSpec {
   backgroundValue: string;
   ratio: number;
   knownException: boolean;
+  exceptionReason: string | null;
+}
+
+interface ContrastException {
+  theme: Theme;
+  foreground: string;
+  background: string;
+  foregroundValue: string;
+  backgroundValue: string;
+  reason: string;
 }
 
 const backgroundTokens = ['bg-canvas', 'bg-surface', 'bg-subtle'] as const;
@@ -39,17 +49,13 @@ const pairSpecs: PairSpec[] = [
     background,
     threshold: 3,
   })),
-  ...[
-    'accent-primary',
-    'accent-hover',
-    'accent-solid',
-    'accent-solid-hover',
-    'accent-solid-pressed',
-  ].map((background) => ({
-    foreground: 'text-on-accent',
-    background,
-    threshold: 4.5,
-  })),
+  ...['accent-solid', 'accent-solid-hover', 'accent-solid-pressed'].map(
+    (background) => ({
+      foreground: 'text-on-accent',
+      background,
+      threshold: 4.5,
+    }),
+  ),
   ...[
     'accent-primary',
     'accent-hover',
@@ -57,6 +63,7 @@ const pairSpecs: PairSpec[] = [
     'accent-solid-hover',
     'accent-solid-pressed',
     'border-subtle',
+    'border-control',
   ].flatMap((foreground) =>
     backgroundTokens.map((background) => ({
       foreground,
@@ -95,31 +102,113 @@ const pairSpecs: PairSpec[] = [
   })),
 ];
 
-const knownExceptions = [
-  ['light', 'text-secondary', 'bg-canvas', '#85827C', '#FAF9F6'],
-  ['light', 'text-secondary', 'bg-surface', '#85827C', '#FFFFFF'],
-  ['light', 'text-secondary', 'bg-subtle', '#85827C', '#F0EEE9'],
-  ['light', 'text-on-accent', 'accent-primary', '#FFFFFF', '#DE4C4F'],
-  ['light', 'border-subtle', 'bg-canvas', '#E5E1DA', '#FAF9F6'],
-  ['light', 'border-subtle', 'bg-surface', '#E5E1DA', '#FFFFFF'],
-  ['light', 'border-subtle', 'bg-subtle', '#E5E1DA', '#F0EEE9'],
-  ['light', 'success', 'success-muted', '#2B8251', '#E6F4EC'],
-  ['light', 'warning', 'warning-muted', '#A56411', '#FFF2D8'],
-  ['light', 'error', 'error-muted', '#D33939', '#FCE8E7'],
-  ['light', 'info', 'info-muted', '#3679A0', '#E7F2F8'],
-  ['dark', 'text-secondary', 'bg-subtle', '#99978F', '#32322E'],
-  ['dark', 'text-on-accent', 'accent-primary', '#FFFFFF', '#E45B5D'],
-  ['dark', 'text-on-accent', 'accent-hover', '#FFFFFF', '#F06B6D'],
-  ['dark', 'accent-solid', 'bg-subtle', '#C94145', '#32322E'],
-  ['dark', 'accent-solid-hover', 'bg-canvas', '#B53A3E', '#1D1D1B'],
-  ['dark', 'accent-solid-hover', 'bg-surface', '#B53A3E', '#272724'],
-  ['dark', 'accent-solid-hover', 'bg-subtle', '#B53A3E', '#32322E'],
-  ['dark', 'accent-solid-pressed', 'bg-canvas', '#A93337', '#1D1D1B'],
-  ['dark', 'accent-solid-pressed', 'bg-surface', '#A93337', '#272724'],
-  ['dark', 'accent-solid-pressed', 'bg-subtle', '#A93337', '#32322E'],
-  ['dark', 'border-subtle', 'bg-canvas', '#3A3935', '#1D1D1B'],
-  ['dark', 'border-subtle', 'bg-surface', '#3A3935', '#272724'],
-  ['dark', 'border-subtle', 'bg-subtle', '#3A3935', '#32322E'],
+const knownExceptions: readonly ContrastException[] = [
+  // These dividers do not identify interactive controls.
+  {
+    theme: 'light',
+    foreground: 'border-subtle',
+    background: 'bg-canvas',
+    foregroundValue: '#E5E1DA',
+    backgroundValue: '#FAF9F6',
+    reason: 'декоративный разделитель',
+  },
+  {
+    theme: 'light',
+    foreground: 'border-subtle',
+    background: 'bg-surface',
+    foregroundValue: '#E5E1DA',
+    backgroundValue: '#FFFFFF',
+    reason: 'декоративный разделитель',
+  },
+  {
+    theme: 'light',
+    foreground: 'border-subtle',
+    background: 'bg-subtle',
+    foregroundValue: '#E5E1DA',
+    backgroundValue: '#F0EEE9',
+    reason: 'декоративный разделитель',
+  },
+  {
+    theme: 'dark',
+    foreground: 'border-subtle',
+    background: 'bg-canvas',
+    foregroundValue: '#3A3935',
+    backgroundValue: '#1D1D1B',
+    reason: 'декоративный разделитель',
+  },
+  {
+    theme: 'dark',
+    foreground: 'border-subtle',
+    background: 'bg-surface',
+    foregroundValue: '#3A3935',
+    backgroundValue: '#272724',
+    reason: 'декоративный разделитель',
+  },
+  {
+    theme: 'dark',
+    foreground: 'border-subtle',
+    background: 'bg-subtle',
+    foregroundValue: '#3A3935',
+    backgroundValue: '#32322E',
+    reason: 'декоративный разделитель',
+  },
+  // Fill states are distinguished by their state change and the focus ring.
+  {
+    theme: 'dark',
+    foreground: 'accent-solid',
+    background: 'bg-subtle',
+    foregroundValue: '#C94145',
+    backgroundValue: '#32322E',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-hover',
+    background: 'bg-canvas',
+    foregroundValue: '#B53A3E',
+    backgroundValue: '#1D1D1B',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-hover',
+    background: 'bg-surface',
+    foregroundValue: '#B53A3E',
+    backgroundValue: '#272724',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-hover',
+    background: 'bg-subtle',
+    foregroundValue: '#B53A3E',
+    backgroundValue: '#32322E',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-pressed',
+    background: 'bg-canvas',
+    foregroundValue: '#A93337',
+    backgroundValue: '#1D1D1B',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-pressed',
+    background: 'bg-surface',
+    foregroundValue: '#A93337',
+    backgroundValue: '#272724',
+    reason: 'состояние заливки',
+  },
+  {
+    theme: 'dark',
+    foreground: 'accent-solid-pressed',
+    background: 'bg-subtle',
+    foregroundValue: '#A93337',
+    backgroundValue: '#32322E',
+    reason: 'состояние заливки',
+  },
 ] as const;
 
 export const contrastPairCount = pairSpecs.length * 2;
@@ -155,19 +244,13 @@ export function auditContrast(tokens: ContrastTokens): ContrastResult[] {
       if (ratio >= spec.threshold) {
         continue;
       }
-      const knownException = knownExceptions.some(
-        ([
-          exceptionTheme,
-          foreground,
-          background,
-          expectedForeground,
-          expectedBackground,
-        ]) =>
-          exceptionTheme === theme &&
-          foreground === spec.foreground &&
-          background === spec.background &&
-          expectedForeground === foregroundValue &&
-          expectedBackground === backgroundValue,
+      const exception = knownExceptions.find(
+        (candidate) =>
+          candidate.theme === theme &&
+          candidate.foreground === spec.foreground &&
+          candidate.background === spec.background &&
+          candidate.foregroundValue === foregroundValue &&
+          candidate.backgroundValue === backgroundValue,
       );
       results.push({
         ...spec,
@@ -175,7 +258,8 @@ export function auditContrast(tokens: ContrastTokens): ContrastResult[] {
         foregroundValue,
         backgroundValue,
         ratio,
-        knownException,
+        knownException: exception !== undefined,
+        exceptionReason: exception?.reason ?? null,
       });
     }
   }

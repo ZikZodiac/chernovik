@@ -3,7 +3,7 @@
   --chernovik-bg-surface: #FFFFFF;
   --chernovik-bg-subtle: #F0EEE9;
   --chernovik-text-primary: #242321;
-  --chernovik-text-secondary: #85827C;
+  --chernovik-text-secondary: #6B6862;
   --chernovik-text-secondary-strong: #6D6B66;
   --chernovik-accent-primary: #DE4C4F;
   --chernovik-accent-primary-text: #CE262A;
@@ -14,14 +14,15 @@
   --chernovik-accent-solid-hover: #B53A3E;
   --chernovik-accent-solid-pressed: #A93337;
   --chernovik-border-subtle: #E5E1DA;
+  --chernovik-border-control: #85817A;
   --chernovik-text-on-accent: #FFFFFF;
-  --chernovik-success: #2B8251;
+  --chernovik-success: #1E7040;
   --chernovik-success-muted: #E6F4EC;
-  --chernovik-warning: #A56411;
+  --chernovik-warning: #8F5409;
   --chernovik-warning-muted: #FFF2D8;
-  --chernovik-error: #D33939;
+  --chernovik-error: #BF2F2F;
   --chernovik-error-muted: #FCE8E7;
-  --chernovik-info: #3679A0;
+  --chernovik-info: #2D6C92;
   --chernovik-info-muted: #E7F2F8;
   --chernovik-space-1: 4px;
   --chernovik-space-2: 8px;
@@ -99,7 +100,7 @@
   --chernovik-bg-surface: #272724;
   --chernovik-bg-subtle: #32322E;
   --chernovik-text-primary: #EAE9E4;
-  --chernovik-text-secondary: #99978F;
+  --chernovik-text-secondary: #A3A199;
   --chernovik-text-secondary-strong: #9C9A92;
   --chernovik-accent-primary: #E45B5D;
   --chernovik-accent-primary-text: #E9797A;
@@ -110,6 +111,7 @@
   --chernovik-accent-solid-hover: #B53A3E;
   --chernovik-accent-solid-pressed: #A93337;
   --chernovik-border-subtle: #3A3935;
+  --chernovik-border-control: #807D76;
   --chernovik-text-on-accent: #FFFFFF;
   --chernovik-success: #55B87A;
   --chernovik-success-muted: #243B2F;
@@ -128,7 +130,7 @@
     --chernovik-bg-surface: #272724;
     --chernovik-bg-subtle: #32322E;
     --chernovik-text-primary: #EAE9E4;
-    --chernovik-text-secondary: #99978F;
+    --chernovik-text-secondary: #A3A199;
     --chernovik-text-secondary-strong: #9C9A92;
     --chernovik-accent-primary: #E45B5D;
     --chernovik-accent-primary-text: #E9797A;
@@ -139,6 +141,7 @@
     --chernovik-accent-solid-hover: #B53A3E;
     --chernovik-accent-solid-pressed: #A93337;
     --chernovik-border-subtle: #3A3935;
+    --chernovik-border-control: #807D76;
     --chernovik-text-on-accent: #FFFFFF;
     --chernovik-success: #55B87A;
     --chernovik-success-muted: #243B2F;

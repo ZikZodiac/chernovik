@@ -38,7 +38,7 @@
 }
 
 .kit-button--secondary {
-  border-color: var(--chernovik-border-subtle);
+  border-color: var(--chernovik-border-control);
   background: var(--chernovik-bg-surface);
   color: var(--chernovik-text-primary);
 }
@@ -116,14 +116,14 @@
   align-items: center;
   gap: var(--chernovik-space-2);
   padding: var(--chernovik-space-1) var(--chernovik-space-2);
-  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-control);
   border-radius: var(--chernovik-radius-sm);
   background: var(--chernovik-bg-surface);
   color: var(--chernovik-text-secondary-strong);
 }
 
 .kit-input-field:not([data-disabled='true']):hover {
-  border-color: var(--chernovik-border-strong);
+  border-color: var(--chernovik-border-control);
 }
 
 .kit-input-field:focus-within {
@@ -295,7 +295,7 @@
   align-items: center;
   gap: var(--chernovik-space-1);
   padding: var(--chernovik-space-1) var(--chernovik-space-2);
-  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-control);
   border-radius: var(--chernovik-radius-full);
   background: var(--chernovik-bg-subtle);
   color: var(--chernovik-text-primary);

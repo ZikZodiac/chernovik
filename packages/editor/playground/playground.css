@@ -72,7 +72,7 @@ input {
   padding: var(--chernovik-space-2) var(--chernovik-space-3);
   color: var(--chernovik-text-primary);
   background: var(--chernovik-bg-subtle);
-  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
+  border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-control);
   border-radius: var(--chernovik-radius-medium);
   font: inherit;
 }
