@@ -1,6 +1,7 @@
 node_modules/
 dist/
 apps/desktop/out/
+apps/desktop/release/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
 coverage/

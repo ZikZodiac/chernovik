@@ -264,6 +264,83 @@ jobs:
             docs/stages/3/screens/
           if-no-files-found: warn
 
+  package-linux:
+    name: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb xdotool
+
+      - name: Install Electron binary
+        run: pnpm --filter @chernovik/desktop run electron:install
+
+      - name: Configure Electron Linux sandbox helper
+        run: |
+          sudo chown root:root apps/desktop/node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 apps/desktop/node_modules/electron/dist/chrome-sandbox
+
+      - name: Install Electron runtime libraries
+        run: pnpm --filter @chernovik/editor exec playwright install-deps chromium
+
+      - name: Build Desktop app
+        run: pnpm --filter @chernovik/desktop build
+
+      - name: Package Linux directory
+        run: pnpm --filter @chernovik/desktop package:dir
+
+      - name: Smoke test packaged Linux app
+        env:
+          PACKAGED_APP_EXECUTABLE: release/linux-unpacked/chernovik
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop package:smoke
+
+  package-windows:
+    name: package-windows
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Electron binary
+        run: pnpm --filter @chernovik/desktop run electron:install
+
+      - name: Build Desktop app
+        run: pnpm --filter @chernovik/desktop build
+
+      - name: Package Windows directory
+        run: pnpm --filter @chernovik/desktop package:dir
+
+      - name: Smoke test packaged Windows app
+        env:
+          PACKAGED_APP_EXECUTABLE: release/win-unpacked/chernovik.exe
+        run: pnpm --filter @chernovik/desktop package:smoke
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
@@ -273,6 +350,8 @@ jobs:
       - schema_compat_3_27
       - editor_e2e
       - desktop_e2e
+      - package-linux
+      - package-windows
     if: always()
     steps:
       - name: Require all CI jobs to pass
@@ -282,8 +361,10 @@ jobs:
           SCHEMA_COMPAT_RESULT: ${{ needs.schema_compat_3_27.result }}
           EDITOR_E2E_RESULT: ${{ needs.editor_e2e.result }}
           DESKTOP_E2E_RESULT: ${{ needs.desktop_e2e.result }}
+          PACKAGE_LINUX_RESULT: ${{ needs.package-linux.result }}
+          PACKAGE_WINDOWS_RESULT: ${{ needs.package-windows.result }}
         run: |
-          if [[ "$TS_RESULT" != "success" || "$ANDROID_RESULT" != "success" || "$SCHEMA_COMPAT_RESULT" != "success" || "$EDITOR_E2E_RESULT" != "success" || "$DESKTOP_E2E_RESULT" != "success" ]]; then
-            printf 'ts=%s android=%s schema-compat-3.27=%s editor-e2e=%s desktop-e2e=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" "$EDITOR_E2E_RESULT" "$DESKTOP_E2E_RESULT" >&2
+          if [[ "$TS_RESULT" != "success" || "$ANDROID_RESULT" != "success" || "$SCHEMA_COMPAT_RESULT" != "success" || "$EDITOR_E2E_RESULT" != "success" || "$DESKTOP_E2E_RESULT" != "success" || "$PACKAGE_LINUX_RESULT" != "success" || "$PACKAGE_WINDOWS_RESULT" != "success" ]]; then
+            printf 'ts=%s android=%s schema-compat-3.27=%s editor-e2e=%s desktop-e2e=%s package-linux=%s package-windows=%s\n' "$TS_RESULT" "$ANDROID_RESULT" "$SCHEMA_COMPAT_RESULT" "$EDITOR_E2E_RESULT" "$DESKTOP_E2E_RESULT" "$PACKAGE_LINUX_RESULT" "$PACKAGE_WINDOWS_RESULT" >&2
             exit 1
           fi

@@ -60,6 +60,7 @@ export class SettingsStore {
       rawSettings = readFileSync(this.filePath, 'utf8');
     } catch (error) {
       if (isMissingFile(error)) {
+        writeJsonAtomically(this.filePath, defaultSettings);
         return defaultSettings;
       }
       throw error;

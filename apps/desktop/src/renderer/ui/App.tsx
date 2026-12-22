@@ -31,6 +31,10 @@ interface PanelShortcut {
 const shortcutDeduplicationWindow = 100;
 
 export function App() {
+  useEffect(() => {
+    document.title = strings.appTitle;
+  }, []);
+
   const catalogRequested =
     new URLSearchParams(window.location.search).get('catalog') === '1';
   const catalogEnabled = import.meta.env.DEV || import.meta.env.MODE === 'e2e';

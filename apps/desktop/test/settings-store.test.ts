@@ -28,6 +28,19 @@ describe('SettingsStore', () => {
     expect(store.get()).toEqual({ theme: 'system', layout: defaultLayout });
   });
 
+  it('persists defaults atomically on first launch', () => {
+    const directory = createUserDataPath();
+    const settingsPath = join(directory, 'settings.json');
+
+    new SettingsStore(directory);
+
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
+      theme: 'system',
+      layout: defaultLayout,
+    });
+    expect(() => readFileSync(`${settingsPath}.tmp`, 'utf8')).toThrow();
+  });
+
   it('backs up invalid settings and restores defaults', () => {
     const directory = createUserDataPath();
     const settingsPath = join(directory, 'settings.json');
