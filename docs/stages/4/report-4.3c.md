@@ -2,11 +2,9 @@
 
 ## Итог
 
-Статус: частично. UI-правки закоммичены в follow-up PR #34. Локальные тесты не
-запускались по просьбе пользователя. CI выявил, что E2E-селектор включал
-невидимую иконку пункта закрытого меню сортировки, из-за чего проверялась
-симметрия с нулевым прямоугольником. Селектор ограничен видимыми иконками; PR не
-сливается до успешного повторного CI.
+Статус: проверки пройдены, PR #34 готов к слиянию. Локальные тесты не
+запускались по просьбе пользователя. После исправления E2E-селектора последний
+CI-прогон прошёл полностью; для обновления этого отчёта запущен повторный CI.
 
 ## Что сделано
 
@@ -73,6 +71,21 @@ f2500fc fix(desktop): align workspace headers
 
 570fdbe test(desktop): make header checks zoom-safe
 1 file changed, 10 insertions(+), 14 deletions(-)
+
+Текущий follow-up diff до этого обновления отчёта:
+
+```text
+7 files changed, 218 insertions(+), 24 deletions(-)
+
+eee2170 docs(stage-4): clarify hidden icon CI failure
+b7b2871 test(desktop): ignore hidden header menu icons
+96678f2 docs(stage-4): report icon spacing CI failure
+419541c test(desktop): report header alignment coordinates
+399d1d3 docs(stage-4): update follow-up CI report
+570fdbe test(desktop): make header checks zoom-safe
+4893287 docs(stage-4): report header alignment follow-up
+f2500fc fix(desktop): align workspace headers
+```
 ```
 
 В follow-up изменены Desktop renderer и E2E-проверки, `CHANGELOG.md` и этот
@@ -128,6 +141,9 @@ pnpm --filter @chernovik/desktop e2e
   (51277670788) показал, что нулевой прямоугольник принадлежал невидимой иконке
   пункта меню сортировки, а не видимой кнопке; селектор E2E ограничен видимыми
   иконками. Локальные тесты не запускались.
+- GitHub Actions run 51278272852 на коммите `eee2170`: все восемь jobs прошли,
+  включая `desktop-e2e` (17/17). Новый прогон требуется только из-за обновления
+  отчёта.
 
 ## Отклонения и принятые решения
 
