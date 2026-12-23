@@ -27,13 +27,13 @@
 
 ## Изменённые файлы
 
-На commit `6eb7c23`:
+На commit `ade7b5b`:
 
 ```text
-44 files changed, 1941 insertions(+), 89 deletions(-)
+45 files changed, 2220 insertions(+), 89 deletions(-)
 ```
 
-Полный вывод: `git diff --stat origin/main...6eb7c23`.
+Полный вывод: `git diff --stat origin/main...ade7b5b`.
 
 - Core/editor: нормализация и диапазоны поиска, декорации CodeMirror и
   связанные тесты.
@@ -98,10 +98,12 @@ FTS5-поиск составил 100,7 мс P95 при цели 100 мс (жёс
   подсветку, редактирование при активном запросе, FTS-операторы и проверки
   отсутствия утечки запроса в настройки/логи/внешние запросы.
 - Android assemble и unit tests для RuStore и Google Play прошли.
-- GitHub Actions run [51394850172](https://github.com/ZikZodiac/chernovik/actions/runs/51394850172)
-  для исходной реализации прошёл: android, desktop-e2e, editor-e2e,
-  package-linux, package-windows, schema-compat-3.27, ts и `ci-ok`.
-- CI для follow-up исправлений проверяется после отправки commit.
+- GitHub Actions run [51452001296](https://github.com/ZikZodiac/chernovik/actions/runs/51452001296)
+  на commit `ade7b5b` прошёл: android, desktop-e2e, editor-e2e, package-linux,
+  package-windows, schema-compat-3.27, ts и `ci-ok`.
+- Предшествующий run `51450842537` завершился ошибкой форматирования отчёта
+  и CI-фокусом окна в E2E. Отчёт отформатирован в `ade7b5b`, повторный run
+  прошёл полностью.
 - `pnpm install --frozen-lockfile` не запускался: манифесты и lockfile не
   менялись, зависимости уже установлены.
 - `git clean -xfd` не запускался: команда удаляет неотслеживаемые и
@@ -128,8 +130,10 @@ FTS5-поиск составил 100,7 мс P95 при цели 100 мс (жёс
 
 - Ветка `stage-4/4.4-search`; PR [#39](https://github.com/ZikZodiac/chernovik/pull/39)
   открыт и не влит.
-- Реализационный commit: `6eb7c23 feat(desktop): add scoped FTS5 search and editor highlights`.
-- На момент PR `git log --oneline origin/main..HEAD` содержал:
+- `git log --oneline origin/main..HEAD` на момент обновления:
+  `ade7b5b docs(stage-4): format updated search report`,
+  `357394c fix(desktop): honor keyboard layout and search prefixes`,
+  `9fa98a6 docs(stage-4): add desktop search report`,
   `6eb7c23 feat(desktop): add scoped FTS5 search and editor highlights`.
 - IPC, SQLite и Yjs-контракты не менялись; аддитивный Editor API описан в ADR-0022.
 
