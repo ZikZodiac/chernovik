@@ -3,10 +3,10 @@
 ## Итог
 
 Статус: частично. Реализация, локальные проверки, Android-сборки и скриншоты
-готовы; [PR #35](https://github.com/ZikZodiac/chernovik/pull/35) открыт, его
-`ci-ok` ожидает проверки GitHub Actions. Автоматическая проверка axe не
-запускалась, поскольку axe отсутствует в проекте, а добавление зависимости
-запрещено.
+готовы; [PR #35](https://github.com/ZikZodiac/chernovik/pull/35) открыт.
+GitHub Actions run 51288198524 на коммите `99d2c63` прошёл, включая required
+`ci-ok`. Отдельная автоматическая проверка axe не запускалась, поскольку axe
+отсутствует в проекте, а добавление зависимости запрещено.
 
 ## Что сделано
 
@@ -52,13 +52,17 @@
 сгенерированные токены с генератором; ADR-0018, описание дизайна, README,
 CHANGELOG и скриншоты.
 
-Коммиты реализации и отчёта: `8d59b3b` (feat: выравнивание шапок и поиск),
-`46e3c7c` (docs: первоначальный отчёт). На коммите
-реализации `git --no-pager log --oneline origin/main..HEAD` вывел
-`8d59b3b feat(desktop): align headers and animate search`;
-`git diff --stat origin/main...HEAD` — 28 файлов, 859 вставок и 117 удалений.
-PR-ссылка и результаты финальных проверок документа добавлены отдельным
-последующим обновлением.
+На ревизии `99d2c63` вывод `git --no-pager log --oneline origin/main..HEAD`:
+
+```text
+99d2c63 docs(stage-4): update 4.3e PR status
+46e3c7c docs(stage-4): record 4.3e verification
+8d59b3b feat(desktop): align headers and animate search
+```
+
+Для этой ревизии `git diff --stat origin/main...HEAD` показал 28 файлов,
+868 вставок и 117 удалений. Отчёт обновлён после запуска CI; последняя правка
+этого документа добавляется отдельным коммитом.
 
 ## Как проверить
 
@@ -97,6 +101,9 @@ apps/android/scripts/check-no-google-in-rustore.sh
   reduced-motion.
 - Сборка и unit-тесты Rustore и Google Play — успешно; `check-no-google-in-rustore.sh`
   завершился с кодом 0.
+- GitHub Actions run 51288198524 на коммите `99d2c63` — все checks прошли:
+  `android`, `ci-ok`, `desktop-e2e`, `editor-e2e`, `package-linux`,
+  `package-windows`, `schema-compat-3.27` и `ts`.
 - axe не запускался: в репозитории и lock-файле нет axe, устанавливать новую
   зависимость нельзя. Существующий E2E сценарий доступности каталога прошёл в
   полном Desktop E2E.
@@ -110,7 +117,6 @@ apps/android/scripts/check-no-google-in-rustore.sh
 
 ## Не сделано
 
-- Проверка GitHub `ci-ok` ещё ожидает завершения Actions для PR #35.
 - Не запускался axe, так как он не установлен и новые зависимости запрещены.
 - 4.3d не начат: по заданной последовательности он должен учитывать изменения
   4.3e после слияния PR; PR не мержится агентом.
