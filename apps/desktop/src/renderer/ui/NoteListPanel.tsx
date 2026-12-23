@@ -22,8 +22,8 @@ import {
   MoreVertical,
   NotebookText,
   Pin,
-  Plus,
   Search,
+  SquarePen,
   Trash2,
   X,
   type LucideIcon,
@@ -459,7 +459,7 @@ export function NoteListPanel({
           </div>
           <div className="note-list-header-actions">
             <IconButton
-              icon={Plus}
+              icon={SquarePen}
               label={strings.newNote}
               onClick={onNewNote}
               size="sm"

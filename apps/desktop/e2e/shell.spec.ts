@@ -28,6 +28,7 @@ import {
   type NoteFlags,
 } from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
+import { layoutLimits } from '../src/shared/layout.js';
 import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 
 declare global {
@@ -55,6 +56,36 @@ const navigationScreenshotsDirectory = resolve(
 let profileDirectories: string[] = [];
 let currentApp: ElectronApplication | undefined;
 
+type PanelVisibilityKey = 'navigationVisible' | 'listVisible';
+
+interface PanelVisibility {
+  navigationVisible: boolean;
+  listVisible: boolean;
+}
+
+const panelVisibilityCases = [
+  {
+    name: 'both panels visible',
+    navigationVisible: true,
+    listVisible: true,
+  },
+  {
+    name: 'navigation hidden',
+    navigationVisible: false,
+    listVisible: true,
+  },
+  {
+    name: 'list hidden',
+    navigationVisible: true,
+    listVisible: false,
+  },
+  {
+    name: 'both panels hidden',
+    navigationVisible: false,
+    listVisible: false,
+  },
+] as const;
+
 test.afterEach(async () => {
   if (currentApp) {
     await currentApp.close();
@@ -65,6 +96,96 @@ test.afterEach(async () => {
   }
   profileDirectories = [];
 });
+
+function getPanelControl(
+  page: Page,
+  panel: PanelVisibilityKey,
+  visible: boolean,
+) {
+  const label =
+    panel === 'navigationVisible'
+      ? visible
+        ? 'Скрыть панель навигации'
+        : 'Показать панель навигации'
+      : visible
+        ? 'Скрыть список заметок'
+        : 'Показать список заметок';
+  return page.getByRole('button', { name: label, exact: true });
+}
+
+async function expectPanelControls(
+  page: Page,
+  visibility: PanelVisibility,
+  widths?: { navigationWidth: number; listWidth: number },
+): Promise<void> {
+  const editor = page.locator('.editor-panel');
+  await expect(editor).toBeVisible();
+  const editorBounds = await editor.boundingBox();
+  if (!editorBounds) {
+    throw new Error('Editor panel has no visible bounds.');
+  }
+  expect(editorBounds.width).toBeGreaterThanOrEqual(layoutLimits.editorMin);
+
+  if (widths) {
+    const tracks = await page.locator('.workspace').evaluate((workspace) => {
+      const style = getComputedStyle(workspace);
+      return {
+        navigation: style.getPropertyValue('--layout-navigation-track').trim(),
+        list: style.getPropertyValue('--layout-list-track').trim(),
+      };
+    });
+    expect(tracks).toEqual({
+      navigation: visibility.navigationVisible
+        ? `${widths.navigationWidth}px`
+        : '0px',
+      list: visibility.listVisible ? `${widths.listWidth}px` : '0px',
+    });
+  }
+
+  for (const panel of [
+    'navigationVisible',
+    'listVisible',
+  ] as const satisfies readonly PanelVisibilityKey[]) {
+    const control = getPanelControl(page, panel, visibility[panel]);
+    await expect(control).toBeVisible();
+    await expect(control).toBeEnabled();
+    await expect(control).toHaveAttribute(
+      'aria-pressed',
+      String(visibility[panel]),
+    );
+  }
+}
+
+async function expectSavedPanelLayout(
+  page: Page,
+  expected: PanelVisibility & {
+    navigationWidth: number;
+    listWidth: number;
+  },
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const response = await page.evaluate(() => window.chernovik.getLayout());
+      if (!response.ok) {
+        throw new Error(response.error.message);
+      }
+      return response.data.layout;
+    })
+    .toMatchObject({
+      navigationWidth: expected.navigationWidth,
+      listWidth: expected.listWidth,
+      navigationVisible: expected.navigationVisible,
+      listVisible: expected.listVisible,
+    });
+}
+
+function setPanelVisibility(
+  visibility: PanelVisibility,
+  panel: PanelVisibilityKey,
+  visible: boolean,
+): PanelVisibility {
+  return { ...visibility, [panel]: visible };
+}
 
 interface NavigationIconGeometry {
   id: string;
@@ -1127,6 +1248,99 @@ test('persists panel widths and visibility after restart', async () => {
     )
     .toBe('312px');
 });
+
+for (const initialVisibility of panelVisibilityCases) {
+  test(`keeps editor controls and panel widths with ${initialVisibility.name}`, async () => {
+    const profile = createProfile();
+    const widths = { navigationWidth: 244, listWidth: 312 };
+    const savedVisibility: PanelVisibility = {
+      navigationVisible: initialVisibility.navigationVisible,
+      listVisible: initialVisibility.listVisible,
+    };
+    const desiredLayout = { ...widths, ...savedVisibility };
+    currentApp = await launchApp(profile);
+    const initialPage = await currentApp.firstWindow();
+    const saved = await initialPage.evaluate(
+      (layout) => window.chernovik.setLayout(layout),
+      desiredLayout,
+    );
+    if (!saved.ok) {
+      throw new Error(saved.error.message);
+    }
+    expect(saved.data.layout).toMatchObject(desiredLayout);
+
+    await currentApp.close();
+    currentApp = await launchApp(profile);
+    const page = await currentApp.firstWindow();
+    let visibility: PanelVisibility = { ...savedVisibility };
+    await expectPanelControls(page, visibility, widths);
+    await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+    for (const panel of [
+      'navigationVisible',
+      'listVisible',
+    ] as const satisfies readonly PanelVisibilityKey[]) {
+      if (!visibility[panel]) {
+        await getPanelControl(page, panel, false).click();
+        visibility = setPanelVisibility(visibility, panel, true);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+
+      await getPanelControl(page, panel, true).click();
+      visibility = setPanelVisibility(visibility, panel, false);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      await getPanelControl(page, panel, false).click();
+      visibility = setPanelVisibility(visibility, panel, true);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      if (!savedVisibility[panel]) {
+        await getPanelControl(page, panel, true).click();
+        visibility = setPanelVisibility(visibility, panel, false);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+    }
+
+    for (const panel of [
+      'navigationVisible',
+      'listVisible',
+    ] as const satisfies readonly PanelVisibilityKey[]) {
+      const shortcut =
+        panel === 'navigationVisible' ? 'Control+b' : 'Control+Alt+b';
+      if (!visibility[panel]) {
+        await page.keyboard.press(shortcut);
+        visibility = setPanelVisibility(visibility, panel, true);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+
+      await page.keyboard.press(shortcut);
+      visibility = setPanelVisibility(visibility, panel, false);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      await page.keyboard.press(shortcut);
+      visibility = setPanelVisibility(visibility, panel, true);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      if (!savedVisibility[panel]) {
+        await page.keyboard.press(shortcut);
+        visibility = setPanelVisibility(visibility, panel, false);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+    }
+
+    expect(visibility).toEqual(savedVisibility);
+    await expectPanelControls(page, savedVisibility, widths);
+    await expectSavedPanelLayout(page, { ...widths, ...savedVisibility });
+  });
+}
 
 test('stores, searches, restores and reopens notes through the IPC bridge', async () => {
   const profile = createProfile();
@@ -3046,6 +3260,70 @@ test('fits the three panels at the minimum window size', async () => {
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
   expect(geometry.editorWidth).toBeGreaterThanOrEqual(400);
   expect(geometry.workspaceWidth).toBe(960);
+});
+
+test('keeps editor controls usable when navigation auto-hides at a narrow viewport', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  const initialLayout = await page.evaluate(() => window.chernovik.getLayout());
+  if (!initialLayout.ok) {
+    throw new Error(initialLayout.error.message);
+  }
+
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(800);
+  const autoHiddenVisibility = {
+    navigationVisible: false,
+    listVisible: true,
+  };
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await getPanelControl(page, 'navigationVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: false,
+    listVisible: true,
+  });
+  await getPanelControl(page, 'navigationVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await getPanelControl(page, 'listVisible', true).click();
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: false,
+  });
+  await getPanelControl(page, 'listVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await page.keyboard.press('Control+Alt+b');
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: false,
+  });
+  await page.keyboard.press('Control+Alt+b');
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: true,
+  });
 });
 
 test('resizes a panel with the mouse and persists the width', async () => {

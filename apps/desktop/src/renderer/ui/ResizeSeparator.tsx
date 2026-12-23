@@ -159,6 +159,7 @@ export function ResizeSeparator({
       aria-valuemin={limits.min}
       aria-valuenow={value}
       className="resize-separator"
+      data-panel={panel}
       onDoubleClick={resetWidth}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}

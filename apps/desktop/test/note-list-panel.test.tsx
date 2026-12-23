@@ -122,6 +122,20 @@ describe('NoteListPanel', () => {
     ).toBeNull();
   });
 
+  it('uses the note-writing icon while preserving the new-note label', () => {
+    renderPanel([makeNote(0)]);
+
+    const newNoteButton = screen.getByRole('button', {
+      name: 'Новая заметка',
+    });
+    expect(newNoteButton.getAttribute('title')).toBe('Новая заметка');
+    expect(
+      newNoteButton
+        .querySelector('svg')
+        ?.classList.contains('lucide-square-pen'),
+    ).toBe(true);
+  });
+
   it('does not render favorite or tag indicators on note cards', () => {
     const note = makeNote(0);
     note.isFavorite = true;
