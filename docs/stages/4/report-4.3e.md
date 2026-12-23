@@ -49,8 +49,11 @@
 
 Основные группы: Desktop renderer и E2E/component-тесты; исходные и
 сгенерированные токены с генератором; ADR-0018, описание дизайна, README,
-CHANGELOG и скриншоты. Полный `git diff --stat` и коммиты ветки будут добавлены
-после фиксации результата.
+CHANGELOG и скриншоты.
+
+Коммит реализации: `8d59b3b feat(desktop): align headers and animate search`.
+На нём `git --no-pager log --oneline origin/main..HEAD` вывел этот коммит;
+`git diff --stat origin/main...HEAD` — 28 файлов, 859 вставок и 117 удалений.
 
 ## Как проверить
 
