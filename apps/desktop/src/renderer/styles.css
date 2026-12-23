@@ -669,6 +669,17 @@ samp {
   font-weight: var(--chernovik-type-body-small-weight);
 }
 
+.note-list-title mark,
+.note-list-excerpt mark {
+  padding: 0;
+  border-radius: var(--chernovik-radius-xs);
+  background: var(--chernovik-search-highlight-bg);
+  color: var(--chernovik-search-highlight-text);
+  font: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 .note-list-indicators {
   flex: 0 0 auto;
   gap: var(--chernovik-space-1);
@@ -731,6 +742,18 @@ samp {
   color: var(--chernovik-text-secondary-strong);
   font-size: var(--chernovik-type-body-small-size);
   line-height: var(--chernovik-type-body-small-line-height);
+}
+
+.note-list-search-count {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--chernovik-text-secondary-strong);
+  font-size: var(--chernovik-type-caption-size);
+  line-height: var(--chernovik-type-caption-line-height);
+}
+
+.note-list-empty > p {
+  margin: 0;
 }
 
 .note-list-error {

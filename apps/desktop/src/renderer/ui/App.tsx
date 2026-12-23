@@ -18,6 +18,7 @@ import { NavigationPanel } from './NavigationPanel.js';
 import { NoteListPanel } from './NoteListPanel.js';
 import { useNavigationState } from './useNavigationState.js';
 import { useNoteListState } from './useNoteListState.js';
+import { useNoteSearchState } from './useNoteSearchState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 import { Button } from './kit/Button.js';
@@ -86,6 +87,8 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const [error, setError] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchAllLibrary, setSearchAllLibrary] = useState(false);
+  const [searchRefreshVersion, setSearchRefreshVersion] = useState(0);
   const [resizing, setResizing] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const { showToast } = useToast();
@@ -96,8 +99,16 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     navigationState.navigation.selected,
     showToast,
   );
+  const searchState = useNoteSearchState(
+    navigationState.navigation.selected,
+    searchOpen,
+    searchText,
+    searchRefreshVersion,
+    showToast,
+  );
   const editorHostRef = useRef<HTMLDivElement>(null);
   const listFocusRef = useRef<(() => void) | null>(null);
+  const searchInputFocusRef = useRef<(() => void) | null>(null);
   const focusAfterOpen = useRef(false);
   const focusPendingNoteId = useRef<string | null>(null);
   const pendingCreatedNoteId = useRef<string | null>(null);
@@ -107,10 +118,12 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const refreshFunctions = useRef({
     refreshList: noteListState.refreshList,
     refreshNavigation: navigationState.refreshNavigation,
+    refreshSearch: () => setSearchRefreshVersion((version) => version + 1),
   });
   refreshFunctions.current = {
     refreshList: noteListState.refreshList,
     refreshNavigation: navigationState.refreshNavigation,
+    refreshSearch: () => setSearchRefreshVersion((version) => version + 1),
   };
   const refreshAfterSave = useRef<() => void>(() => undefined);
   refreshAfterSave.current = () => {
@@ -123,6 +136,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
         refreshFunctions.current.refreshList(),
         refreshFunctions.current.refreshNavigation(),
       ]);
+      refreshFunctions.current.refreshSearch();
     }, 500);
   };
   const [noteSession] = useState(
@@ -141,17 +155,40 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
   const menuPanelShortcut = useRef<PanelShortcut | null>(null);
   const layout = useLayoutState(viewportWidth, window.chernovik.initialLayout);
-  const openListSearch = useCallback((): void => {
-    if (!layout.geometry.listVisible) {
-      layout.togglePanel('list');
-    }
-    setSearchOpen(true);
-  }, [layout.geometry.listVisible, layout.togglePanel]);
+  const openListSearch = useCallback(
+    (allLibrary = false): void => {
+      if (!layout.geometry.listVisible) {
+        layout.togglePanel('list');
+      }
+      setSearchAllLibrary(allLibrary);
+      setSearchOpen(true);
+    },
+    [layout.geometry.listVisible, layout.togglePanel],
+  );
+  const selectNavigationView = useCallback(
+    (
+      view: Parameters<typeof navigationState.selectView>[0],
+      preserveSearch = false,
+    ): void => {
+      if (!preserveSearch) {
+        setSearchOpen(false);
+        setSearchText('');
+        setSearchAllLibrary(false);
+      }
+      navigationState.selectView(view);
+    },
+    [navigationState.selectView],
+  );
+  const openLibrarySearch = useCallback((): void => {
+    selectNavigationView('all', true);
+    openListSearch(true);
+  }, [openListSearch, selectNavigationView]);
   const refreshWorkspace = useCallback(async (): Promise<void> => {
     await Promise.all([
       navigationState.refreshNavigation(),
       noteListState.refreshList(),
     ]);
+    setSearchRefreshVersion((version) => version + 1);
   }, [navigationState.refreshNavigation, noteListState.refreshList]);
 
   const openNote = useCallback(
@@ -176,14 +213,14 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     const view = navigationState.navigation.selected;
     if (view !== 'all' && view !== 'today' && view !== 'untagged') {
       pendingCreatedNoteId.current = id;
-      navigationState.selectView('all');
+      selectNavigationView('all');
       return;
     }
     await noteListState.refreshList();
     openNote(id);
   }, [
     navigationState.navigation.selected,
-    navigationState.selectView,
+    selectNavigationView,
     noteListState.refreshList,
     openNote,
     showToast,
@@ -194,6 +231,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
       id: string,
       action: Parameters<typeof noteListState.performAction>[1],
       refresh: () => Promise<void>,
+      fallbackNote?: Parameters<typeof noteListState.performAction>[3],
     ): Promise<boolean> => {
       const closesSession =
         id === noteSession.currentNoteId &&
@@ -201,7 +239,12 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
       if (closesSession && !(await noteSession.close())) {
         return false;
       }
-      const succeeded = await noteListState.performAction(id, action, refresh);
+      const succeeded = await noteListState.performAction(
+        id,
+        action,
+        refresh,
+        fallbackNote,
+      );
       if (!succeeded) {
         return false;
       }
@@ -276,6 +319,26 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
       noteSession.focus();
     }
   }, [activeNoteId, noteSession]);
+
+  useEffect(() => {
+    if (
+      activeNoteId === null ||
+      activeNoteId !== noteListState.selectedNoteId
+    ) {
+      return;
+    }
+    const terms = searchState.active ? searchState.terms : null;
+    noteSession.setSearchHighlights(terms);
+    if (terms !== null) {
+      noteSession.scrollToFirstSearchMatch(terms);
+    }
+  }, [
+    activeNoteId,
+    noteListState.selectedNoteId,
+    noteSession,
+    searchState.active,
+    searchState.terms,
+  ]);
 
   useEffect(() => {
     noteSession.setTheme(effectiveTheme);
@@ -416,6 +479,17 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
         return;
       }
 
+      if (commandPressed && event.key.toLowerCase() === 'f' && !event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.shiftKey) {
+          openLibrarySearch();
+        } else {
+          openListSearch();
+        }
+        return;
+      }
+
       if (commandPressed && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         event.stopPropagation();
@@ -431,7 +505,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [createNote, openListSearch]);
+  }, [createNote, openLibrarySearch, openListSearch]);
 
   const geometry = layout.geometry;
   const workspaceStyle: WorkspaceStyle = {
@@ -477,7 +551,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             counts={navigationState.counts}
             derivedMetadataPending={navigationState.derivedMetadataPending}
             navigation={navigationState.navigation}
-            onSelect={navigationState.selectView}
+            onSelect={selectNavigationView}
             onSettingsClick={showNextStageNotice}
             onThemeChange={setTheme}
             onToggleNotesGroup={navigationState.toggleNotesGroup}
@@ -508,7 +582,10 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             onAction={performNoteAction}
             onRefresh={refreshWorkspace}
             onNewNote={() => void createNote()}
-            onSearchOpenChange={setSearchOpen}
+            onSearchOpenChange={(open) => {
+              setSearchOpen(open);
+              setSearchAllLibrary(false);
+            }}
             onSearchTextChange={setSearchText}
             onSelectNote={noteListState.setSelectedNoteId}
             onOpenNote={openNote}
@@ -516,6 +593,13 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             onSortChange={noteListState.setSort}
             searchOpen={searchOpen}
             searchText={searchText}
+            searchActive={searchState.active}
+            searchAllLibrary={searchAllLibrary}
+            searchLoading={searchState.loading}
+            searchError={searchState.error}
+            searchResults={searchState.results}
+            searchTerms={searchState.terms}
+            searchInputFocusRef={searchInputFocusRef}
             selectedNoteId={selectedNoteId}
             sort={noteListState.sort}
             tagTree={navigationState.tagTree}
@@ -595,7 +679,11 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
-                  listFocusRef.current?.();
+                  if (searchState.active) {
+                    searchInputFocusRef.current?.();
+                  } else {
+                    listFocusRef.current?.();
+                  }
                 }
               }}
             >

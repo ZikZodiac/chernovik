@@ -3,6 +3,13 @@ export type { Text as YText } from 'yjs';
 export { extractMetadata } from './metadata.js';
 export type { NoteMetadata } from './metadata.js';
 export {
+  findFirstSearchMatchRange,
+  findSearchMatchRanges,
+  normalizeSearchText,
+  tokenizeSearchQuery,
+} from './search.js';
+export type { SearchMatchRange } from './search.js';
+export {
   INVALID_WIKI_LINK_NODE_NAME,
   isProtected,
   markdownParser,

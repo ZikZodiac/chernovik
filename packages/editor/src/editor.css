@@ -110,6 +110,11 @@
   border-radius: var(--chernovik-radius-full);
 }
 
+.chernovik-editor .cm-chernovik-search-highlight {
+  color: var(--chernovik-search-highlight-text);
+  background: var(--chernovik-search-highlight-bg);
+}
+
 .chernovik-editor .cm-chernovik-meta,
 .chernovik-editor .cm-chernovik-separator {
   color: var(--chernovik-text-secondary);

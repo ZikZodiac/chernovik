@@ -68,6 +68,14 @@ export const tokens = {
       "light": "#FBE8E5",
       "dark": "#4A2A29"
     },
+    "search-highlight-bg": {
+      "light": "#FFE4A3",
+      "dark": "#5A4425"
+    },
+    "search-highlight-text": {
+      "light": "#242321",
+      "dark": "#EAE9E4"
+    },
     "accent-solid": {
       "light": "#C94145",
       "dark": "#C94145"

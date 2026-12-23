@@ -5,6 +5,7 @@ import type { EditorHandle, EditorOptions } from '@chernovik/editor';
 declare global {
   interface Window {
     chernovik: DesktopApi;
+    __chernovikSearchResponseReceived?: () => void;
     Y: typeof Yjs;
     ChernovikEditor: {
       createEditor: (

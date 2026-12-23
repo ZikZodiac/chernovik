@@ -1,5 +1,5 @@
 import { isProtected, markdownParser } from '@chernovik/core/markdown';
-import type { Range } from '@codemirror/state';
+import { StateEffect, type Range } from '@codemirror/state';
 import { ensureSyntaxTree } from '@codemirror/language';
 import {
   Decoration,
@@ -8,7 +8,10 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view';
+import { findSearchMatchRanges } from '@chernovik/core/markdown';
 type SyntaxNode = Parameters<typeof isProtected>[0];
+
+const searchHighlightsEffect = StateEffect.define<readonly string[] | null>();
 
 export type SemanticDecorationKind = 'tag' | 'wikiLink';
 
@@ -142,6 +145,83 @@ export const semanticDecorationPlugin = ViewPlugin.fromClass(
   },
   { decorations: (plugin) => plugin.decorations },
 );
+
+export function collectSearchHighlightRanges(
+  text: string,
+  visibleRanges: readonly { from: number; to: number }[],
+  terms: readonly string[] | null,
+): EditorDecorationRange[] {
+  if (terms === null || terms.length === 0) {
+    return [];
+  }
+
+  return visibleRanges.flatMap(({ from, to }) =>
+    findSearchMatchRanges(text.slice(from, to), terms).map((range) => ({
+      className: 'cm-chernovik-search-highlight',
+      from: from + range.from,
+      to: from + range.to,
+    })),
+  );
+}
+
+export const searchHighlightPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    terms: readonly string[] | null = null;
+
+    constructor(view: EditorView) {
+      this.decorations = createSearchHighlightDecorations(view, this.terms);
+    }
+
+    update(update: ViewUpdate): void {
+      let termsChanged = false;
+      for (const transaction of update.transactions) {
+        for (const effect of transaction.effects) {
+          if (effect.is(searchHighlightsEffect)) {
+            this.terms = effect.value;
+            termsChanged = true;
+          }
+        }
+      }
+      if (update.docChanged || update.viewportChanged || termsChanged) {
+        this.decorations = createSearchHighlightDecorations(
+          update.view,
+          this.terms,
+        );
+      }
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
+
+export function setSearchHighlights(
+  view: EditorView,
+  terms: readonly string[] | null,
+): void {
+  view.dispatch({
+    effects: searchHighlightsEffect.of(terms === null ? null : [...terms]),
+  });
+}
+
+function createSearchHighlightDecorations(
+  view: EditorView,
+  terms: readonly string[] | null,
+): DecorationSet {
+  if (terms === null || terms.length === 0) {
+    return Decoration.none;
+  }
+  const marks: Range<Decoration>[] = view.visibleRanges.flatMap(
+    ({ from, to }) =>
+      findSearchMatchRanges(view.state.doc.sliceString(from, to), terms).map(
+        (range) =>
+          Decoration.mark({ class: 'cm-chernovik-search-highlight' }).range(
+            from + range.from,
+            from + range.to,
+          ),
+      ),
+  );
+  return Decoration.set(marks, true);
+}
 
 function isCheckedTask(node: SyntaxNode, text: string): boolean {
   const marker = text.slice(node.from, node.to);

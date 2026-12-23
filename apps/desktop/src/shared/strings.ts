@@ -120,6 +120,23 @@ export const strings = {
   listViewSaveError: 'Не удалось сохранить сортировку списка.',
   emptyExcerpt: 'Нет фрагмента',
   noteListShortcutHint: 'Откройте меню действий сочетанием Shift+F10.',
+  searchLoading: 'Поиск…',
+  searchError: 'Не удалось выполнить поиск',
+  searchLibraryPlaceholder: 'Поиск по всей библиотеке',
+  searchInPlaceholder(label: string): string {
+    return `Поиск в «${label}»`;
+  },
+  searchCount(count: number): string {
+    return `Найдено: ${count}`;
+  },
+  searchLimitReached: 'Показаны первые 200 результатов — уточните запрос',
+  searchNoResults(query: string): string {
+    const characters = Array.from(query);
+    const shortened =
+      characters.length > 80 ? `${characters.slice(0, 80).join('')}…` : query;
+    return `Ничего не найдено по запросу «${shortened}»`;
+  },
+  searchNoResultsHint: 'Проверьте запрос или область поиска',
   editorPanelLabel: 'Редактор',
   editorPlaceholder: 'Выберите заметку или начните писать…',
   editorEmptyState: 'Выберите заметку или создайте новую',

@@ -39,4 +39,23 @@ describe('WCAG contrast calculations', () => {
       ),
     ).toBe(false);
   });
+
+  it('keeps search highlight text readable on every list/editor background', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const background of [
+        'bg-list',
+        'card-hover',
+        'card-pressed',
+        'bg-editor',
+        'search-highlight-bg',
+      ] as const) {
+        expect(
+          contrastRatio(
+            tokens.color['search-highlight-text'][theme],
+            tokens.color[background][theme],
+          ),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });

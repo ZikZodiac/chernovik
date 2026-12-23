@@ -942,6 +942,18 @@ describe('NoteStore lists, search, and tags', () => {
     expect(store.search('елка')[0]?.snippet).toContain('\u0002');
   });
 
+  it('matches the FTS index normalization for й, Latin accents, and mixed digits', () => {
+    const { store } = createStore();
+    const iodine = store.createNote('# Йод');
+    const coffee = store.createNote('# Café');
+    const numbered = store.createNote('# Release42');
+
+    expect(store.search('йод')[0]?.id).toBe(iodine);
+    expect(store.search('иод')).toEqual([]);
+    expect(store.search('cafe')[0]?.id).toBe(coffee);
+    expect(store.search('release42')[0]?.id).toBe(numbered);
+  });
+
   it('preserves BM25 order and stable tie order across search page boundaries', () => {
     const { driver, store } = createStore();
     [
@@ -978,7 +990,22 @@ describe('NoteStore lists, search, and tags', () => {
     const { store } = createStore();
     store.createNote('Текст для поиска');
 
-    for (const query of ['"', '*', '-', ':', '(', 'AND', 'NEAR', '']) {
+    for (const query of [
+      '"',
+      '*',
+      '-',
+      ':',
+      '(',
+      'AND',
+      'OR',
+      'NEAR',
+      'NEAR(',
+      'title:текст',
+      '" OR * NEAR(текст)',
+      '🐈',
+      '🐈'.repeat(512),
+      '',
+    ]) {
       expect(() => store.search(query)).not.toThrow();
     }
     expect(store.search('"')).toEqual([]);

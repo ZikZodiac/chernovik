@@ -19,7 +19,7 @@ import {
 } from 'vitest';
 
 import type { TagTreeNode } from '@chernovik/core';
-import type { NavigationView } from '../src/shared/ipc.js';
+import type { DesktopSearchResult, NavigationView } from '../src/shared/ipc.js';
 import { NoteListPanel } from '../src/renderer/ui/NoteListPanel.js';
 import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 import type {
@@ -172,6 +172,93 @@ describe('NoteListPanel', () => {
         )
         ?.closest('[inert]'),
     ).not.toBeNull();
+  });
+
+  it('renders highlighted virtual search results and the 200-result limit', () => {
+    const results = Array.from({ length: 200 }, (_, index) =>
+      makeSearchResult(index),
+    );
+    renderPanel([makeNote(0)], 'all', {
+      searchActive: true,
+      searchOpen: true,
+      searchText: 'работа',
+      searchResults: results,
+      searchTerms: ['работа'],
+    });
+
+    expect(screen.getByText('Найдено: 200')).toBeTruthy();
+    expect(
+      screen.getByText('Показаны первые 200 результатов — уточните запрос'),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(60);
+    expect(
+      screen
+        .getByRole('option', { name: /Результат 0/u })
+        .querySelectorAll('mark').length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      screen
+        .getByRole('searchbox', { name: 'Поиск' })
+        .getAttribute('maxlength'),
+    ).toBe('512');
+  });
+
+  it('shows a safe empty-search message with a query hint', () => {
+    renderPanel([makeNote(0)], 'all', {
+      searchActive: true,
+      searchOpen: true,
+      searchText: '<опасный запрос>',
+      searchResults: [],
+      searchTerms: ['опасный', 'запрос'],
+    });
+    expect(
+      screen.getByText('Ничего не найдено по запросу «<опасный запрос>»')
+        .textContent,
+    ).toBe('Ничего не найдено по запросу «<опасный запрос>»');
+    expect(
+      screen.getByText('Проверьте запрос или область поиска'),
+    ).toBeTruthy();
+  });
+
+  it('does not present an IPC error as an empty search result', () => {
+    const { rerenderSearchState } = renderPanel([makeNote(0)], 'all', {
+      searchActive: true,
+      searchLoading: true,
+      searchOpen: true,
+      searchText: 'работа',
+      searchResults: [],
+      searchTerms: ['работа'],
+    });
+
+    expect(screen.getAllByText('Поиск…').length).toBe(2);
+    rerenderSearchState({ searchLoading: false, searchError: true });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Не удалось выполнить поиск',
+    );
+    expect(
+      screen.queryByText('Ничего не найдено по запросу «работа»'),
+    ).toBeNull();
+  });
+
+  it('opens results from the search field and returns to it with Escape', async () => {
+    const user = userEvent.setup();
+    const { onOpenNote, onSelectNote } = renderPanel([makeNote(0)], 'all', {
+      searchActive: true,
+      searchOpen: true,
+      searchText: 'работа',
+      searchResults: [makeSearchResult(0)],
+      searchTerms: ['работа'],
+    });
+    const search = screen.getByRole('searchbox', { name: 'Поиск' });
+    const option = screen.getByRole('option', { name: /Результат 0/u });
+
+    await user.keyboard('{Enter}');
+    expect(onOpenNote).toHaveBeenCalledWith(makeSearchResult(0).id);
+    await user.keyboard('{ArrowDown}');
+    expect(onSelectNote).toHaveBeenCalledWith(makeSearchResult(0).id);
+    expect(document.activeElement).toBe(option);
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(search);
   });
 
   it('keeps the focused option mounted while scrolling and supports list keyboard selection', async () => {
@@ -350,6 +437,14 @@ function renderPanel(
     derivedMetadataPending?: boolean;
     loadMore?: () => Promise<void>;
     nextCursor?: NoteListDataSource['nextCursor'];
+    searchActive?: boolean;
+    searchAllLibrary?: boolean;
+    searchLoading?: boolean;
+    searchError?: boolean;
+    searchOpen?: boolean;
+    searchText?: string;
+    searchResults?: readonly DesktopSearchResult[];
+    searchTerms?: readonly string[];
   } = {},
 ) {
   const onSelectNote = vi.fn();
@@ -405,9 +500,16 @@ function renderPanel(
     onSelectNote,
     onOpenNote,
     focusListRef: { current: null },
+    searchInputFocusRef: { current: null },
     onSortChange: vi.fn(),
-    searchOpen: false,
-    searchText: '',
+    searchOpen: overrides.searchOpen ?? false,
+    searchText: overrides.searchText ?? '',
+    searchActive: overrides.searchActive ?? false,
+    searchAllLibrary: overrides.searchAllLibrary ?? false,
+    searchLoading: overrides.searchLoading ?? false,
+    searchError: overrides.searchError ?? false,
+    searchResults: overrides.searchResults ?? [],
+    searchTerms: overrides.searchTerms ?? [],
     selectedNoteId: null,
     sort: 'updated' as const,
     tagTree,
@@ -415,13 +517,10 @@ function renderPanel(
   };
   const result = render(<NoteListPanel {...props} />);
   const rerenderSearch = (searchOpen: boolean, searchText = ''): void => {
-    result.rerender(
-      <NoteListPanel
-        {...props}
-        searchOpen={searchOpen}
-        searchText={searchText}
-      />,
-    );
+    rerenderSearchState({ searchOpen, searchText });
+  };
+  const rerenderSearchState = (updates: Partial<typeof props>): void => {
+    result.rerender(<NoteListPanel {...props} {...updates} />);
   };
   return {
     onAction,
@@ -431,6 +530,7 @@ function renderPanel(
     loadMore,
     onSearchOpenChange,
     rerenderSearch,
+    rerenderSearchState,
   };
 }
 
@@ -459,6 +559,22 @@ function makeNote(index: number, tagCount = 0): DesktopListNote {
     trashedAt: null,
     tags,
     ...(tagCount > 10 ? { tagCount } : {}),
+  };
+}
+
+function makeSearchResult(index: number): DesktopSearchResult {
+  return {
+    id: `018f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
+    title: `Результат ${index} Работа`,
+    titleKey: `результат ${index} работа`,
+    excerpt: 'Excerpt ignored in search mode',
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_000_000,
+    isPinned: index === 0,
+    isFavorite: false,
+    isArchived: false,
+    trashedAt: null,
+    snippet: 'До \u0002работа\u0003 после',
   };
 }
 

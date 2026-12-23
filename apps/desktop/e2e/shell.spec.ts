@@ -41,6 +41,12 @@ import {
 declare global {
   var __chernovikExternalRequests: string[] | undefined;
   var __chernovikCspViolations: string[] | undefined;
+  var __chernovikSearchInputLatencies: number[] | undefined;
+  var __chernovikSearchResponseLatencies: number[] | undefined;
+  var __chernovikEditorOpenTimings: number[] | undefined;
+  var __chernovikEditorOpenObservers: MutationObserver[] | undefined;
+  var __chernovikEditorOpenClickListener:
+    ((event: MouseEvent) => void) | undefined;
 }
 
 const appRoot = resolve(import.meta.dirname, '..');
@@ -1851,6 +1857,291 @@ test('exposes navigation filters, filtered search, and counts over preload IPC',
   });
 });
 
+test('searches sections and the library, highlights matches, and keeps queries private', async () => {
+  test.setTimeout(120_000);
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  await installRequestAudit(currentApp);
+  const page = await currentApp.firstWindow();
+  mkdirSync(screenshotsDirectory, { recursive: true });
+  const rendererLogs: string[] = [];
+  const mainLogs: string[] = [];
+  const mainStderr = currentApp.process().stderr;
+  mainStderr?.setEncoding('utf8');
+  mainStderr?.on('data', (chunk: string) => mainLogs.push(chunk));
+  page.on('console', (message) => rendererLogs.push(message.text()));
+  await page.evaluate(() => {
+    globalThis.__chernovikCspViolations = [];
+    document.addEventListener('securitypolicyviolation', (event) => {
+      globalThis.__chernovikCspViolations?.push(
+        `${event.violatedDirective}: ${event.blockedURI} (${event.sourceFile}:${event.lineNumber})`,
+      );
+    });
+  });
+
+  const createNote = async (text: string): Promise<string> => {
+    const created = await page.evaluate(() => window.chernovik.createNote());
+    if (!created.ok) {
+      throw new Error(created.error.message);
+    }
+    const doc = createNoteDoc(created.data.id, text);
+    const update = encodeFullState(doc);
+    doc.destroy();
+    const appended = await page.evaluate(
+      ({ id, encoded }) => window.chernovik.appendNoteUpdate(id, encoded),
+      { id: created.data.id, encoded: update },
+    );
+    if (!appended.ok) {
+      throw new Error(appended.error.message);
+    }
+    return created.data.id;
+  };
+  const titleMatchId = await createNote(
+    '# Ёж Café\n\nЁж пьёт Café. Ещё ёж, ещё café.',
+  );
+  await createNote('# Другое место\n\nёж café один раз.');
+  const archivedId = await createNote(
+    '# Архивный Ёж Café\n\nСовпадение в архиве.',
+  );
+  const archived = await page.evaluate(
+    (id) => window.chernovik.setNoteFlag(id, 'archived', true),
+    archivedId,
+  );
+  expect(archived.ok).toBe(true);
+  const trashId = await createNote(
+    '# Корзина Ёж Café\n\nСовпадение в корзине.',
+  );
+  const trashed = await page.evaluate(
+    (id) => window.chernovik.trashNote(id),
+    trashId,
+  );
+  expect(trashed.ok).toBe(true);
+
+  const directResults = await page.evaluate(() =>
+    window.chernovik.searchNotes({
+      query: 'ёж cafe',
+      filter: 'all',
+      limit: 200,
+      prefix: true,
+    }),
+  );
+  expect(directResults.ok).toBe(true);
+  if (!directResults.ok) {
+    throw new Error(directResults.error.message);
+  }
+  expect(directResults.data.results.map((result) => result.id)).toContain(
+    titleMatchId,
+  );
+  expect(directResults.data.results.map((result) => result.id)).not.toContain(
+    archivedId,
+  );
+  expect(directResults.data.results.map((result) => result.id)).not.toContain(
+    trashId,
+  );
+
+  await setTheme(page, 'Светлая');
+  await page.keyboard.press('Control+f');
+  const search = page.getByRole('searchbox', { name: 'Поиск' });
+  await expect(search).toHaveAttribute('placeholder', 'Поиск в «Все заметки»');
+  await search.fill('ёж cafe');
+  await expect(page.getByText('Найдено: 2')).toBeVisible();
+  const resultRows = page.locator('.note-list-option');
+  await expect(resultRows).toHaveCount(2);
+  await expect
+    .poll(() =>
+      resultRows.evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute('data-note-id')),
+      ),
+    )
+    .toEqual(directResults.data.results.map((result) => result.id));
+  await expect(
+    resultRows.filter({ hasText: 'Ёж Café' }).first().locator('mark'),
+  ).not.toHaveCount(0);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-search-results-light.png'),
+    animations: 'disabled',
+  });
+
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-search-results-dark.png'),
+    animations: 'disabled',
+  });
+
+  const matchingRow = resultRows.filter({ hasText: 'Ёж Café' }).first();
+  await matchingRow.click();
+  const editorHighlights = page.locator('.cm-chernovik-search-highlight');
+  await expect(editorHighlights.first()).toBeVisible();
+  expect(
+    await editorHighlights.evaluateAll((marks) =>
+      marks.map((mark) => mark.textContent),
+    ),
+  ).toContain('Ёж');
+  expect(
+    await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('.note-list-option')),
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-editor-highlight-dark.png'),
+    animations: 'disabled',
+  });
+
+  await setTheme(page, 'Светлая');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-editor-highlight-light.png'),
+    animations: 'disabled',
+  });
+  await search.focus();
+  await search.press('Enter');
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  await editor.fill('# Обновлённая заметка\n\nТекст больше не совпадает.');
+  await expect(editor).toBeFocused();
+  await expect(search).toHaveValue('ёж cafe');
+  await expect(page.getByText('Найдено: 1')).toBeVisible();
+  await expect(resultRows).toHaveCount(1);
+  await expect(resultRows.filter({ hasText: 'Ёж Café' })).toHaveCount(0);
+  await expect(editor).toContainText('Обновлённая заметка');
+  await expect(editor).toBeFocused();
+  await search.fill('no-match-4-4-private');
+  await expect(
+    page.getByText('Ничего не найдено по запросу «no-match-4-4-private»'),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-no-results-light.png'),
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-no-results-dark.png'),
+    animations: 'disabled',
+  });
+  await search.press('Escape');
+  await search.press('Escape');
+  await expect(search).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Поиск' })).toBeFocused();
+  await expect(
+    page
+      .locator('.note-list-option.is-selected')
+      .filter({ hasText: 'Обновлённая заметка' }),
+  ).toBeVisible();
+
+  await page.getByRole('treeitem', { name: /Архив/u }).click();
+  await page.keyboard.press('Control+f');
+  const archiveSearch = page.getByRole('searchbox', { name: 'Поиск' });
+  await expect(archiveSearch).toHaveAttribute('placeholder', 'Поиск в «Архив»');
+  await archiveSearch.fill('ёж cafe');
+  await expect(page.getByText('Найдено: 1')).toBeVisible();
+  await expect(page.locator('.note-list-option')).toHaveCount(1);
+  await expect(page.locator('.note-list-option').first()).toContainText(
+    'Архивный Ёж Café',
+  );
+  await page.keyboard.press('Control+Shift+f');
+  await expect(archiveSearch).toHaveAttribute(
+    'placeholder',
+    'Поиск по всей библиотеке',
+  );
+  await expect(page.getByText('Найдено: 1')).toBeVisible();
+  await expect(page.locator('.note-list-option')).toHaveCount(1);
+  await expect(
+    page.locator('.note-list-option').filter({ hasText: 'Архивный Ёж Café' }),
+  ).toHaveCount(0);
+  await setTheme(page, 'Светлая');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-library-search-light.png'),
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.4-library-search-dark.png'),
+    animations: 'disabled',
+  });
+
+  await archiveSearch.press('ArrowDown');
+  await expect(page.locator('.note-list-option').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(archiveSearch).toBeFocused();
+  await archiveSearch.press('Enter');
+  await expect(page.locator('.cm-content')).toBeFocused();
+
+  const privateQuery = 'private-query-4-4-never-log';
+  await archiveSearch.fill(privateQuery);
+  await expect(
+    page.getByText(`Ничего не найдено по запросу «${privateQuery}»`),
+  ).toBeVisible();
+  const injectionQueries = [
+    '"',
+    '*',
+    '-',
+    'NEAR(',
+    ':',
+    'OR',
+    'title:ёж',
+    '" OR * NEAR(ёж)',
+    '🐈',
+  ];
+  const injectionResults = await page.evaluate(
+    (queries) =>
+      Promise.all(
+        queries.map((query) =>
+          window.chernovik.searchNotes({
+            query,
+            filter: 'all',
+            limit: 200,
+            prefix: true,
+          }),
+        ),
+      ),
+    injectionQueries,
+  );
+  expect(injectionResults.every((result) => result.ok)).toBe(true);
+  const boundaryResults = await page.evaluate(
+    (query) =>
+      Promise.all([
+        window.chernovik.searchNotes({
+          query,
+          filter: 'all',
+          limit: 200,
+          prefix: true,
+        }),
+        window.chernovik.searchNotes({
+          query: `${query}x`,
+          filter: 'all',
+          limit: 200,
+          prefix: true,
+        }),
+      ]),
+    'x'.repeat(512),
+  );
+  expect(boundaryResults[0]?.ok).toBe(true);
+  expect(boundaryResults[1]?.ok).toBe(false);
+
+  const privateSearch = await page.evaluate(
+    (query) =>
+      window.chernovik.searchNotes({
+        query,
+        filter: 'all',
+        limit: 200,
+        prefix: true,
+      }),
+    privateQuery,
+  );
+  expect(privateSearch.ok).toBe(true);
+  await page.waitForTimeout(20);
+  expect(rendererLogs.join('\n')).not.toContain(privateQuery);
+  expect(mainLogs.join('\n')).not.toContain(privateQuery);
+  expect(readFileSync(join(profile, 'settings.json'), 'utf8')).not.toContain(
+    privateQuery,
+  );
+  const securityAudit = await currentApp.evaluate(() => ({
+    externalRequests: globalThis.__chernovikExternalRequests ?? [],
+    cspViolations: globalThis.__chernovikCspViolations ?? [],
+  }));
+  expect(securityAudit.externalRequests).toEqual([]);
+  expect(securityAudit.cspViolations).toEqual([]);
+});
+
 test('renders real navigation data and persists selection and expansion', async () => {
   const profile = createProfile();
   currentApp = await launchApp(profile);
@@ -2763,6 +3054,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   let appendNoteId: string | undefined;
   let appendDoc: ReturnType<typeof createNoteDoc> | undefined;
   const pinnedNoteIds: string[] = [];
+  const editorBenchmarkNoteIds: string[] = [];
 
   for (let offset = 0; offset < noteCount; offset += batchSize) {
     const created = await page.evaluate(async (count) => {
@@ -2780,15 +3072,19 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       if (noteIndex % 100 === 1) {
         pinnedNoteIds.push(id);
       }
+      if (noteIndex < 3) {
+        editorBenchmarkNoteIds.push(id);
+      }
       const content = [
         `# Benchmark note ${noteIndex}`,
         `chernovik-benchmark-token entry ${noteIndex}`,
+        ...(noteIndex < 3 ? ['editorbenchmarkneedle'] : []),
         ...(noteIndex === 2
           ? ['`#bench/group-02`']
           : [`#bench/group-${String(noteIndex % 100).padStart(2, '0')}`]),
         ...(noteIndex % 100 === 0 ? ['- [ ] benchmark task'] : []),
         ...(noteIndex % 100 === 0 ? ['rarebenchmarktoken'] : []),
-        ...(noteIndex === 0 ? ['x'.repeat(50_000)] : []),
+        ...(noteIndex === 0 ? ['x'.repeat(130_000)] : []),
       ].join('\n\n');
       const doc = createNoteDoc(id, content);
       const update = encodeFullState(doc);
@@ -2826,7 +3122,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   const appendNote = appendNoteId;
   const longNoteDoc = appendDoc;
   if (!appendNote || !longNoteDoc) {
-    throw new Error('The benchmark did not retain its 50,000-character note.');
+    throw new Error('The benchmark did not retain its 130,000-character note.');
   }
   const pageSizes = await page.evaluate(async () => {
     const [list, commonSearch, rareSearch, tagTree] = await Promise.all([
@@ -2928,6 +3224,217 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     'aria-setsize',
     String(noteCount),
   );
+
+  await page.keyboard.press('Control+f');
+  const benchmarkSearch = page.getByRole('searchbox', { name: 'Поиск' });
+  await page.evaluate(() => {
+    if (!document.querySelector<HTMLInputElement>('[aria-label="Поиск"]')) {
+      throw new Error('The search field is missing.');
+    }
+    globalThis.__chernovikSearchInputLatencies = [];
+    globalThis.__chernovikSearchResponseLatencies = [];
+    window.__chernovikSearchResponseReceived = () => {
+      const responseAt = performance.now();
+      const waitForRender = (): void => {
+        const list = document.querySelector('.note-listbox');
+        if (list?.getAttribute('aria-busy') === 'false') {
+          globalThis.__chernovikSearchResponseLatencies?.push(
+            performance.now() - responseAt,
+          );
+        } else {
+          requestAnimationFrame(waitForRender);
+        }
+      };
+      requestAnimationFrame(waitForRender);
+    };
+    document.addEventListener(
+      'input',
+      (event) => {
+        if (
+          !(event.target instanceof HTMLInputElement) ||
+          event.target.getAttribute('aria-label') !== 'Поиск'
+        ) {
+          return;
+        }
+        const started = performance.now();
+        queueMicrotask(() => {
+          globalThis.__chernovikSearchInputLatencies?.push(
+            performance.now() - started,
+          );
+        });
+      },
+      { capture: true },
+    );
+  });
+  const waitForSearchCycle = async (): Promise<void> => {
+    const previousCount = await page.evaluate(
+      () => globalThis.__chernovikSearchResponseLatencies?.length ?? 0,
+    );
+    await page.waitForFunction(
+      (count) =>
+        (globalThis.__chernovikSearchResponseLatencies?.length ?? 0) > count,
+      previousCount,
+    );
+  };
+  await benchmarkSearch.fill('editorbenchmarkneedle');
+  await waitForSearchCycle();
+  await expect(page.getByText('Найдено: 3')).toBeVisible();
+  const largeNoteId = editorBenchmarkNoteIds[0];
+  if (!largeNoteId) {
+    throw new Error('The 130,000-character note was not indexed.');
+  }
+  await page.evaluate((targetId) => {
+    globalThis.__chernovikEditorOpenTimings = [];
+    globalThis.__chernovikEditorOpenObservers = [];
+    globalThis.__chernovikEditorOpenClickListener = (event) => {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+      const row = event.target.closest<HTMLElement>('.note-list-option');
+      const noteTitle = row
+        ?.querySelector('.note-list-title')
+        ?.textContent?.trim();
+      const editorPanel = document.querySelector('.editor-panel');
+      if (!noteTitle || row?.dataset.noteId !== targetId || !editorPanel) {
+        return;
+      }
+      const started = performance.now();
+      const observer = new MutationObserver(() => {
+        const editor = editorPanel.querySelector('.cm-content');
+        if (
+          editor?.textContent?.includes(noteTitle) &&
+          editor.querySelector('.cm-chernovik-search-highlight')
+        ) {
+          globalThis.__chernovikEditorOpenTimings?.push(
+            performance.now() - started,
+          );
+          observer.disconnect();
+        }
+      });
+      globalThis.__chernovikEditorOpenObservers?.push(observer);
+      observer.observe(editorPanel, {
+        attributes: true,
+        attributeFilter: ['class'],
+        childList: true,
+        subtree: true,
+      });
+    };
+    document.addEventListener(
+      'click',
+      globalThis.__chernovikEditorOpenClickListener,
+      true,
+    );
+  }, largeNoteId);
+  for (let sample = 0; sample < 3; sample += 1) {
+    await page.locator(`[data-note-id="${largeNoteId}"]`).click();
+    await expect(page.locator('.cm-content')).toContainText('Benchmark note 0');
+    await expect(
+      page.locator('.cm-chernovik-search-highlight').first(),
+    ).toBeVisible();
+    const otherNoteId = editorBenchmarkNoteIds[sample + 1];
+    if (otherNoteId) {
+      await page.locator(`[data-note-id="${otherNoteId}"]`).click();
+      await expect(page.locator('.cm-content')).toContainText(
+        `Benchmark note ${sample + 1}`,
+      );
+    }
+  }
+  const editorOpenTimings = await page.evaluate(() => {
+    if (globalThis.__chernovikEditorOpenClickListener) {
+      document.removeEventListener(
+        'click',
+        globalThis.__chernovikEditorOpenClickListener,
+        true,
+      );
+    }
+    globalThis.__chernovikEditorOpenObservers?.forEach((observer) =>
+      observer.disconnect(),
+    );
+    return globalThis.__chernovikEditorOpenTimings ?? [];
+  });
+  expect(editorOpenTimings).toHaveLength(3);
+  const editorSearchP95Ms = percentile(editorOpenTimings, 0.95);
+  console.info(
+    `EDITOR_SEARCH_OPEN_BENCHMARK=${JSON.stringify({
+      noteCharacters: getText(longNoteDoc).length,
+      samples: editorOpenTimings.length,
+      p95Ms: editorSearchP95Ms,
+    })}`,
+  );
+  if (editorSearchP95Ms > 200) {
+    console.warn(
+      `Editor search-open P95 exceeded 200 ms: ${editorSearchP95Ms}`,
+    );
+  }
+  if (editorSearchP95Ms > 400) {
+    throw new Error(
+      `Editor search-open P95 exceeded 400 ms: ${editorSearchP95Ms}`,
+    );
+  }
+
+  const lastCharacterToResults: number[] = [];
+  const inputHandlerTimings: number[] = [];
+  const responseRenderTimings: number[] = [];
+  for (let sample = 0; sample < 3; sample += 1) {
+    await benchmarkSearch.fill('rarebenchmarktoke');
+    await waitForSearchCycle();
+    await expect(page.getByText('Найдено: 100')).toBeVisible();
+    const startedAt = await page.evaluate(() => performance.now());
+    await benchmarkSearch.press('n');
+    await waitForSearchCycle();
+    await expect(page.getByText('Найдено: 100')).toBeVisible();
+    lastCharacterToResults.push(
+      await page.evaluate((started) => performance.now() - started, startedAt),
+    );
+    const latencySamples = await page.evaluate(() => ({
+      input: globalThis.__chernovikSearchInputLatencies ?? [],
+      response: globalThis.__chernovikSearchResponseLatencies ?? [],
+    }));
+    const inputLatency = latencySamples.input.at(-1);
+    const responseLatency = latencySamples.response.at(-1);
+    if (inputLatency === undefined || responseLatency === undefined) {
+      throw new Error(
+        `Search timing instrumentation missed a sample (input: ${latencySamples.input.length}, response: ${latencySamples.response.length}).`,
+      );
+    }
+    inputHandlerTimings.push(inputLatency);
+    responseRenderTimings.push(responseLatency);
+  }
+  const uiSearchBenchmark = {
+    noteCount,
+    sampleCount: lastCharacterToResults.length,
+    lastCharacterToResultsP95Ms: percentile(lastCharacterToResults, 0.95),
+    responseRenderP95Ms: percentile(responseRenderTimings, 0.95),
+    inputHandlerP95Ms: percentile(inputHandlerTimings, 0.95),
+  };
+  console.info(
+    `DESKTOP_SEARCH_UI_BENCHMARK=${JSON.stringify(uiSearchBenchmark)}`,
+  );
+  if (uiSearchBenchmark.lastCharacterToResultsP95Ms > 250) {
+    console.warn(
+      `Last-character search P95 exceeded 250 ms: ${uiSearchBenchmark.lastCharacterToResultsP95Ms}`,
+    );
+  }
+  if (uiSearchBenchmark.responseRenderP95Ms > 50) {
+    console.warn(
+      `Search response/render P95 exceeded 50 ms: ${uiSearchBenchmark.responseRenderP95Ms}`,
+    );
+  }
+  if (uiSearchBenchmark.inputHandlerP95Ms > 16) {
+    console.warn(
+      `Search input-handler P95 exceeded 16 ms: ${uiSearchBenchmark.inputHandlerP95Ms}`,
+    );
+  }
+  if (
+    uiSearchBenchmark.lastCharacterToResultsP95Ms > 500 ||
+    uiSearchBenchmark.responseRenderP95Ms > 100 ||
+    uiSearchBenchmark.inputHandlerP95Ms > 32
+  ) {
+    throw new Error('Desktop search exceeded a 2x performance budget.');
+  }
+  await benchmarkSearch.press('Escape');
+  await benchmarkSearch.press('Escape');
+
   const listSwitches: number[] = [];
   for (let sample = 0; sample < 50; sample += 1) {
     const toPinned = sample % 2 === 0;
@@ -3197,7 +3704,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     filteredSearchP95Ms: percentile(timings.filteredSearch, 0.95),
   };
   console.info(`STORAGE_BENCHMARK=${JSON.stringify(summary)}`);
-  expect(summary.longNoteCharacters).toBeGreaterThanOrEqual(50_000);
+  expect(summary.longNoteCharacters).toBeGreaterThanOrEqual(130_000);
   const persisted = await page.evaluate(
     (id) => window.chernovik.openNote(id),
     appendNote,
