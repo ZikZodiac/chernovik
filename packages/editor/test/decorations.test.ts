@@ -108,6 +108,18 @@ describe('editor semantic decorations', () => {
     ).toEqual([]);
   });
 
+  it('highlights only the matching prefix in a visible word', () => {
+    expect(
+      collectSearchHighlightRanges('магазин', [{ from: 0, to: 7 }], ['мага']),
+    ).toEqual([
+      {
+        className: 'cm-chernovik-search-highlight',
+        from: 0,
+        to: 4,
+      },
+    ]);
+  });
+
   it('keeps incremental visible-line ranges equal to a full scan on the Markdown corpus', () => {
     const terms = ['текст', 'работа', 'йод'];
     for (const fileName of markdownFiles) {

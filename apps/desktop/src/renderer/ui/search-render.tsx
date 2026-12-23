@@ -29,40 +29,50 @@ export function parseSearchSnippet(snippet: string): SearchSnippetSegment[] {
   return segments;
 }
 
-export function renderSearchSnippet(snippet: string): ReactNode {
-  return parseSearchSnippet(snippet).map((segment, index) =>
-    segment.highlighted ? (
-      <mark key={index}>{segment.text}</mark>
-    ) : (
-      <span key={index}>{segment.text}</span>
-    ),
-  );
+export function renderSearchSnippet(
+  snippet: string,
+  terms: readonly string[],
+): ReactNode {
+  return parseSearchSnippet(snippet).map((segment, index) => (
+    <span key={index}>
+      {segment.highlighted
+        ? renderHighlightedText(segment.text, terms)
+        : segment.text}
+    </span>
+  ));
 }
 
 export function renderSearchTitle(
   title: string,
   terms: readonly string[],
 ): ReactNode {
-  const ranges = findSearchMatchRanges(title, terms);
+  return renderHighlightedText(title, terms);
+}
+
+function renderHighlightedText(
+  text: string,
+  terms: readonly string[],
+): ReactNode {
+  const ranges = findSearchMatchRanges(text, terms);
   if (ranges.length === 0) {
-    return title;
+    return text;
   }
 
   const nodes: ReactNode[] = [];
   let cursor = 0;
   for (const [index, range] of ranges.entries()) {
     if (range.from > cursor) {
-      nodes.push(title.slice(cursor, range.from));
+      nodes.push(text.slice(cursor, range.from));
     }
     nodes.push(
       <mark key={`${range.from}-${index}`}>
-        {title.slice(range.from, range.to)}
+        {text.slice(range.from, range.to)}
       </mark>,
     );
     cursor = range.to;
   }
-  if (cursor < title.length) {
-    nodes.push(title.slice(cursor));
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
   }
   return nodes;
 }

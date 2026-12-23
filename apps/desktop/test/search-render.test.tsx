@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   parseSearchSnippet,
   renderSearchSnippet,
@@ -22,19 +23,31 @@ describe('search result rendering', () => {
     expect(parseSearchSnippet('\u0003 отдельно')).toEqual([
       { text: '\u0003 отдельно', highlighted: false },
     ]);
-    expect(renderSearchSnippet(snippet)).toBeTruthy();
+    expect(renderSearchSnippet(snippet, [])).toBeTruthy();
     expect(parseSearchSnippet('')).toEqual([]);
     expect(() =>
-      renderSearchSnippet('literal \u0002 marker \u0003 in note text'),
+      renderSearchSnippet('literal \u0002 marker \u0003 in note text', []),
     ).not.toThrow();
   });
 
   it('renders title matches with shared Unicode normalization and without HTML', () => {
     const rendered = renderSearchTitle('CAFÉ и Ёлка', ['cafe', 'ел']);
 
-    expect(rendered).toHaveLength(3);
+    expect(rendered).toHaveLength(4);
     expect(rendered[0]).toMatchObject({ props: { children: 'CAFÉ' } });
     expect(rendered[1]).toBe(' и ');
-    expect(rendered[2]).toMatchObject({ props: { children: 'Ёлка' } });
+    expect(rendered[2]).toMatchObject({ props: { children: 'Ёл' } });
+    expect(rendered[3]).toBe('ка');
+  });
+
+  it('renders only the typed prefix in a matching title and snippet', () => {
+    expect(
+      renderToStaticMarkup(<>{renderSearchTitle('Магазин', ['мага'])}</>),
+    ).toBe('<mark>Мага</mark>зин');
+    expect(
+      renderToStaticMarkup(
+        <>{renderSearchSnippet('\u0002Магазин\u0003', ['мага'])}</>,
+      ),
+    ).toBe('<span><mark>Мага</mark>зин</span>');
   });
 });

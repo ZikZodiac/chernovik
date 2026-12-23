@@ -1900,6 +1900,7 @@ test('searches sections and the library, highlights matches, and keeps queries p
     '# Ёж Café\n\nЁж пьёт Café. Ещё ёж, ещё café.',
   );
   await createNote('# Другое место\n\nёж café один раз.');
+  await createNote('# Магазин\n\nМагазин рядом.');
   const archivedId = await createNote(
     '# Архивный Ёж Café\n\nСовпадение в архиве.',
   );
@@ -1939,8 +1940,23 @@ test('searches sections and the library, highlights matches, and keeps queries p
     trashId,
   );
 
+  const pressRussianFindShortcut = async (shiftKey = false): Promise<void> => {
+    await page.evaluate((shift) => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          code: 'KeyF',
+          ctrlKey: true,
+          key: 'а',
+          shiftKey: shift,
+        }),
+      );
+    }, shiftKey);
+  };
+
   await setTheme(page, 'Светлая');
-  await page.keyboard.press('Control+f');
+  await pressRussianFindShortcut();
   const search = page.getByRole('searchbox', { name: 'Поиск' });
   await expect(search).toHaveAttribute('placeholder', 'Поиск в «Все заметки»');
   await search.fill('ёж cafe');
@@ -1992,6 +2008,32 @@ test('searches sections and the library, highlights matches, and keeps queries p
     path: join(screenshotsDirectory, '4.4-editor-highlight-light.png'),
     animations: 'disabled',
   });
+  await search.fill('мага');
+  await expect(page.getByText('Найдено: 1')).toBeVisible();
+  const partialMatchRow = resultRows.filter({ hasText: 'Магазин' });
+  await expect(partialMatchRow.locator('.note-list-title mark')).toHaveText(
+    'Мага',
+  );
+  await expect(partialMatchRow.locator('.note-list-excerpt mark')).toHaveText([
+    'Мага',
+    'Мага',
+  ]);
+  await partialMatchRow.click();
+  await expect
+    .poll(() =>
+      editorHighlights.evaluateAll((marks) =>
+        marks.map((mark) => mark.textContent),
+      ),
+    )
+    .toContain('Мага');
+  expect(
+    await editorHighlights.evaluateAll((marks) =>
+      marks.map((mark) => mark.textContent),
+    ),
+  ).not.toContain('Магазин');
+  await search.fill('ёж cafe');
+  await expect(page.getByText('Найдено: 2')).toBeVisible();
+  await matchingRow.click();
   await search.focus();
   await search.press('Enter');
   const editor = page.locator('.cm-content');
@@ -2028,7 +2070,7 @@ test('searches sections and the library, highlights matches, and keeps queries p
   ).toBeVisible();
 
   await page.getByRole('treeitem', { name: /Архив/u }).click();
-  await page.keyboard.press('Control+f');
+  await pressRussianFindShortcut();
   const archiveSearch = page.getByRole('searchbox', { name: 'Поиск' });
   await expect(archiveSearch).toHaveAttribute('placeholder', 'Поиск в «Архив»');
   await archiveSearch.fill('ёж cafe');
@@ -2037,7 +2079,7 @@ test('searches sections and the library, highlights matches, and keeps queries p
   await expect(page.locator('.note-list-option').first()).toContainText(
     'Архивный Ёж Café',
   );
-  await page.keyboard.press('Control+Shift+f');
+  await pressRussianFindShortcut(true);
   await expect(archiveSearch).toHaveAttribute(
     'placeholder',
     'Поиск по всей библиотеке',

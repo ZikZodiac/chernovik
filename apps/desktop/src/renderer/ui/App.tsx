@@ -479,7 +479,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
         return;
       }
 
-      if (commandPressed && event.key.toLowerCase() === 'f' && !event.repeat) {
+      if (commandPressed && event.code === 'KeyF' && !event.repeat) {
         event.preventDefault();
         event.stopPropagation();
         if (event.shiftKey) {

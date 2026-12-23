@@ -32,12 +32,21 @@ export function findSearchMatchRanges(
 
   const ranges: SearchMatchRange[] = [];
   for (const match of iterateSearchWords(text)) {
-    if (
-      normalizedTerms.some((term) =>
-        prefix ? match.word.startsWith(term) : match.word === term,
-      )
-    ) {
-      ranges.push({ from: match.from, to: match.to });
+    const matchingTermLength = normalizedTerms.reduce((longest, term) => {
+      const matches = prefix
+        ? match.word.startsWith(term)
+        : match.word === term;
+      return matches
+        ? Math.max(longest, prefix ? term.length : match.word.length)
+        : longest;
+    }, 0);
+    if (matchingTermLength > 0) {
+      ranges.push({
+        from: match.from,
+        to: prefix
+          ? findSourcePrefixEnd(text, match.from, match.to, matchingTermLength)
+          : match.to,
+      });
     }
   }
 
@@ -91,6 +100,38 @@ function* iterateSearchWords(
       yield { word, from, to };
     }
   }
+}
+
+function findSourcePrefixEnd(
+  text: string,
+  from: number,
+  to: number,
+  normalizedLength: number,
+): number {
+  let cursor = from;
+  let matchedLength = 0;
+  while (cursor < to && matchedLength < normalizedLength) {
+    const clusterStart = cursor;
+    const codePoint = text.codePointAt(cursor);
+    if (codePoint === undefined) {
+      break;
+    }
+    cursor += codePoint > 0xffff ? 2 : 1;
+    while (cursor < to) {
+      const nextCodePoint = text.codePointAt(cursor);
+      if (
+        nextCodePoint === undefined ||
+        !combiningMarkPattern.test(String.fromCodePoint(nextCodePoint))
+      ) {
+        break;
+      }
+      cursor += nextCodePoint > 0xffff ? 2 : 1;
+    }
+    matchedLength += normalizeSearchText(
+      text.slice(clusterStart, cursor),
+    ).length;
+  }
+  return cursor;
 }
 
 function mergeSearchRanges(

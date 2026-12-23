@@ -188,7 +188,11 @@ describe('Desktop App', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Архив' });
 
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+    fireEvent.keyDown(window, {
+      key: 'а',
+      code: 'KeyF',
+      ctrlKey: true,
+    });
     const search = await screen.findByRole('searchbox', { name: 'Поиск' });
     expect(search.getAttribute('placeholder')).toBe('Поиск в «Архив»');
     await user.type(search, 'запрос');
@@ -202,7 +206,8 @@ describe('Desktop App', () => {
     });
 
     fireEvent.keyDown(window, {
-      key: 'f',
+      key: 'а',
+      code: 'KeyF',
       ctrlKey: true,
       shiftKey: true,
     });

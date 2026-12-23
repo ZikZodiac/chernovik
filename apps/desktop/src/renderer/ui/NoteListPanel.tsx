@@ -948,7 +948,7 @@ const NoteListRow = memo(function NoteListRow({
         </span>
         <span className="note-list-excerpt">
           {isSearchResult
-            ? renderSearchSnippet(note.snippet)
+            ? renderSearchSnippet(note.snippet, searchTerms)
             : renderExcerpt
               ? renderExcerpt(note)
               : note.excerpt || strings.emptyExcerpt}

@@ -38,9 +38,16 @@ describe('Markdown metadata', () => {
     const text = '😀 Ёлка, Cafe\u0301, Йод';
 
     expect(findSearchMatchRanges(text, ['ел', 'cafe', 'йод'])).toEqual([
-      { from: 3, to: 7 },
+      { from: 3, to: 5 },
       { from: 9, to: 14 },
       { from: 16, to: 19 },
+    ]);
+    expect(findSearchMatchRanges(text, ['caf'])).toEqual([{ from: 9, to: 12 }]);
+    expect(findSearchMatchRanges('магазин', ['мага'])).toEqual([
+      { from: 0, to: 4 },
+    ]);
+    expect(findSearchMatchRanges('магазин', ['ма', 'мага'])).toEqual([
+      { from: 0, to: 4 },
     ]);
     expect(findSearchMatchRanges(text, ['ёл'], false)).toEqual([]);
   });
