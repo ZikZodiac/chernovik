@@ -94,7 +94,8 @@
   border: var(--chernovik-icon-stroke-max) solid currentColor;
   border-inline-end-color: transparent;
   border-radius: var(--chernovik-radius-full);
-  animation: kit-spin var(--chernovik-motion-panel) linear infinite;
+  animation: kit-spin var(--chernovik-motion-panel)
+    var(--chernovik-motion-easing-linear) infinite;
 }
 
 @keyframes kit-spin {
@@ -276,7 +277,7 @@
 
 .kit-dialog::backdrop {
   background: var(--chernovik-text-primary);
-  opacity: 0.32;
+  opacity: var(--chernovik-opacity-dialog-backdrop);
 }
 
 .kit-dialog h2 {
@@ -399,7 +400,7 @@ button.kit-list-item:active {
 
 .kit-toast-viewport {
   position: fixed;
-  z-index: 3;
+  z-index: var(--chernovik-layer-notification);
   inset-inline-end: var(--chernovik-space-4);
   inset-block-end: var(--chernovik-space-4);
   display: grid;

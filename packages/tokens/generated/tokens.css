@@ -34,7 +34,6 @@
   --chernovik-space-2: 8px;
   --chernovik-space-3: 12px;
   --chernovik-space-4: 16px;
-  --chernovik-space-5: 20px;
   --chernovik-space-6: 24px;
   --chernovik-space-8: 32px;
   --chernovik-space-10: 40px;
@@ -47,14 +46,13 @@
   --chernovik-radius-sm: 6px;
   --chernovik-radius-md: 9px;
   --chernovik-radius-lg: 12px;
-  --chernovik-radius-xl: 16px;
   --chernovik-radius-full: 999px;
   --chernovik-font-sans: "Inter";
   --chernovik-font-mono: "JetBrains Mono";
-  --chernovik-type-display-size: 36px;
-  --chernovik-type-display-line-height: 1.15;
-  --chernovik-type-display-weight: 600;
-  --chernovik-type-display-font: var(--chernovik-font-sans);
+  --chernovik-font-fallback-sans: "sans-serif";
+  --chernovik-font-fallback-mono: "monospace";
+  --chernovik-font-sans-weight-range: "100 900";
+  --chernovik-font-mono-weight-range: "100 800";
   --chernovik-type-h1-size: 30px;
   --chernovik-type-h1-line-height: 1.25;
   --chernovik-type-h1-weight: 600;
@@ -67,10 +65,6 @@
   --chernovik-type-h3-line-height: 1.35;
   --chernovik-type-h3-weight: 600;
   --chernovik-type-h3-font: var(--chernovik-font-sans);
-  --chernovik-type-body-large-size: 18px;
-  --chernovik-type-body-large-line-height: 1.6;
-  --chernovik-type-body-large-weight: 400;
-  --chernovik-type-body-large-font: var(--chernovik-font-sans);
   --chernovik-type-body-size: 16px;
   --chernovik-type-body-line-height: 1.6;
   --chernovik-type-body-weight: 400;
@@ -87,7 +81,6 @@
   --chernovik-type-code-line-height: 1.5;
   --chernovik-type-code-weight: 400;
   --chernovik-type-code-font: var(--chernovik-font-mono);
-  --chernovik-icon-small-min: 14px;
   --chernovik-icon-small-max: 16px;
   --chernovik-icon-base: 18px;
   --chernovik-icon-navigation: 20px;
@@ -95,17 +88,18 @@
   --chernovik-icon-stroke-max: 1.8px;
   --chernovik-stroke-hairline: 1px;
   --chernovik-stroke-selection-indicator: 3px;
+  --chernovik-opacity-dialog-backdrop: 0.32;
+  --chernovik-layer-retained-content: 1;
+  --chernovik-layer-overlay: 2;
+  --chernovik-layer-notification: 3;
   --chernovik-motion-hover: 100ms;
-  --chernovik-motion-press: 100ms;
-  --chernovik-motion-tooltip: 150ms;
-  --chernovik-motion-dropdown: 140ms;
-  --chernovik-motion-modal: 180ms;
   --chernovik-motion-panel: 200ms;
   --chernovik-motion-editor: 220ms;
   --chernovik-motion-search-open: 240ms;
   --chernovik-motion-search-close: 190ms;
   --chernovik-motion-search-content-delay: 50ms;
   --chernovik-motion-easing: cubic-bezier(0.2, 0, 0, 1);
+  --chernovik-motion-easing-linear: linear;
   --chernovik-motion-easing-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
   --chernovik-shadow-floating: 0 4px 16px rgba(36, 35, 33, 0.12);
 }

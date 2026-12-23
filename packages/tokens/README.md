@@ -1,14 +1,17 @@
 # @chernovik/tokens
 
-Единый источник дизайн-токенов — [`tokens.json`](./tokens.json). Цвета всегда задаются парами `light`/`dark`; при изменении токенов проверьте контраст, затем обновите сгенерированные файлы:
+Единый источник дизайн-токенов — [`tokens.json`](./tokens.json). Цвета всегда задаются парами `light`/`dark`. Все визуальные значения приложения берутся из токенов; новые значения сначала добавляйте в `tokens.json`.
 
 ```sh
-pnpm --filter @chernovik/tokens generate
+pnpm tokens:generate
+pnpm contrast:check
+pnpm tokens:lint
 pnpm tokens:check
-pnpm --filter @chernovik/tokens test
 ```
 
 `generate` работает на Node.js 26.15+ без `tsx` и дополнительных зависимостей. Генератор проверяет структуру и формат цветов; `check` генерирует артефакты во временную папку и сравнивает с версиями в репозитории. Для проверки другого Kotlin-пакета используйте `pnpm --filter @chernovik/tokens generate -- --package com.example.notes.ui.tokens`.
+
+`tokens:lint` запрещает ручные визуальные значения в Desktop, редакторе и editor host. Белый список находится в `scripts/token-usage-allowlist.json`: только точные записи файл/правило/значение с причиной, не более 15. CI повторно генерирует токены и проверяет, что `packages/tokens/generated/**` не изменился.
 
 ## Подключение
 
@@ -52,6 +55,16 @@ pnpm --filter @chernovik/tokens test
 через `bg-navigation`, `bg-list` и `bg-editor`. Контраст токенов на новых
 поверхностях проверяет `pnpm contrast:check`.
 
+Файлы шрифтов и иконок намеренно не входят в пакет: он задаёт названия семейств,
+fallback-шрифтов, диапазоны возможностей вариативных шрифтов и размеры иконок.
+Семейства и диапазоны веса в `@font-face` проверяются линтером на совпадение с
+токенами `font.sans`, `font.mono`, `font.sans-weight-range` и
+`font.mono-weight-range`.
+
+Правило изменения внешнего вида и исключения описаны в
+[`docs/design/token-only-styling.md`](../../docs/design/token-only-styling.md)
+и [ADR-0019](../../docs/adr/0019-token-only-styling.md).
+
 ## Шапки Desktop и поиск
 
 Шапки используют `space.header-height`, `space.header-padding-top` и
@@ -59,7 +72,5 @@ pnpm --filter @chernovik/tokens test
 `motion.search-open`, `motion.search-close`, `motion.search-content-delay` и
 `motion.easing-emphasized`; поведение и применение описаны в
 [ADR-0018](../../docs/adr/0018-panel-surfaces-and-header-layout.md).
-
-Шрифты и иконки намеренно не входят в пакет: он задаёт только названия шрифтов и размеры иконок.
 
 Откройте [`generated/preview.html`](./generated/preview.html) в Chromium для визуальной проверки палитры, типографики, радиусов и тем. Контраст исходных цветов проверяйте командой `pnpm contrast:check`; обоснованные исключения описаны в [ADR-0011](../../docs/adr/0011-desktop-components-and-accessibility.md).

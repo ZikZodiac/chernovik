@@ -7,14 +7,15 @@ import {
   type WindowBounds,
   type WindowState,
 } from '../shared/ipc.js';
+import { layoutLimits } from '../shared/layout.js';
 
 export interface WindowDisplay {
   id: number;
   workArea: WindowBounds;
 }
 
-export const defaultWindowSize = { width: 1280, height: 800 } as const;
-export const minimumWindowSize = { width: 960, height: 600 } as const;
+export const defaultWindowSize = layoutLimits.window.default;
+export const minimumWindowSize = layoutLimits.window.minimum;
 
 export function restoreWindowState(
   savedState: WindowState | null,

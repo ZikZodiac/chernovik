@@ -6,7 +6,7 @@
   --chernovik-focus-ring: var(--chernovik-accent-primary-text);
   --chernovik-focus-ring-width: calc(var(--chernovik-space-1) / 2);
   color-scheme: light;
-  font-family: var(--chernovik-font-sans), sans-serif;
+  font-family: var(--chernovik-font-sans), var(--chernovik-font-fallback-sans);
   font-size: var(--chernovik-type-body-size);
   font-weight: var(--chernovik-type-body-weight);
   line-height: var(--chernovik-type-body-line-height);
@@ -45,7 +45,7 @@ code,
 kbd,
 pre,
 samp {
-  font-family: var(--chernovik-font-mono), monospace;
+  font-family: var(--chernovik-font-mono), var(--chernovik-font-fallback-mono);
   font-size: var(--chernovik-type-code-size);
   line-height: var(--chernovik-type-code-line-height);
 }
@@ -84,10 +84,10 @@ samp {
 
 .skip-link {
   position: absolute;
-  z-index: 2;
+  z-index: var(--chernovik-layer-overlay);
   inset-block-start: var(--chernovik-space-2);
   inset-inline-start: var(--chernovik-space-2);
-  transform: translateY(-200%);
+  transform: translateY(calc(-100% - var(--chernovik-space-2)));
   padding: var(--chernovik-space-2) var(--chernovik-space-3);
   border-radius: var(--chernovik-radius-sm);
   background: var(--chernovik-bg-surface);
@@ -303,7 +303,7 @@ samp {
 .navigation-focused-retainer {
   position: absolute;
   inset-inline: 0;
-  z-index: 1;
+  z-index: var(--chernovik-layer-retained-content);
   height: var(--chernovik-space-8);
 }
 
@@ -460,13 +460,13 @@ samp {
 .note-list-search {
   position: absolute;
   inset-inline: 0;
-  inset-block-start: 50%;
+  inset-block: var(--chernovik-space-2);
   display: flex;
   width: 100%;
   min-width: 0;
   height: var(--chernovik-header-control-size);
   align-items: center;
-  transform: translateY(-50%);
+  transform: none;
   padding: 0;
   border: 0;
   outline: 0;
@@ -588,7 +588,7 @@ samp {
 
 .note-list-retainer {
   position: absolute;
-  z-index: 1;
+  z-index: var(--chernovik-layer-retained-content);
   inset-inline: 0;
 }
 
@@ -706,7 +706,7 @@ samp {
 
 .note-context-menu {
   position: absolute;
-  z-index: 2;
+  z-index: var(--chernovik-layer-overlay);
   inset-block-start: var(--chernovik-space-1);
   inset-inline-end: var(--chernovik-space-1);
   width: var(--chernovik-space-1);
@@ -904,7 +904,7 @@ samp {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
-  clip-path: inset(50%);
+  clip-path: inset(100%);
 }
 
 .theme-options {
@@ -1023,7 +1023,7 @@ samp {
   position: absolute;
   right: var(--chernovik-space-4);
   bottom: var(--chernovik-space-4);
-  z-index: 2;
+  z-index: var(--chernovik-layer-overlay);
   padding: var(--chernovik-space-3) var(--chernovik-space-4);
   border: var(--chernovik-icon-stroke-min) solid var(--chernovik-border-subtle);
   border-radius: var(--chernovik-radius-md);

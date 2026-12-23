@@ -26,6 +26,7 @@ import {
 } from './storage-worker-client.js';
 import {
   restoreWindowState,
+  minimumWindowSize,
   WindowStateStore,
   type WindowDisplay,
 } from './window-state.js';
@@ -183,8 +184,8 @@ function createMainWindow(): void {
   );
   const window = new BrowserWindow({
     ...initialState.bounds,
-    minWidth: 960,
-    minHeight: 600,
+    minWidth: minimumWindowSize.width,
+    minHeight: minimumWindowSize.height,
     autoHideMenuBar: true,
     show: false,
     backgroundColor: canvasColor(effectiveTheme),

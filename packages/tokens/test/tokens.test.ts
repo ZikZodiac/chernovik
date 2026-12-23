@@ -77,6 +77,21 @@ it('validates colors in light and dark #RRGGBB format', () => {
   expect(() => validateTokens(malformedTokens)).toThrow(
     'light and dark values in #RRGGBB format',
   );
+
+  const invalidFontRange: unknown = JSON.parse(tokensSource);
+  if (
+    typeof invalidFontRange !== 'object' ||
+    invalidFontRange === null ||
+    !('font' in invalidFontRange) ||
+    typeof invalidFontRange.font !== 'object' ||
+    invalidFontRange.font === null
+  ) {
+    throw new Error('Expected font tokens');
+  }
+  Reflect.set(invalidFontRange.font, 'sans-weight-range', '900 100');
+  expect(() => validateTokens(invalidFontRange)).toThrow(
+    'valid font-weight range',
+  );
 });
 
 it('keeps the approved v1.0 palette and dimensional values', () => {
@@ -92,6 +107,8 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     >;
     icon: Record<string, number>;
     motion: Record<string, number | string>;
+    opacity: Record<string, number>;
+    layer: Record<string, number>;
   };
   expect(parsed.color).toMatchObject({
     'bg-canvas': { light: '#FAF9F6', dark: '#1D1D1B' },
@@ -133,7 +150,6 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'space-2': 8,
     'space-3': 12,
     'space-4': 16,
-    'space-5': 20,
     'space-6': 24,
     'space-8': 32,
     'space-10': 40,
@@ -148,14 +164,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'radius-sm': 6,
     'radius-md': 9,
     'radius-lg': 12,
-    'radius-xl': 16,
     'radius-full': 999,
-  });
-  expect(parsed.type.display).toEqual({
-    size: 36,
-    lineHeight: 1.15,
-    weight: 600,
-    font: 'sans',
   });
   expect(parsed.type.code).toEqual({
     size: 14,
@@ -163,35 +172,50 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     weight: 400,
     font: 'mono',
   });
-  expect(parsed.font).toEqual({ sans: 'Inter', mono: 'JetBrains Mono' });
+  expect(parsed.font).toEqual({
+    sans: 'Inter',
+    mono: 'JetBrains Mono',
+    'fallback-sans': 'sans-serif',
+    'fallback-mono': 'monospace',
+    'sans-weight-range': '100 900',
+    'mono-weight-range': '100 800',
+  });
   expect(parsed.type).toEqual({
-    display: { size: 36, lineHeight: 1.15, weight: 600, font: 'sans' },
     h1: { size: 30, lineHeight: 1.25, weight: 600, font: 'sans' },
     h2: { size: 24, lineHeight: 1.3, weight: 600, font: 'sans' },
     h3: { size: 19, lineHeight: 1.35, weight: 600, font: 'sans' },
-    'body-large': { size: 18, lineHeight: 1.6, weight: 400, font: 'sans' },
     body: { size: 16, lineHeight: 1.6, weight: 400, font: 'sans' },
     'body-small': { size: 14, lineHeight: 1.5, weight: 400, font: 'sans' },
     caption: { size: 12, lineHeight: 1.4, weight: 400, font: 'sans' },
     code: { size: 14, lineHeight: 1.5, weight: 400, font: 'mono' },
   });
   expect(parsed.icon).toEqual({
-    'small-min': 14,
     'small-max': 16,
     base: 18,
     navigation: 20,
     'stroke-min': 1.7,
     'stroke-max': 1.8,
   });
-  expect(parsed.motion.editor).toBe(220);
+  expect(parsed.motion.hover).toBe(100);
+  expect(parsed.motion.panel).toBe(200);
   expect(parsed.motion.easing).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  expect(parsed.motion['editor']).toBe(220);
   expect(parsed.motion['search-open']).toBe(240);
   expect(parsed.motion['search-close']).toBe(190);
   expect(parsed.motion['search-content-delay']).toBe(50);
+  expect(parsed.motion['easing-linear']).toBe('linear');
   expect(parsed.motion['easing-emphasized']).toBe(
     'cubic-bezier(0.16, 1, 0.3, 1)',
   );
   expect(parsed.stroke).toEqual({ hairline: 1, 'selection-indicator': 3 });
+  expect(parsed.opacity).toEqual({
+    'dialog-backdrop': 0.32,
+  });
+  expect(parsed.layer).toEqual({
+    'retained-content': 1,
+    overlay: 2,
+    notification: 3,
+  });
   expect(parsed.color['bg-navigation']).toBeDefined();
 });
 
@@ -303,6 +327,26 @@ it('matches generated files to the deterministic source artifacts', async () => 
       await readFile(new URL(`../generated/${name}`, import.meta.url), 'utf8'),
     ).toBe(contents);
   }
+});
+
+it('generates font, opacity, layer and easing tokens for each platform', async () => {
+  const artifacts = await generateArtifacts();
+  expect(artifacts['tokens.css']).toContain(
+    '--chernovik-opacity-dialog-backdrop: 0.32;',
+  );
+  expect(artifacts['tokens.css']).toContain(
+    '--chernovik-motion-easing-linear: linear;',
+  );
+  expect(artifacts['tokens.ts']).toContain('"retained-content": 1');
+  expect(artifacts['kotlin/ChernovikTokens.kt']).toContain(
+    'object ChernovikOpacity',
+  );
+  expect(artifacts['kotlin/ChernovikTokens.kt']).toContain(
+    'val easingLinear = LinearEasing',
+  );
+  expect(artifacts['kotlin/ChernovikTokens.kt']).toContain(
+    'const val FallbackSans = "sans-serif"',
+  );
 });
 
 it('provides scoped light and dark token themes for embedded editors', async () => {
