@@ -185,6 +185,7 @@ function createMainWindow(): void {
     ...initialState.bounds,
     minWidth: 960,
     minHeight: 600,
+    autoHideMenuBar: true,
     show: false,
     backgroundColor: canvasColor(effectiveTheme),
     title: strings.appTitle,

@@ -377,6 +377,102 @@ test('launches securely, switches themes, and stays offline', async () => {
   await expect(
     page.getByRole('navigation', { name: 'Навигация' }),
   ).toBeVisible();
+  const brandHeading = page.locator('.navigation-header h2');
+  const categoryHeading = page.locator('.note-list-heading h2');
+  await expect(brandHeading).toHaveText('Черновик');
+  await expect(brandHeading).toHaveCSS(
+    'font-size',
+    `${tokens.type['body-small'].size}px`,
+  );
+  await expect(categoryHeading).toHaveCSS(
+    'font-size',
+    `${tokens.type['body-small'].size}px`,
+  );
+  const [brandBounds, categoryBounds] = await Promise.all([
+    brandHeading.boundingBox(),
+    categoryHeading.boundingBox(),
+  ]);
+  if (!brandBounds || !categoryBounds) {
+    throw new Error('Both panel headings must be visible.');
+  }
+  expect(
+    Math.abs(
+      brandBounds.y +
+        brandBounds.height / 2 -
+        categoryBounds.y -
+        categoryBounds.height / 2,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    page.locator('.note-list-header-actions .kit-menu-icon-trigger'),
+  ).toHaveCSS('border-top-width', '0px');
+  const listHeaderIcons = await page
+    .locator('.note-list-header-content .icon')
+    .evaluateAll((icons) =>
+      icons.map((icon) => {
+        const bounds = icon.getBoundingClientRect();
+        return {
+          x: bounds.x,
+          width: bounds.width,
+          height: bounds.height,
+          centerY: bounds.y + bounds.height / 2,
+        };
+      }),
+    );
+  const editorHeaderIcon = await page
+    .locator('.editor-panel-controls .icon')
+    .first()
+    .boundingBox();
+  const categoryIcon = await page
+    .locator('.note-list-heading > .icon')
+    .boundingBox();
+  const listEditorSeparator = await page
+    .locator('.resize-separator')
+    .nth(1)
+    .boundingBox();
+  const lastListHeaderIcon = listHeaderIcons[listHeaderIcons.length - 1];
+  if (
+    !editorHeaderIcon ||
+    !categoryIcon ||
+    !listEditorSeparator ||
+    !lastListHeaderIcon
+  ) {
+    throw new Error('The list/editor icons and separator must be visible.');
+  }
+  const brandCenterY = brandBounds.y + brandBounds.height / 2;
+  const categoryCenterY = categoryBounds.y + categoryBounds.height / 2;
+  expect(
+    Math.abs(brandCenterY - (editorHeaderIcon.y + editorHeaderIcon.height / 2)),
+  ).toBeLessThanOrEqual(6);
+  expect(
+    Math.abs(categoryCenterY - (categoryIcon.y + categoryIcon.height / 2)),
+  ).toBeLessThanOrEqual(6);
+  const separatorCenterX =
+    listEditorSeparator.x + listEditorSeparator.width / 2;
+  const distanceFromSeparatorToListIcon =
+    separatorCenterX - lastListHeaderIcon.x - lastListHeaderIcon.width;
+  const distanceFromSeparatorToEditorIcon =
+    editorHeaderIcon.x - separatorCenterX;
+  expect(
+    Math.abs(
+      distanceFromSeparatorToListIcon - distanceFromSeparatorToEditorIcon,
+    ),
+  ).toBeLessThanOrEqual(1);
+  for (const icon of listHeaderIcons) {
+    expect(icon.width).toBe(editorHeaderIcon.width);
+    expect(icon.height).toBe(editorHeaderIcon.height);
+    expect(
+      Math.abs(
+        icon.centerY - (editorHeaderIcon.y + editorHeaderIcon.height / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+  }
+  const menuBarVisible = await currentApp.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.isMenuBarVisible(),
+  );
+  if (process.platform !== 'darwin') {
+    expect(menuBarVisible).toBe(false);
+  }
   await expect(
     page.getByRole('region', { name: 'Список заметок' }),
   ).toBeVisible();
@@ -1354,6 +1450,24 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await expect(page.getByRole('option', { name: /Бета/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Альфа/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Гамма/u })).toBeVisible();
+  const navigationNotesLabel = await page
+    .locator('[data-navigation-id="notes"] .navigation-row-label')
+    .boundingBox();
+  const firstNoteTitle = await page
+    .locator('.note-list-option .note-list-title')
+    .first()
+    .boundingBox();
+  if (!navigationNotesLabel || !firstNoteTitle) {
+    throw new Error('The navigation and first note titles must be visible.');
+  }
+  expect(
+    Math.abs(
+      navigationNotesLabel.y +
+        navigationNotesLabel.height / 2 -
+        firstNoteTitle.y -
+        firstNoteTitle.height / 2,
+    ),
+  ).toBeLessThanOrEqual(2);
   const betaExcerpt = page.locator(
     `[data-note-id="${ids.get('beta')}"] .note-list-excerpt`,
   );

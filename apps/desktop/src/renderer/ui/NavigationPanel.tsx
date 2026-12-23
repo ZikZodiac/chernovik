@@ -383,6 +383,9 @@ export function NavigationPanel({
       aria-label={strings.navigationPanelLabel}
       className="workspace-panel navigation-panel"
     >
+      <header className="navigation-header">
+        <h2 className="workspace-panel-heading">{strings.appTitle}</h2>
+      </header>
       <div
         aria-label={strings.navigationPanelLabel}
         className="navigation-tree"
