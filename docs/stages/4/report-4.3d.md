@@ -127,11 +127,20 @@ viewport тестового захвата, не токенов. Снимки п
 
 ## Не сделано
 
-- Не открыты PR и не проверен зелёный `ci-ok`: эти действия выполняются после
-  коммита и push.
+- На PR #36 CI пока не опубликовал checks; зелёный `ci-ok` ещё не подтверждён.
 - Не сделаны новые скриншоты до/после; существующие тестовые PNG восстановлены,
   чтобы не включать недетерминированные артефакты.
 
 ## Вопросы
 
 - Нет.
+
+## Git и PR
+
+- Ветка: `stage-4/4.3d-token-audit`.
+- `git log --oneline origin/main..HEAD` на коммите реализации:
+  `0a3b88a feat(tokens): enforce token-only styling`.
+- PR: [#36](https://github.com/ZikZodiac/chernovik/pull/36), открыт, не влит.
+- `ci-ok`: пока отсутствует в status checks PR.
+- `git diff --stat origin/main` для текущих изменений: 25 файлов,
+  1485 insertions, 155 deletions.
