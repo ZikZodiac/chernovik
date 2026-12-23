@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type FocusEvent,
   type ReactNode,
+  type TransitionEvent,
   type UIEvent,
 } from 'react';
 import {
@@ -111,10 +112,14 @@ export function NoteListPanel({
   const searchFormRef = useRef<HTMLFormElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
-  const wasSearchOpen = useRef(false);
+  const searchOpenRef = useRef(searchOpen);
+  const wasSearchOpen = useRef(searchOpen);
   const previousView = useRef(view);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusId = useRef<string | null>(null);
+  const [headerContentHidden, setHeaderContentHidden] = useState(false);
+  const [searchContentHidden, setSearchContentHidden] = useState(!searchOpen);
+  const [restoreSearchFocus, setRestoreSearchFocus] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
 
@@ -247,14 +252,51 @@ export function NoteListPanel({
     [dataSource],
   );
 
-  useEffect(() => {
+  searchOpenRef.current = searchOpen;
+
+  useLayoutEffect(() => {
     if (searchOpen) {
-      searchInputRef.current?.focus();
+      setHeaderContentHidden(false);
+      setRestoreSearchFocus(false);
+      if (searchContentHidden) {
+        setSearchContentHidden(false);
+      } else {
+        searchInputRef.current?.focus({ preventScroll: true });
+      }
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setHeaderContentHidden(true);
+      }
     } else if (wasSearchOpen.current) {
-      searchButtonRef.current?.focus();
+      setHeaderContentHidden(false);
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setSearchContentHidden(true);
+        setRestoreSearchFocus(true);
+      }
     }
     wasSearchOpen.current = searchOpen;
-  }, [searchOpen]);
+  }, [searchContentHidden, searchOpen]);
+
+  useLayoutEffect(() => {
+    if (restoreSearchFocus && !headerContentHidden) {
+      searchButtonRef.current?.focus({ preventScroll: true });
+      setRestoreSearchFocus(false);
+    }
+  }, [headerContentHidden, restoreSearchFocus]);
+
+  const handleSearchTransitionEnd = (
+    event: TransitionEvent<HTMLSpanElement>,
+  ): void => {
+    if (event.propertyName !== 'transform') {
+      return;
+    }
+    if (searchOpenRef.current) {
+      setHeaderContentHidden(true);
+    } else {
+      setHeaderContentHidden(false);
+      setSearchContentHidden(true);
+      setRestoreSearchFocus(true);
+    }
+  };
 
   useEffect(() => {
     if (previousView.current !== view) {
@@ -400,9 +442,9 @@ export function NoteListPanel({
     >
       <header className="note-list-header">
         <div
-          aria-hidden={searchOpen}
+          aria-hidden={headerContentHidden}
           className="note-list-header-content"
-          inert={searchOpen}
+          inert={headerContentHidden}
         >
           <div className="note-list-heading">
             <Icon icon={getNoteListIcon(view)} />
@@ -427,7 +469,11 @@ export function NoteListPanel({
               aria-expanded={searchOpen}
               aria-label={strings.searchLabel}
               className="panel-icon-button"
-              onClick={() => onSearchOpenChange(true)}
+              onClick={() => {
+                setHeaderContentHidden(false);
+                setSearchContentHidden(false);
+                onSearchOpenChange(true);
+              }}
               ref={searchButtonRef}
               title={strings.searchLabel}
               type="button"
@@ -449,48 +495,54 @@ export function NoteListPanel({
         </div>
         <form
           aria-label={strings.searchLabel}
-          aria-hidden={!searchOpen}
+          aria-hidden={searchContentHidden}
           className={`note-list-search${searchOpen ? ' is-open' : ''}`}
-          inert={!searchOpen}
+          inert={searchContentHidden}
           onSubmit={(event) => event.preventDefault()}
           ref={searchFormRef}
           role="search"
         >
-          <Icon icon={Search} size="small" />
-          <input
-            aria-label={strings.searchLabel}
-            autoComplete="off"
-            autoFocus={searchOpen}
-            inert={!searchOpen}
-            onBlur={handleSearchBlur}
-            onChange={(event) => onSearchTextChange(event.currentTarget.value)}
-            onKeyDown={handleSearchKeyDown}
-            placeholder={strings.searchPlaceholder}
-            ref={searchInputRef}
-            type="search"
-            value={searchText}
+          <span
+            aria-hidden="true"
+            className="note-list-search-surface"
+            onTransitionEnd={handleSearchTransitionEnd}
           />
-          <button
-            aria-label={
-              searchText.length > 0 ? strings.clearInput : strings.closeSearch
-            }
-            className="panel-icon-button"
-            onClick={() => {
-              if (searchText.length > 0) {
-                onSearchTextChange('');
-                searchInputRef.current?.focus();
-              } else {
-                closeSearch();
+          <div className="note-list-search-content">
+            <Icon icon={Search} size="small" />
+            <input
+              aria-label={strings.searchLabel}
+              autoComplete="off"
+              onBlur={handleSearchBlur}
+              onChange={(event) =>
+                onSearchTextChange(event.currentTarget.value)
               }
-            }}
-            tabIndex={searchOpen ? 0 : -1}
-            title={
-              searchText.length > 0 ? strings.clearInput : strings.closeSearch
-            }
-            type="button"
-          >
-            <Icon icon={X} />
-          </button>
+              onKeyDown={handleSearchKeyDown}
+              placeholder={strings.searchPlaceholder}
+              ref={searchInputRef}
+              type="search"
+              value={searchText}
+            />
+            <button
+              aria-label={
+                searchText.length > 0 ? strings.clearInput : strings.closeSearch
+              }
+              className="panel-icon-button"
+              onClick={() => {
+                if (searchText.length > 0) {
+                  onSearchTextChange('');
+                  searchInputRef.current?.focus({ preventScroll: true });
+                } else {
+                  closeSearch();
+                }
+              }}
+              title={
+                searchText.length > 0 ? strings.clearInput : strings.closeSearch
+              }
+              type="button"
+            >
+              <Icon icon={X} />
+            </button>
+          </div>
         </form>
       </header>
       <p className="visually-hidden" id="note-list-shortcut-hint">

@@ -52,6 +52,14 @@ pnpm --filter @chernovik/tokens test
 через `bg-navigation`, `bg-list` и `bg-editor`. Контраст токенов на новых
 поверхностях проверяет `pnpm contrast:check`.
 
+## Шапки Desktop и поиск
+
+Шапки используют `space.header-height`, `space.header-padding-top` и
+`space.header-control-size` для общей геометрии. Поиск использует
+`motion.search-open`, `motion.search-close`, `motion.search-content-delay` и
+`motion.easing-emphasized`; поведение и применение описаны в
+[ADR-0018](../../docs/adr/0018-panel-surfaces-and-header-layout.md).
+
 Шрифты и иконки намеренно не входят в пакет: он задаёт только названия шрифтов и размеры иконок.
 
 Откройте [`generated/preview.html`](./generated/preview.html) в Chromium для визуальной проверки палитры, типографики, радиусов и тем. Контраст исходных цветов проверяйте командой `pnpm contrast:check`; обоснованные исключения описаны в [ADR-0011](../../docs/adr/0011-desktop-components-and-accessibility.md).

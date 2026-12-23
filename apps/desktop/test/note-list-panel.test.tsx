@@ -146,6 +146,11 @@ describe('NoteListPanel', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('searchbox', { name: 'Поиск' }),
     );
+    const searchSurface = document.querySelector('.note-list-search-surface');
+    if (!searchSurface) {
+      throw new Error('The search surface was not rendered.');
+    }
+    fireEvent.transitionEnd(searchSurface, { propertyName: 'transform' });
     expect(
       document
         .querySelector(

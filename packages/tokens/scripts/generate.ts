@@ -42,6 +42,8 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageDirectory = resolve(scriptDirectory, '..');
 const defaultKotlinPackage = 'app.chernovik.notes.ui.tokens';
 const colorPattern = /^#[\da-f]{6}$/i;
+const easingPattern =
+  /^cubic-bezier\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*\)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -129,16 +131,22 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     throw new Error('Motion tokens must contain an easing string');
   }
   for (const [name, duration] of Object.entries(motion)) {
-    if (
-      name !== 'easing' &&
-      (typeof duration !== 'number' ||
-        !Number.isFinite(duration) ||
-        duration < 0)
-    ) {
+    if (typeof duration === 'string') {
+      if (!easingPattern.test(duration)) {
+        throw new Error(
+          `Motion token "${name}" must be a cubic-bezier easing string`,
+        );
+      }
+      continue;
+    }
+    if (name !== 'easing' && (!Number.isFinite(duration) || duration < 0)) {
       throw new Error(
         `Motion token "${name}" must be a non-negative finite duration`,
       );
     }
+  }
+  if (typeof motion.easing !== 'string' || !easingPattern.test(motion.easing)) {
+    throw new Error('Motion tokens must contain a valid easing string');
   }
 
   const shadows = value.shadow;
@@ -172,6 +180,15 @@ function kotlinName(value: string): string {
     .join('');
 }
 
+function kotlinEasing(value: string): string {
+  const match = easingPattern.exec(value);
+  if (!match) {
+    throw new Error(`Unsupported motion easing "${value}"`);
+  }
+  const values = match.slice(1).map((part) => `${Number(part)}f`);
+  return `CubicBezierEasing(${values.join(', ')})`;
+}
+
 function kotlinColor(value: string): string {
   return `Color(0xFF${value.slice(1).toUpperCase()})`;
 }
@@ -203,12 +220,11 @@ function cssArtifacts(tokens: Tokens): string {
     ...Object.entries(tokens.stroke).map(
       ([name, value]) => `  --chernovik-stroke-${name}: ${value}px;`,
     ),
-    ...Object.entries(tokens.motion)
-      .filter(
-        (entry): entry is [string, number] => typeof entry[1] === 'number',
-      )
-      .map(([name, value]) => `  --chernovik-motion-${name}: ${value}ms;`),
-    `  --chernovik-motion-easing: ${tokens.motion.easing};`,
+    ...Object.entries(tokens.motion).map(([name, value]) =>
+      typeof value === 'number'
+        ? `  --chernovik-motion-${name}: ${value}ms;`
+        : `  --chernovik-motion-${name}: ${value};`,
+    ),
     ...Object.entries(tokens.shadow).map(
       ([name, pair]) => `  --chernovik-shadow-${name}: ${pair.light};`,
     ),
@@ -266,10 +282,10 @@ function kotlinArtifacts(tokens: Tokens, packageName: string): string {
     })
     .join('\n');
   const motion = Object.entries(tokens.motion)
-    .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
-    .map(
-      ([name, value]) =>
-        `    const val ${kebabToPascal(name)}Millis = ${value}`,
+    .map(([name, value]) =>
+      typeof value === 'number'
+        ? `    const val ${kebabToPascal(name)}Millis = ${value}`
+        : `    val ${kotlinName(name)} = ${kotlinEasing(value)}`,
     )
     .join('\n');
 
@@ -315,7 +331,6 @@ ${typeStyles}
 
 object ChernovikMotion {
 ${motion}
-    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 `;
 }

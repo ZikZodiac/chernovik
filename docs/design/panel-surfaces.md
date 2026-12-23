@@ -25,3 +25,18 @@
 Команда `pnpm contrast:check` включает проверки текста на фонах колонок,
 текста и акцента на выделенных поверхностях, а также белого текста на заливках
 кнопок `accent-solid*`.
+
+## Шапки Desktop
+
+Шапки навигации, списка и редактора используют `header-height` (52 px) и
+`header-padding-top` (8 px). Для всех кнопок шапок используется единый
+`header-control-size` (36 px); glyph иконок берётся из `icon.base`. Не
+компенсируйте положение заголовков и иконок через transform, margin или
+дополнительные отступы: выравнивание задаётся flex-центровкой.
+
+Поиск анимируется только через `transform` и `opacity`. Токены
+`motion.search-open`, `motion.search-close`,
+`motion.search-content-delay` и `motion.easing-emphasized` задают длительности,
+задержку и easing. Поле без рамки использует `bg-subtle` при фокусе и
+`accent-primary` для каретки. Изменения шапок согласуйте с
+[ADR-0018](../adr/0018-panel-surfaces-and-header-layout.md).
