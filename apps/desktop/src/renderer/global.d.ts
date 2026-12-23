@@ -1,8 +1,17 @@
 import type { DesktopApi } from '../shared/ipc.js';
+import type * as Yjs from 'yjs';
+import type { EditorHandle, EditorOptions } from '@chernovik/editor';
 
 declare global {
   interface Window {
     chernovik: DesktopApi;
+    Y: typeof Yjs;
+    ChernovikEditor: {
+      createEditor: (
+        parent: HTMLElement,
+        options: EditorOptions,
+      ) => EditorHandle;
+    };
   }
 
   interface ImportMetaEnv {

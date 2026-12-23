@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { defaultKeymap } from '@codemirror/commands';
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
@@ -31,6 +31,7 @@ export interface EditorHandle {
   getSelection(): SelectionInfo;
   focus(): void;
   setTheme(theme: 'light' | 'dark'): void;
+  setReadOnly(readOnly: boolean): void;
   scrollToPosition(offset: number): void;
   destroy(): void;
 }
@@ -60,7 +61,8 @@ export function createEditor(
   const undoManager = new Y.UndoManager(ytext, {
     trackedOrigins: new Set(),
   });
-  const readOnly = options.readOnly ?? false;
+  let readOnly = options.readOnly ?? false;
+  const readOnlyCompartment = new Compartment();
   const lang = options.lang ?? 'ru';
 
   const keyBindings = [
@@ -98,8 +100,10 @@ export function createEditor(
       enterkeyhint: 'enter',
       lang,
     }),
-    EditorState.readOnly.of(readOnly),
-    EditorView.editable.of(!readOnly),
+    readOnlyCompartment.of([
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
+    ]),
     ...(options.cspNonce === undefined
       ? []
       : [EditorView.cspNonce.of(options.cspNonce)]),
@@ -147,6 +151,18 @@ export function createEditor(
         return;
       }
       view.dom.dataset.chernovikTheme = nextTheme;
+    },
+    setReadOnly(nextReadOnly) {
+      if (destroyed || readOnly === nextReadOnly) {
+        return;
+      }
+      readOnly = nextReadOnly;
+      view.dispatch({
+        effects: readOnlyCompartment.reconfigure([
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
+        ]),
+      });
     },
     scrollToPosition(offset) {
       view.dispatch({

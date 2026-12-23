@@ -3,7 +3,12 @@ import { extname, resolve, sep } from 'node:path';
 
 import { protocol } from 'electron';
 
-import { contentSecurityPolicy } from '../shared/security.js';
+import {
+  contentSecurityPolicy,
+  createContentSecurityPolicy,
+  createCspNonce,
+  injectCspNonce,
+} from '../shared/security.js';
 
 export const appOrigin = 'app://bundle';
 
@@ -37,6 +42,16 @@ export function registerAppProtocol(rendererPath: string): void {
 
     try {
       const body = await readFile(filePath);
+      if (extname(filePath) === '.html') {
+        const nonce = createCspNonce();
+        const html = injectCspNonce(body.toString('utf8'), nonce);
+        return createResponse(
+          html,
+          200,
+          mimeTypes[extname(filePath)] ?? 'text/html',
+          createContentSecurityPolicy(nonce),
+        );
+      }
       return createResponse(
         body,
         200,
@@ -55,12 +70,13 @@ function createResponse(
   body: BodyInit,
   status: number,
   contentType = 'text/plain; charset=utf-8',
+  csp = contentSecurityPolicy,
 ): Response {
   return new Response(body, {
     status,
     headers: {
       'Content-Type': contentType,
-      'Content-Security-Policy': contentSecurityPolicy,
+      'Content-Security-Policy': csp,
       'X-Content-Type-Options': 'nosniff',
     },
   });

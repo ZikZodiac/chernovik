@@ -177,7 +177,7 @@ describe('NoteListPanel', () => {
   it('keeps the focused option mounted while scrolling and supports list keyboard selection', async () => {
     const user = userEvent.setup();
     const notes = Array.from({ length: 100 }, (_, index) => makeNote(index));
-    const { onSelectNote } = renderPanel(notes);
+    const { onOpenNote } = renderPanel(notes);
     const listbox = screen.getByRole('listbox');
     Object.defineProperty(listbox, 'clientHeight', {
       configurable: true,
@@ -200,13 +200,13 @@ describe('NoteListPanel', () => {
     expect(document.activeElement).toBe(first);
 
     await user.keyboard('{End}{Enter}');
-    expect(onSelectNote).toHaveBeenCalledWith(notes.at(-1)?.id);
+    expect(onOpenNote).toHaveBeenCalledWith(notes.at(-1)?.id);
   });
 
   it('moves roving focus with arrows, Home, End, PageUp, and PageDown', async () => {
     const user = userEvent.setup();
     const notes = Array.from({ length: 10 }, (_, index) => makeNote(index));
-    const { onSelectNote } = renderPanel(notes);
+    const { onOpenNote, onSelectNote } = renderPanel(notes);
     const option = (index: number) =>
       screen.getByRole('option', { name: new RegExp(`Заметка ${index}`, 'u') });
 
@@ -226,8 +226,19 @@ describe('NoteListPanel', () => {
     await user.keyboard('{Enter}');
     fireEvent.keyDown(option(0), { key: ' ' });
 
-    expect(onSelectNote).toHaveBeenNthCalledWith(1, notes[0]?.id);
-    expect(onSelectNote).toHaveBeenNthCalledWith(2, notes[0]?.id);
+    expect(onSelectNote).toHaveBeenCalledWith(notes[1]?.id);
+    expect(onSelectNote).toHaveBeenCalledWith(notes[0]?.id);
+    expect(onOpenNote).toHaveBeenCalledWith(notes[0]?.id);
+  });
+
+  it('opens a note in the editor on a double click', async () => {
+    const user = userEvent.setup();
+    const note = makeNote(0);
+    const { onOpenNote } = renderPanel([note]);
+
+    await user.dblClick(screen.getByRole('option', { name: /Заметка 0/u }));
+
+    expect(onOpenNote).toHaveBeenCalledWith(note.id);
   });
 
   it('opens the context menu on right click and confirms permanent deletion without a note title', async () => {
@@ -342,6 +353,7 @@ function renderPanel(
   } = {},
 ) {
   const onSelectNote = vi.fn();
+  const onOpenNote = vi.fn();
   const onSearchOpenChange = vi.fn();
   const onSearchTextChange = vi.fn();
   const onRefresh = vi.fn<() => Promise<void>>().mockResolvedValue();
@@ -357,9 +369,9 @@ function renderPanel(
           | 'restore'
           | 'deleteForever',
         refresh: () => Promise<void>,
-      ) => Promise<void>
+      ) => Promise<boolean>
     >()
-    .mockResolvedValue();
+    .mockResolvedValue(true);
   const loadMore =
     overrides.loadMore ?? vi.fn<() => Promise<void>>().mockResolvedValue();
   const dataSource: NoteListDataSource = {
@@ -391,6 +403,8 @@ function renderPanel(
     onSearchOpenChange,
     onSearchTextChange,
     onSelectNote,
+    onOpenNote,
+    focusListRef: { current: null },
     onSortChange: vi.fn(),
     searchOpen: false,
     searchText: '',
@@ -411,6 +425,7 @@ function renderPanel(
   };
   return {
     onAction,
+    onOpenNote,
     onSelectNote,
     onRefresh,
     loadMore,

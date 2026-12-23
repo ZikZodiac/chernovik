@@ -11,6 +11,7 @@ import type { EffectiveTheme, ThemePreference } from '../../shared/ipc.js';
 import { layoutLimits } from '../../shared/layout.js';
 import { strings } from '../../shared/strings.js';
 import { ComponentCatalog } from './ComponentCatalog.js';
+import { createDesktopEditor, ensureEditorAssets } from '../editor-assets.js';
 import { Icon } from './Icon.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
 import { NavigationPanel } from './NavigationPanel.js';
@@ -19,6 +20,8 @@ import { useNavigationState } from './useNavigationState.js';
 import { useNoteListState } from './useNoteListState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
+import { Button } from './kit/Button.js';
+import { NoteSessionController } from '../note-session.js';
 
 type WorkspaceStyle = CSSProperties & {
   '--layout-navigation-track': string;
@@ -28,6 +31,8 @@ type WorkspaceStyle = CSSProperties & {
   '--layout-editor-min': string;
 };
 
+type FlushHandlerRef = { current: () => Promise<void> };
+
 interface PanelShortcut {
   panel: 'navigation' | 'list';
   time: number;
@@ -36,8 +41,17 @@ interface PanelShortcut {
 const shortcutDeduplicationWindow = 100;
 
 export function App() {
+  const flushHandlerRef = useRef<() => Promise<void>>(() => Promise.resolve());
+
   useEffect(() => {
     document.title = strings.appTitle;
+    const unsubscribeFlush = window.chernovik.onFlushRequested((requestId) => {
+      void flushHandlerRef.current().then(
+        () => window.chernovik.acknowledgeFlush(requestId, true),
+        () => window.chernovik.acknowledgeFlush(requestId, false),
+      );
+    });
+    return unsubscribeFlush;
   }, []);
 
   const catalogRequested =
@@ -46,12 +60,16 @@ export function App() {
 
   return (
     <ToastProvider>
-      {catalogRequested && catalogEnabled ? <ComponentCatalog /> : <AppShell />}
+      {catalogRequested && catalogEnabled ? (
+        <ComponentCatalog />
+      ) : (
+        <AppShell flushHandlerRef={flushHandlerRef} />
+      )}
     </ToastProvider>
   );
 }
 
-function AppShell() {
+function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const [theme, setTheme] = useState<ThemePreference>(
     window.chernovik.initialThemePreference,
   );
@@ -71,7 +89,48 @@ function AppShell() {
     navigationState.navigation.selected,
     showToast,
   );
-  const editorInput = useRef<HTMLTextAreaElement>(null);
+  const editorHostRef = useRef<HTMLDivElement>(null);
+  const listFocusRef = useRef<(() => void) | null>(null);
+  const focusAfterOpen = useRef(false);
+  const focusPendingNoteId = useRef<string | null>(null);
+  const pendingCreatedNoteId = useRef<string | null>(null);
+  const workspaceRefreshTimer = useRef<number | undefined>(undefined);
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [restoredNoteId, setRestoredNoteId] = useState<string | null>(null);
+  const refreshFunctions = useRef({
+    refreshList: noteListState.refreshList,
+    refreshNavigation: navigationState.refreshNavigation,
+  });
+  refreshFunctions.current = {
+    refreshList: noteListState.refreshList,
+    refreshNavigation: navigationState.refreshNavigation,
+  };
+  const refreshAfterSave = useRef<() => void>(() => undefined);
+  refreshAfterSave.current = () => {
+    if (workspaceRefreshTimer.current !== undefined) {
+      window.clearTimeout(workspaceRefreshTimer.current);
+    }
+    workspaceRefreshTimer.current = window.setTimeout(() => {
+      workspaceRefreshTimer.current = undefined;
+      void Promise.all([
+        refreshFunctions.current.refreshList(),
+        refreshFunctions.current.refreshNavigation(),
+      ]);
+    }, 500);
+  };
+  const [noteSession] = useState(
+    () =>
+      new NoteSessionController({
+        api: window.chernovik,
+        ensureEditorAssets,
+        createEditor: (parent, text, theme, readOnly) =>
+          createDesktopEditor(parent, text, theme, readOnly),
+        onSessionChange: setActiveNoteId,
+        onSaved: () => refreshAfterSave.current(),
+        onSaveError: () => showToast(strings.noteSaveError, 'alert'),
+        onOpenError: () => showToast(strings.noteOpenError, 'alert'),
+      }),
+  );
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
   const menuPanelShortcut = useRef<PanelShortcut | null>(null);
   const layout = useLayoutState(viewportWidth, window.chernovik.initialLayout);
@@ -87,6 +146,143 @@ function AppShell() {
       noteListState.refreshList(),
     ]);
   }, [navigationState.refreshNavigation, noteListState.refreshList]);
+
+  const openNote = useCallback(
+    (id: string): void => {
+      focusAfterOpen.current = true;
+      noteListState.setSelectedNoteId(id);
+      if (noteSession.currentNoteId === id) {
+        focusAfterOpen.current = false;
+        noteSession.focus();
+      }
+    },
+    [noteListState.setSelectedNoteId, noteSession],
+  );
+
+  const createNote = useCallback(async (): Promise<void> => {
+    const response = await window.chernovik.createNote();
+    if (!response.ok) {
+      showToast(strings.noteCreateError, 'alert');
+      return;
+    }
+    const id = response.data.id;
+    const view = navigationState.navigation.selected;
+    if (view !== 'all' && view !== 'today' && view !== 'untagged') {
+      pendingCreatedNoteId.current = id;
+      navigationState.selectView('all');
+      return;
+    }
+    await noteListState.refreshList();
+    openNote(id);
+  }, [
+    navigationState.navigation.selected,
+    navigationState.selectView,
+    noteListState.refreshList,
+    openNote,
+    showToast,
+  ]);
+
+  const performNoteAction = useCallback(
+    async (
+      id: string,
+      action: Parameters<typeof noteListState.performAction>[1],
+      refresh: () => Promise<void>,
+    ): Promise<boolean> => {
+      const closesSession =
+        id === noteSession.currentNoteId &&
+        (action === 'trash' || action === 'deleteForever');
+      if (closesSession && !(await noteSession.close())) {
+        return false;
+      }
+      const succeeded = await noteListState.performAction(id, action, refresh);
+      if (!succeeded) {
+        return false;
+      }
+      if (closesSession) {
+        noteListState.setSelectedNoteId(null);
+        setRestoredNoteId(null);
+      } else if (action === 'restore' && id === noteSession.currentNoteId) {
+        setRestoredNoteId(id);
+        noteListState.setSelectedNoteId(id);
+        noteSession.setReadOnly(false);
+      }
+      return true;
+    },
+    [noteListState.performAction, noteListState.setSelectedNoteId, noteSession],
+  );
+
+  useEffect(() => {
+    const id = pendingCreatedNoteId.current;
+    if (!id || navigationState.navigation.selected !== 'all') {
+      return;
+    }
+    pendingCreatedNoteId.current = null;
+    void noteListState.refreshList().then(() => openNote(id));
+  }, [
+    navigationState.navigation.selected,
+    noteListState.refreshList,
+    openNote,
+  ]);
+
+  useEffect(() => {
+    const selectedId = noteListState.selectedNoteId;
+    if (!selectedId) {
+      void noteSession.close();
+      return;
+    }
+    const parent = editorHostRef.current;
+    if (!parent) {
+      return;
+    }
+    const shouldFocus = focusAfterOpen.current;
+    focusAfterOpen.current = false;
+    focusPendingNoteId.current = shouldFocus ? selectedId : null;
+    const readOnly =
+      navigationState.navigation.selected === 'trash' &&
+      restoredNoteId !== selectedId;
+    void noteSession
+      .open(selectedId, parent, effectiveTheme, readOnly)
+      .then((opened) => {
+        if (!opened && focusPendingNoteId.current === selectedId) {
+          focusPendingNoteId.current = null;
+        }
+        if (
+          !opened &&
+          noteListState.selectedNoteId === selectedId &&
+          noteSession.currentNoteId
+        ) {
+          noteListState.setSelectedNoteId(noteSession.currentNoteId);
+        }
+      });
+  }, [
+    effectiveTheme,
+    navigationState.navigation.selected,
+    noteListState.selectedNoteId,
+    noteListState.setSelectedNoteId,
+    noteSession,
+    restoredNoteId,
+  ]);
+
+  useEffect(() => {
+    if (activeNoteId !== null && focusPendingNoteId.current === activeNoteId) {
+      focusPendingNoteId.current = null;
+      noteSession.focus();
+    }
+  }, [activeNoteId, noteSession]);
+
+  useEffect(() => {
+    noteSession.setTheme(effectiveTheme);
+  }, [effectiveTheme, noteSession]);
+
+  useEffect(
+    () => () => {
+      if (workspaceRefreshTimer.current !== undefined) {
+        window.clearTimeout(workspaceRefreshTimer.current);
+      }
+      void noteSession.close();
+    },
+    [noteSession],
+  );
 
   useEffect(() => {
     let active = true;
@@ -141,6 +337,13 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    flushHandlerRef.current = () => noteSession.flush();
+    return () => {
+      flushHandlerRef.current = () => Promise.resolve();
+    };
+  }, [flushHandlerRef, noteSession]);
+
+  useEffect(() => {
     const unsubscribeTheme = window.chernovik.onThemeChanged((nextTheme) => {
       document.documentElement.dataset.theme = nextTheme;
       setEffectiveTheme(nextTheme);
@@ -176,12 +379,18 @@ function AppShell() {
       unsubscribeTheme();
       unsubscribePanel();
     };
-  }, [layout.togglePanel]);
+  }, [layout.togglePanel, noteSession]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
       const commandPressed = isMac ? event.metaKey : event.ctrlKey;
+      if (commandPressed && event.key.toLowerCase() === 'n' && !event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        void createNote();
+        return;
+      }
       if (commandPressed && event.key.toLowerCase() === 'b' && !event.repeat) {
         event.preventDefault();
         event.stopPropagation();
@@ -215,7 +424,7 @@ function AppShell() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [openListSearch]);
+  }, [createNote, openListSearch]);
 
   const geometry = layout.geometry;
   const workspaceStyle: WorkspaceStyle = {
@@ -232,6 +441,12 @@ function AppShell() {
     ? strings.hideNotesList
     : strings.showNotesList;
 
+  const selectedNoteId = noteListState.selectedNoteId;
+  const selectedSessionIsActive =
+    selectedNoteId !== null && activeNoteId === selectedNoteId;
+  const selectedNoteIsTrashed =
+    navigationState.navigation.selected === 'trash' &&
+    restoredNoteId !== selectedNoteId;
   const showNextStageNotice = (): void => showToast(strings.nextStageNotice);
   return (
     <div
@@ -283,16 +498,18 @@ function AppShell() {
             counts={navigationState.counts}
             dataSource={noteListState.dataSource}
             derivedMetadataPending={navigationState.derivedMetadataPending}
-            onAction={noteListState.performAction}
+            onAction={performNoteAction}
             onRefresh={refreshWorkspace}
-            onNewNote={showNextStageNotice}
+            onNewNote={() => void createNote()}
             onSearchOpenChange={setSearchOpen}
             onSearchTextChange={setSearchText}
             onSelectNote={noteListState.setSelectedNoteId}
+            onOpenNote={openNote}
+            focusListRef={listFocusRef}
             onSortChange={noteListState.setSort}
             searchOpen={searchOpen}
             searchText={searchText}
-            selectedNoteId={noteListState.selectedNoteId}
+            selectedNoteId={selectedNoteId}
             sort={noteListState.sort}
             tagTree={navigationState.tagTree}
             view={navigationState.navigation.selected}
@@ -345,13 +562,57 @@ function AppShell() {
               </button>
             </div>
           </header>
-          <textarea
-            ref={editorInput}
-            aria-label={strings.editorTextLabel}
-            className="editor-placeholder"
-            placeholder={strings.editorPlaceholder}
-            readOnly
-          />
+          <div className="editor-body">
+            {selectedSessionIsActive && selectedNoteIsTrashed ? (
+              <div className="editor-info-banner" role="status">
+                <span>{strings.noteInTrash}</span>
+                <Button
+                  onClick={() => {
+                    if (activeNoteId) {
+                      void performNoteAction(
+                        activeNoteId,
+                        'restore',
+                        refreshWorkspace,
+                      );
+                    }
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {strings.noteRestore}
+                </Button>
+              </div>
+            ) : null}
+            <div
+              className="editor-document-shell"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  listFocusRef.current?.();
+                }
+              }}
+            >
+              <div
+                aria-label={strings.editorTextLabel}
+                className="editor-content-column"
+                data-active={selectedSessionIsActive}
+              >
+                <div className="editor-document" ref={editorHostRef} />
+              </div>
+              {selectedNoteId === null ? (
+                <div className="editor-empty-state">
+                  <p>{strings.editorEmptyState}</p>
+                  <Button onClick={() => void createNote()} variant="primary">
+                    {strings.newNote}
+                  </Button>
+                </div>
+              ) : !selectedSessionIsActive ? (
+                <p aria-live="polite" className="editor-loading" role="status">
+                  {strings.editorLoading}
+                </p>
+              ) : null}
+            </div>
+          </div>
         </section>
       </main>
 

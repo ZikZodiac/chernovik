@@ -1,0 +1,290 @@
+// @vitest-environment jsdom
+
+import * as Y from 'yjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { NOTE_CONTENT_TYPE } from '@chernovik/core/markdown';
+import type { IpcResult } from '../src/shared/ipc.js';
+import {
+  NoteSession,
+  NoteSessionController,
+  type NoteSessionEditor,
+  type NoteSessionApi,
+} from '../src/renderer/note-session.js';
+
+const noteId = '018f0000-0000-7000-8000-000000000001';
+const emptyState = makeState();
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('NoteSession', () => {
+  it('serializes updates and resolves flush only after every write is acknowledged', async () => {
+    const firstWrite = deferred<IpcResult<{ updatedAt: number }>>();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockImplementation(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        if (inFlight === 1 && maxInFlight === 1) {
+          const response = await firstWrite.promise;
+          inFlight -= 1;
+          return response;
+        }
+        inFlight -= 1;
+        return saved();
+      });
+    const session = createSession(appendNoteUpdate);
+
+    session.text.insert(0, 'a');
+    session.text.insert(1, 'b');
+    await Promise.resolve();
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(1);
+
+    const flushing = session.flush();
+    firstWrite.resolve(saved());
+    await flushing;
+
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(2);
+    expect(maxInFlight).toBe(1);
+    expect(session.snapshot).toEqual({ status: 'idle', pendingUpdates: 0 });
+    await session.close();
+  });
+
+  it('retains a failed update and allows a later flush to retry it', async () => {
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue({
+        ok: false,
+        error: { code: 'STORAGE_ERROR', message: 'write failed' },
+      });
+    const session = createSession(appendNoteUpdate);
+
+    session.text.insert(0, 'текст');
+    await expect(session.flush()).rejects.toThrow('write failed');
+
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(5);
+    expect(session.snapshot).toEqual({ status: 'error', pendingUpdates: 1 });
+
+    appendNoteUpdate.mockResolvedValue(saved());
+    await session.flush();
+    expect(session.snapshot).toEqual({ status: 'idle', pendingUpdates: 0 });
+    await session.close();
+  });
+
+  it('does not destroy a session when close cannot flush its queued updates', async () => {
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue({
+        ok: false,
+        error: { code: 'STORAGE_ERROR', message: 'write failed' },
+      });
+    const editor = fakeEditor();
+    const session = createSession(appendNoteUpdate, editor);
+    session.text.insert(0, 'text');
+
+    await expect(session.close()).rejects.toThrow('write failed');
+    expect(editor.destroy).not.toHaveBeenCalled();
+    expect(session.snapshot.pendingUpdates).toBe(1);
+
+    appendNoteUpdate.mockResolvedValue(saved());
+    await session.close();
+    expect(editor.destroy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('NoteSessionController', () => {
+  it('discards stale open responses and keeps only one live editor session', async () => {
+    const oldResponse = deferred<
+      IpcResult<{
+        id: string;
+        state: Uint8Array;
+        flags: { pinned: boolean; favorite: boolean; archived: boolean };
+      }>
+    >();
+    const newResponse = deferred<
+      IpcResult<{
+        id: string;
+        state: Uint8Array;
+        flags: { pinned: boolean; favorite: boolean; archived: boolean };
+      }>
+    >();
+    const openNote = vi
+      .fn<NoteSessionApi['openNote']>()
+      .mockImplementation((id) =>
+        id === 'old' ? oldResponse.promise : newResponse.promise,
+      );
+    const opened: string[] = [];
+    let liveEditors = 0;
+    const controller = new NoteSessionController({
+      api: {
+        openNote,
+        appendNoteUpdate: vi.fn().mockResolvedValue(saved()),
+      },
+      ensureEditorAssets: async () => undefined,
+      createEditor: () => {
+        liveEditors += 1;
+        return {
+          ...fakeEditor(),
+          destroy: vi.fn(() => {
+            liveEditors -= 1;
+          }),
+        };
+      },
+      onSessionChange: (id) => {
+        if (id) {
+          opened.push(id);
+        }
+      },
+      onSaved: () => undefined,
+      onSaveError: () => undefined,
+      onOpenError: () => undefined,
+    });
+
+    const first = controller.open(
+      'old',
+      document.createElement('div'),
+      'light',
+      false,
+    );
+    await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('old'));
+    const second = controller.open(
+      'new',
+      document.createElement('div'),
+      'dark',
+      false,
+    );
+    oldResponse.resolve(openedNote('old'));
+
+    await expect(first).resolves.toBe(false);
+    await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('new'));
+    newResponse.resolve(openedNote('new'));
+    await expect(second).resolves.toBe(true);
+
+    expect(controller.currentNoteId).toBe('new');
+    expect(opened).toEqual(['new']);
+    expect(liveEditors).toBe(1);
+    await controller.close();
+    expect(liveEditors).toBe(0);
+  });
+
+  it('destroys each old document/editor pair during 200 consecutive switches', async () => {
+    let liveSessions = 0;
+    let maxLiveSessions = 0;
+    let liveEditors = 0;
+    let maxLiveEditors = 0;
+    const controller = new NoteSessionController({
+      api: {
+        openNote: async (id) => openedNote(id),
+        appendNoteUpdate: vi.fn().mockResolvedValue(saved()),
+      },
+      ensureEditorAssets: async () => undefined,
+      createEditor: () => {
+        liveEditors += 1;
+        maxLiveEditors = Math.max(maxLiveEditors, liveEditors);
+        return {
+          destroy: () => {
+            liveEditors -= 1;
+          },
+          focus: () => undefined,
+          setReadOnly: () => undefined,
+          setTheme: () => undefined,
+        };
+      },
+      onSessionChange: (id) => {
+        liveSessions += id ? 1 : -1;
+        maxLiveSessions = Math.max(maxLiveSessions, liveSessions);
+      },
+      onSaved: () => undefined,
+      onSaveError: () => undefined,
+      onOpenError: () => undefined,
+    });
+
+    for (let index = 0; index < 200; index += 1) {
+      await expect(
+        controller.open(
+          `note-${index}`,
+          document.createElement('div'),
+          'light',
+          false,
+        ),
+      ).resolves.toBe(true);
+    }
+
+    expect(maxLiveSessions).toBe(1);
+    expect(maxLiveEditors).toBe(1);
+    expect(liveSessions).toBe(1);
+    expect(liveEditors).toBe(1);
+    await controller.close();
+    expect(liveSessions).toBe(0);
+    expect(liveEditors).toBe(0);
+  });
+});
+
+function createSession(
+  appendNoteUpdate: NoteSessionApi['appendNoteUpdate'],
+  editor = fakeEditor(),
+): NoteSession {
+  return new NoteSession({
+    id: noteId,
+    state: emptyState,
+    api: { appendNoteUpdate },
+    createEditor: () => editor,
+    wait: async () => undefined,
+  });
+}
+
+function fakeEditor(): NoteSessionEditor & {
+  destroy: ReturnType<typeof vi.fn<() => void>>;
+  focus: ReturnType<typeof vi.fn<() => void>>;
+  setReadOnly: ReturnType<typeof vi.fn<(readOnly: boolean) => void>>;
+  setTheme: ReturnType<typeof vi.fn<(theme: 'light' | 'dark') => void>>;
+} {
+  return {
+    destroy: vi.fn<() => void>(),
+    focus: vi.fn<() => void>(),
+    setReadOnly: vi.fn<(readOnly: boolean) => void>(),
+    setTheme: vi.fn<(theme: 'light' | 'dark') => void>(),
+  };
+}
+
+function makeState(): Uint8Array {
+  const doc = new Y.Doc({ guid: noteId, gc: true });
+  doc.getText(NOTE_CONTENT_TYPE);
+  const state = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return state;
+}
+
+function saved(): IpcResult<{ updatedAt: number }> {
+  return { ok: true, data: { updatedAt: 1 } };
+}
+
+function openedNote(id: string): IpcResult<{
+  id: string;
+  state: Uint8Array;
+  flags: { pinned: boolean; favorite: boolean; archived: boolean };
+}> {
+  return {
+    ok: true,
+    data: {
+      id,
+      state: emptyState,
+      flags: { pinned: false, favorite: false, archived: false },
+    },
+  };
+}
+
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}

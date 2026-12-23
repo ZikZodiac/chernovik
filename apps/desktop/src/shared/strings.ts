@@ -122,6 +122,13 @@ export const strings = {
   noteListShortcutHint: 'Откройте меню действий сочетанием Shift+F10.',
   editorPanelLabel: 'Редактор',
   editorPlaceholder: 'Выберите заметку или начните писать…',
+  editorEmptyState: 'Выберите заметку или создайте новую',
+  noteSaveError:
+    'Не удалось сохранить заметку. Изменения останутся в памяти до успешной записи.',
+  noteCreateError: 'Не удалось создать заметку.',
+  noteOpenError: 'Не удалось открыть заметку.',
+  editorLoading: 'Загрузка заметки…',
+  noteInTrash: 'Заметка в корзине',
   searchPlaceholder: 'Поиск по заметкам',
   searchLabel: 'Поиск',
   showNavigation: 'Показать панель навигации',

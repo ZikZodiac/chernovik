@@ -1,6 +1,8 @@
 node_modules/
 dist/
 apps/desktop/out/
+apps/desktop/renderer-assets/editor.iife.js
+apps/desktop/renderer-assets/editor.css
 apps/desktop/release/
 apps/desktop/test-results/
 apps/desktop/playwright-report/

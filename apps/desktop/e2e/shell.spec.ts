@@ -28,11 +28,13 @@ import {
   type NoteFlags,
 } from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
+import type { DesktopNoteCursor } from '../src/shared/ipc.js';
 import { layoutLimits } from '../src/shared/layout.js';
 import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 
 declare global {
   var __chernovikExternalRequests: string[] | undefined;
+  var __chernovikCspViolations: string[] | undefined;
 }
 
 const appRoot = resolve(import.meta.dirname, '..');
@@ -607,7 +609,7 @@ async function captureSearchOpeningFrames(
 ): Promise<void> {
   const session = await page.context().newCDPSession(page);
   const playbackRate = 0.25;
-  const frameDelay = tokens.motion['search-open'] / 3;
+  const frameDelay = tokens.motion['search-close'] / 6;
   const scales: number[] = [];
   const layoutSnapshots: Array<
     Array<{ x: number; y: number; width: number; height: number }>
@@ -621,7 +623,7 @@ async function captureSearchOpeningFrames(
         '.note-list-header',
         '.editor-header',
         '.note-listbox',
-        '.editor-placeholder',
+        '.editor-content-column',
       ].map((selector) => {
         const element = document.querySelector(selector);
         if (!element) {
@@ -1492,6 +1494,176 @@ test('stores, searches, restores and reopens notes through the IPC bridge', asyn
       id,
     ),
   ).toMatchObject({ ok: true, data: { deleted: true } });
+});
+
+test('opens, edits, saves, and restores notes through the integrated editor', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  await installRequestAudit(currentApp);
+  const page = await currentApp.firstWindow();
+  mkdirSync(screenshotsDirectory, { recursive: true });
+  const cspConsoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (
+      message.type() === 'error' &&
+      message.text().includes('Content Security Policy')
+    ) {
+      cspConsoleErrors.push(message.text());
+    }
+  });
+  await page.evaluate(() => {
+    globalThis.__chernovikCspViolations = [];
+    document.addEventListener('securitypolicyviolation', (event) => {
+      globalThis.__chernovikCspViolations?.push(
+        `${event.violatedDirective}: ${event.blockedURI} (${event.sourceFile}:${event.lineNumber})`,
+      );
+    });
+  });
+
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-empty-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-empty-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  await page.keyboard.press('Control+n');
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeVisible();
+  await expect(editor).toBeFocused();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-new-empty-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await expect(page.locator('.chernovik-editor')).toHaveAttribute(
+    'data-chernovik-theme',
+    'dark',
+  );
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-new-empty-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  await editor.fill(
+    '# Интеграция редактора\n\n#тег\n- [ ] проверить сохранение\n[[Связь]]',
+  );
+  const noteRow = page.getByRole('option', {
+    name: /Интеграция редактора/u,
+  });
+  await expect(noteRow).toBeVisible();
+  await expect(page.locator('[data-navigation-id="tag:тег"]')).toContainText(
+    '1',
+  );
+  await expect(
+    page.getByRole('treeitem', { name: /Задачи, 1 заметка/u }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('treeitem', { name: 'Без тегов', exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-note-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await expect(page.locator('.chernovik-editor')).toHaveAttribute(
+    'data-chernovik-theme',
+    'dark',
+  );
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-note-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  await page
+    .locator('[data-navigation-id="tag:тег"] .navigation-row-label')
+    .click();
+  await expect(
+    page.getByRole('option', { name: /Интеграция редактора/u }),
+  ).toBeVisible();
+  await page.keyboard.press('Control+n');
+  await expect(editor).toBeFocused();
+  await expect(page.locator('[data-navigation-id="notes"]')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await editor.fill('# Вторая заметка\n\nдругой текст');
+  await expect(
+    page.getByRole('option', { name: /Вторая заметка/u }),
+  ).toBeVisible();
+  await noteRow.click();
+  await expect(editor).toContainText('проверить сохранение');
+  await noteRow.focus();
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(noteRow).toBeFocused();
+  await page.getByRole('option', { name: /Интеграция редактора/u }).click({
+    button: 'right',
+  });
+  await page.getByRole('menuitem', { name: 'В корзину' }).click();
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page
+    .locator('[data-navigation-id="fixed:trash"] .navigation-row-label')
+    .click();
+  await page.getByRole('option', { name: /Интеграция редактора/u }).click();
+  await expect(
+    page.locator('.editor-info-banner').getByText('Заметка в корзине'),
+  ).toBeVisible();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-trash-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3b-trash-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'Восстановить' }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await expect(page.locator('.editor-info-banner')).toHaveCount(0);
+  await expect(editor).toContainText('проверить сохранение');
+
+  expect(cspConsoleErrors).toEqual([]);
+  expect(
+    await page.evaluate(() => globalThis.__chernovikCspViolations ?? []),
+  ).toEqual([]);
+  expect(await getExternalRequests(currentApp)).toEqual([]);
+
+  await currentApp.close();
+  currentApp = await launchApp(profile);
+  const restartedPage = await currentApp.firstWindow();
+  await restartedPage
+    .locator('[data-navigation-id="notes"] .navigation-row-label')
+    .click();
+  const restartedRow = restartedPage.getByRole('option', {
+    name: /Интеграция редактора/u,
+  });
+  await restartedRow.click();
+  await expect(restartedPage.locator('.cm-content')).toContainText(
+    'проверить сохранение',
+  );
+  await expect(restartedPage.locator('.cm-content')).toContainText('Связь');
 });
 
 test('preserves committed note updates across 50 forced process terminations', async () => {
@@ -3218,6 +3390,169 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   expect(completedState.counts?.counts.tasks).toBe(100);
   expect(completedState.counts?.derivedMetadataPending).toBe(false);
   expect(completedState.tasks).toEqual({ count: 100, pending: false });
+  const probeTrashed = await resumedPage.evaluate(
+    (id) => window.chernovik.trashNote(id),
+    probeId,
+  );
+  if (!probeTrashed.ok) {
+    throw new Error(probeTrashed.error.message);
+  }
+  const probeDeleted = await resumedPage.evaluate(
+    (id) => window.chernovik.deleteNoteForever(id),
+    probeId,
+  );
+  if (!probeDeleted.ok || !probeDeleted.data.deleted) {
+    throw new Error(
+      probeDeleted.ok
+        ? 'The backfill probe note was not deleted.'
+        : probeDeleted.error.message,
+    );
+  }
+
+  const largeNoteState = await resumedPage.evaluate(
+    (id) => window.chernovik.openNote(id),
+    appendNote,
+  );
+  if (!largeNoteState.ok) {
+    throw new Error(largeNoteState.error.message);
+  }
+  const largeNoteDoc = createNoteDoc(appendNote, '');
+  applyUpdate(largeNoteDoc, largeNoteState.data.state);
+  const largeNoteText = largeNoteDoc.getText('content');
+  const largeNoteStateVector = encodeStateVector(largeNoteDoc);
+  const largeNotePrefix =
+    '# Benchmark note 0\n\nchernovik-benchmark-token entry 0\n\n#bench/group-00\n\n';
+  const benchmarkLine =
+    'Editor benchmark line with enough text to wrap at a normal width.\n';
+  const benchmarkBodyLength = 130_000 - largeNotePrefix.length;
+  const benchmarkBody = benchmarkLine
+    .repeat(Math.ceil(benchmarkBodyLength / benchmarkLine.length))
+    .slice(0, benchmarkBodyLength);
+  const benchmarkContent = largeNotePrefix + benchmarkBody;
+  expect(benchmarkContent.length).toBe(130_000);
+  largeNoteText.delete(0, largeNoteText.length);
+  largeNoteText.insert(0, benchmarkContent);
+  const largeNoteUpdate = encodeDiff(largeNoteDoc, largeNoteStateVector);
+  largeNoteDoc.destroy();
+  const largeNoteAppendResult = await resumedPage.evaluate(
+    ({ id, update }) => window.chernovik.appendNoteUpdate(id, update),
+    { id: appendNote, update: largeNoteUpdate },
+  );
+  if (!largeNoteAppendResult.ok) {
+    throw new Error(largeNoteAppendResult.error.message);
+  }
+
+  await resumedPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(
+    resumedPage.locator('.note-list-option').first(),
+  ).toHaveAttribute('aria-setsize', String(noteCount));
+  const editorTargets = await resumedPage.evaluate(async (largeId) => {
+    let cursor: DesktopNoteCursor | undefined;
+    let offset = 0;
+    while (true) {
+      const result = await window.chernovik.listNotes({
+        filter: 'all',
+        sort: 'updated',
+        limit: 200,
+        ...(cursor ? { cursor } : {}),
+      });
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+      const targetIndex = result.data.notes.findIndex(
+        (note) => note.id === largeId,
+      );
+      if (targetIndex >= 0) {
+        const other =
+          result.data.notes[targetIndex + 1] ??
+          result.data.notes[targetIndex - 1];
+        if (!other) {
+          throw new Error(
+            'The 10,000-note editor benchmark has no neighboring note.',
+          );
+        }
+        return { position: offset + targetIndex, other };
+      }
+      if (!result.data.nextCursor) {
+        break;
+      }
+      offset += result.data.notes.length;
+      cursor = result.data.nextCursor;
+    }
+    throw new Error('The large editor benchmark note was not in the list.');
+  }, appendNote);
+  const otherEditorTarget = editorTargets.other;
+  await loadAllNoteListPages(resumedPage, noteCount, 100);
+  await resumedPage.locator('.note-listbox').evaluate(
+    (element, { position, rowHeight }) => {
+      element.scrollTop = position * rowHeight;
+      element.dispatchEvent(new Event('scroll', { bubbles: true }));
+    },
+    { position: editorTargets.position, rowHeight: noteListRowHeight },
+  );
+  const largeNoteRow = resumedPage.locator(`[data-note-id="${appendNote}"]`);
+  const otherNoteRow = resumedPage.locator(
+    `[data-note-id="${otherEditorTarget.id}"]`,
+  );
+  await expect(largeNoteRow).toBeVisible();
+  await expect(otherNoteRow).toBeVisible();
+
+  const editor = resumedPage.locator('.cm-content');
+  const openSamples: number[] = [];
+  for (let sample = 0; sample < 20; sample += 1) {
+    const openLargeNote = sample % 2 === 0;
+    const row = openLargeNote ? largeNoteRow : otherNoteRow;
+    const expectedText = openLargeNote
+      ? 'Benchmark note 0'
+      : (otherEditorTarget.title ?? 'Benchmark note');
+    const started = performance.now();
+    await row.click();
+    await expect(editor).toContainText(expectedText);
+    openSamples.push(performance.now() - started);
+  }
+  const largeNoteOpenP95Ms = percentile(openSamples, 0.95);
+
+  await largeNoteRow.click();
+  await expect(editor).toContainText('Benchmark note 0');
+  await editor.press('Control+End');
+  const lastEditorLine = editor.locator('.cm-line').last();
+  let lastLineLength = await lastEditorLine.evaluate(
+    (element) => element.textContent?.length ?? 0,
+  );
+  const inputSamples: number[] = [];
+  for (let sample = 0; sample < 50; sample += 1) {
+    const started = performance.now();
+    await resumedPage.keyboard.insertText('x');
+    await expect
+      .poll(() =>
+        lastEditorLine.evaluate((element) => element.textContent?.length ?? 0),
+      )
+      .toBe(lastLineLength + 1);
+    inputSamples.push(performance.now() - started);
+    lastLineLength += 1;
+  }
+  const largeNoteInputP95Ms = percentile(inputSamples, 0.95);
+  console.info(
+    `DESKTOP_EDITOR_BENCHMARK=${JSON.stringify({
+      noteCount,
+      documentCharacters: benchmarkContent.length,
+      openSampleCount: openSamples.length,
+      largeNoteOpenP95Ms,
+      inputSampleCount: inputSamples.length,
+      largeNoteInputP95Ms,
+    })}`,
+  );
+  expectBenchmarkWithinTolerance(
+    'open 130,000-character note in 10,000-note library p95',
+    largeNoteOpenP95Ms,
+    200,
+  );
+  expectBenchmarkWithinTolerance(
+    'input on 130,000-character note p95',
+    largeNoteInputP95Ms,
+    50,
+  );
+
   const integrity = checkSqliteIntegrity(databasePath);
   expect(integrity).toBe('ok');
   console.info(

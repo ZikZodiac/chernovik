@@ -16,7 +16,11 @@ import {
   type WindowBounds,
 } from '../shared/ipc.js';
 import { strings } from '../shared/strings.js';
-import { emitThemeChanged, registerIpcHandlers } from './ipc-handlers.js';
+import {
+  emitThemeChanged,
+  registerIpcHandlers,
+  requestRendererFlush,
+} from './ipc-handlers.js';
 import { installApplicationMenu } from './menu.js';
 import { appOrigin, registerAppProtocol } from './protocol.js';
 import { SettingsStore } from './settings-store.js';
@@ -63,6 +67,8 @@ let flushWindowState: (() => void) | null = null;
 let effectiveTheme: EffectiveTheme = 'light';
 let storageCloseStarted = false;
 let allowQuitAfterStorageClose = false;
+let allowWindowClose = false;
+let windowFlushStarted = false;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -97,22 +103,41 @@ if (!hasSingleInstanceLock) {
       return;
     }
     storageCloseStarted = true;
-    const timeout = setTimeout(() => {
-      console.error('Timed out while closing the note storage worker.');
-      allowQuitAfterStorageClose = true;
-      app.quit();
-    }, 3_000);
-    timeout.unref();
-    void storageWorker
-      .close()
-      .catch(() => {
-        console.error('Failed to close the note storage worker cleanly.');
-      })
-      .finally(() => {
-        clearTimeout(timeout);
+    const window = mainWindow;
+    void (async () => {
+      if (window && !window.isDestroyed()) {
+        let flushed = false;
+        try {
+          flushed = await requestRendererFlush(window, 3000);
+        } catch (error) {
+          console.error('Failed to request a renderer note flush.', error);
+        }
+        if (!flushed) {
+          storageCloseStarted = false;
+          return;
+        }
+        allowWindowClose = true;
+        window.close();
+      }
+
+      const timeout = setTimeout(() => {
+        console.error('Timed out while closing the note storage worker.');
         allowQuitAfterStorageClose = true;
+        allowWindowClose = true;
         app.quit();
-      });
+      }, 3_000);
+      timeout.unref();
+      void storageWorker
+        .close()
+        .catch(() => {
+          console.error('Failed to close the note storage worker cleanly.');
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          allowQuitAfterStorageClose = true;
+          app.quit();
+        });
+    })();
   });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -220,6 +245,8 @@ function createMainWindow(): void {
     },
   });
 
+  allowWindowClose = false;
+  windowFlushStarted = false;
   mainWindow = window;
   store.write(initialState);
   const stateWriter = createWindowStateWriter(window, store);
@@ -228,7 +255,26 @@ function createMainWindow(): void {
   window.on('resize', stateWriter.schedule);
   window.on('maximize', stateWriter.schedule);
   window.on('unmaximize', stateWriter.schedule);
-  window.on('close', stateWriter.flush);
+  window.on('close', (event) => {
+    stateWriter.flush();
+    if (allowWindowClose || windowFlushStarted) {
+      return;
+    }
+    event.preventDefault();
+    windowFlushStarted = true;
+    void requestRendererFlush(window, 3000)
+      .then((flushed) => {
+        windowFlushStarted = false;
+        if (flushed && !window.isDestroyed()) {
+          allowWindowClose = true;
+          window.close();
+        }
+      })
+      .catch((error: unknown) => {
+        windowFlushStarted = false;
+        console.error('Failed to request a renderer note flush.', error);
+      });
+  });
   window.on('closed', () => {
     if (mainWindow === window) {
       mainWindow = null;

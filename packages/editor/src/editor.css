@@ -4,13 +4,13 @@
   height: 100%;
   min-height: 0;
   color: var(--chernovik-text-primary);
-  background: var(--chernovik-bg-canvas);
+  background: var(--chernovik-bg-editor);
 }
 
 .chernovik-editor.cm-editor {
   height: 100%;
   color: var(--chernovik-text-primary);
-  background: var(--chernovik-bg-canvas);
+  background: var(--chernovik-bg-editor);
   outline: none;
 }
 
@@ -121,7 +121,7 @@
 
 .chernovik-editor .cm-gutters {
   color: var(--chernovik-text-secondary);
-  background: var(--chernovik-bg-canvas);
+  background: var(--chernovik-bg-editor);
   border-color: var(--chernovik-border-subtle);
 }
 

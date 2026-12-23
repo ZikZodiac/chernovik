@@ -237,19 +237,19 @@ export function useNoteListState(
       action: NoteAction,
       refreshWorkspace: () => Promise<void>,
       fallbackNote?: DesktopListNote,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const currentNote =
         notesRef.current.find((note) => note.id === id) ?? fallbackNote;
       if (!currentNote) {
         showToast(strings.noteActionError, 'alert');
-        return;
+        return false;
       }
 
       try {
         const response = await runAction(id, action, currentNote, view);
         if (!response.ok) {
           showToast(strings.noteActionError, 'alert');
-          return;
+          return false;
         }
 
         const updatedNote = applyNoteAction(currentNote, action, response.data);
@@ -286,8 +286,10 @@ export function useNoteListState(
           showToast(strings.noteDeletedForever);
         }
         void refreshWorkspace();
+        return true;
       } catch {
         showToast(strings.noteActionError, 'alert');
+        return false;
       }
     },
     [showToast, sort, view],
