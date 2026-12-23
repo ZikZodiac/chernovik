@@ -70,6 +70,13 @@ export function App() {
 }
 
 function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
+  if (import.meta.env.MODE === 'e2e') {
+    const profiledWindow = window as Window & {
+      __chernovikAppShellRenderCount?: number;
+    };
+    profiledWindow.__chernovikAppShellRenderCount =
+      (profiledWindow.__chernovikAppShellRenderCount ?? 0) + 1;
+  }
   const [theme, setTheme] = useState<ThemePreference>(
     window.chernovik.initialThemePreference,
   );
