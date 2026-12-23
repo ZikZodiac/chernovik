@@ -28,6 +28,7 @@ import {
   type NoteFlags,
 } from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
+import { layoutLimits } from '../src/shared/layout.js';
 import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 
 declare global {
@@ -55,6 +56,36 @@ const navigationScreenshotsDirectory = resolve(
 let profileDirectories: string[] = [];
 let currentApp: ElectronApplication | undefined;
 
+type PanelVisibilityKey = 'navigationVisible' | 'listVisible';
+
+interface PanelVisibility {
+  navigationVisible: boolean;
+  listVisible: boolean;
+}
+
+const panelVisibilityCases = [
+  {
+    name: 'both panels visible',
+    navigationVisible: true,
+    listVisible: true,
+  },
+  {
+    name: 'navigation hidden',
+    navigationVisible: false,
+    listVisible: true,
+  },
+  {
+    name: 'list hidden',
+    navigationVisible: true,
+    listVisible: false,
+  },
+  {
+    name: 'both panels hidden',
+    navigationVisible: false,
+    listVisible: false,
+  },
+] as const;
+
 test.afterEach(async () => {
   if (currentApp) {
     await currentApp.close();
@@ -65,6 +96,96 @@ test.afterEach(async () => {
   }
   profileDirectories = [];
 });
+
+function getPanelControl(
+  page: Page,
+  panel: PanelVisibilityKey,
+  visible: boolean,
+) {
+  const label =
+    panel === 'navigationVisible'
+      ? visible
+        ? 'Скрыть панель навигации'
+        : 'Показать панель навигации'
+      : visible
+        ? 'Скрыть список заметок'
+        : 'Показать список заметок';
+  return page.getByRole('button', { name: label, exact: true });
+}
+
+async function expectPanelControls(
+  page: Page,
+  visibility: PanelVisibility,
+  widths?: { navigationWidth: number; listWidth: number },
+): Promise<void> {
+  const editor = page.locator('.editor-panel');
+  await expect(editor).toBeVisible();
+  const editorBounds = await editor.boundingBox();
+  if (!editorBounds) {
+    throw new Error('Editor panel has no visible bounds.');
+  }
+  expect(editorBounds.width).toBeGreaterThanOrEqual(layoutLimits.editorMin);
+
+  if (widths) {
+    const tracks = await page.locator('.workspace').evaluate((workspace) => {
+      const style = getComputedStyle(workspace);
+      return {
+        navigation: style.getPropertyValue('--layout-navigation-track').trim(),
+        list: style.getPropertyValue('--layout-list-track').trim(),
+      };
+    });
+    expect(tracks).toEqual({
+      navigation: visibility.navigationVisible
+        ? `${widths.navigationWidth}px`
+        : '0px',
+      list: visibility.listVisible ? `${widths.listWidth}px` : '0px',
+    });
+  }
+
+  for (const panel of [
+    'navigationVisible',
+    'listVisible',
+  ] as const satisfies readonly PanelVisibilityKey[]) {
+    const control = getPanelControl(page, panel, visibility[panel]);
+    await expect(control).toBeVisible();
+    await expect(control).toBeEnabled();
+    await expect(control).toHaveAttribute(
+      'aria-pressed',
+      String(visibility[panel]),
+    );
+  }
+}
+
+async function expectSavedPanelLayout(
+  page: Page,
+  expected: PanelVisibility & {
+    navigationWidth: number;
+    listWidth: number;
+  },
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const response = await page.evaluate(() => window.chernovik.getLayout());
+      if (!response.ok) {
+        throw new Error(response.error.message);
+      }
+      return response.data.layout;
+    })
+    .toMatchObject({
+      navigationWidth: expected.navigationWidth,
+      listWidth: expected.listWidth,
+      navigationVisible: expected.navigationVisible,
+      listVisible: expected.listVisible,
+    });
+}
+
+function setPanelVisibility(
+  visibility: PanelVisibility,
+  panel: PanelVisibilityKey,
+  visible: boolean,
+): PanelVisibility {
+  return { ...visibility, [panel]: visible };
+}
 
 interface NavigationIconGeometry {
   id: string;
@@ -361,6 +482,316 @@ async function loadAllNoteListPages(
   );
 }
 
+async function expectHeaderAlignment(page: Page): Promise<void> {
+  const geometry = await page.evaluate(() => {
+    const headerSelectors = [
+      '.navigation-header',
+      '.note-list-header',
+      '.editor-header',
+    ];
+    const headers = headerSelectors.map((selector) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) {
+        throw new Error(`Missing header: ${selector}`);
+      }
+      const rect = element.getBoundingClientRect();
+      return {
+        height: rect.height,
+        centerY: rect.y + rect.height / 2,
+        paddingTop: getComputedStyle(element).paddingTop,
+      };
+    });
+    const contentSelectors = [
+      '.navigation-header h2',
+      '.note-list-heading h2',
+      '.note-list-heading > .icon',
+      '.note-list-header-actions button',
+      '.editor-panel-controls .panel-icon-button',
+    ];
+    const contentCenters = contentSelectors.flatMap((selector) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector)).flatMap(
+        (element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0
+            ? [rect.y + rect.height / 2]
+            : [];
+        },
+      ),
+    );
+    const controls = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.note-list-header-actions button, .editor-panel-controls button',
+      ),
+    )
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+      .filter((rect) => rect.width > 0 && rect.height > 0);
+    const glyphs = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.note-list-heading > .icon, .note-list-header-actions .icon, .editor-panel-controls .icon',
+      ),
+    )
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      })
+      .filter((rect) => rect.width > 0 && rect.height > 0);
+    const navigationRow = document.querySelector<HTMLElement>(
+      '.navigation-treeitem',
+    );
+    const navigationHeading = document.querySelector<HTMLElement>(
+      '.navigation-header h2',
+    );
+    if (!navigationRow || !navigationHeading) {
+      throw new Error('Navigation header or first navigation item is missing.');
+    }
+    return {
+      headers,
+      contentCenters,
+      controls,
+      glyphs,
+      navigationRowX: navigationRow.getBoundingClientRect().x,
+      navigationHeadingX: navigationHeading.getBoundingClientRect().x,
+    };
+  });
+  const headerHeight = tokens.space['header-height'];
+  const headerPaddingTop = `${tokens.space['header-padding-top']}px`;
+  const headerControlSize = tokens.space['header-control-size'];
+
+  expect(geometry.headers.map((header) => header.height)).toEqual([
+    headerHeight,
+    headerHeight,
+    headerHeight,
+  ]);
+  expect(geometry.headers.map((header) => header.paddingTop)).toEqual([
+    headerPaddingTop,
+    headerPaddingTop,
+    headerPaddingTop,
+  ]);
+  const headerCenters = geometry.headers.map((header) => header.centerY);
+  expect(
+    Math.max(...headerCenters) - Math.min(...headerCenters),
+  ).toBeLessThanOrEqual(0.5);
+  const contentCenterSpread =
+    Math.max(...geometry.contentCenters) - Math.min(...geometry.contentCenters);
+  expect(
+    contentCenterSpread,
+    JSON.stringify({
+      headers: geometry.headers,
+      contentCenters: geometry.contentCenters,
+    }),
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(geometry.navigationRowX - geometry.navigationHeadingX),
+  ).toBeLessThanOrEqual(0.5);
+  expect(geometry.controls).toHaveLength(5);
+  for (const control of geometry.controls) {
+    expect(control).toEqual({
+      width: headerControlSize,
+      height: headerControlSize,
+    });
+  }
+  for (const glyph of geometry.glyphs) {
+    expect(glyph).toEqual({
+      width: tokens.icon.base,
+      height: tokens.icon.base,
+    });
+  }
+}
+
+async function captureSearchOpeningFrames(
+  page: Page,
+  theme: 'light' | 'dark',
+): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const playbackRate = 0.25;
+  const frameDelay = tokens.motion['search-open'] / 3;
+  const scales: number[] = [];
+  const layoutSnapshots: Array<
+    Array<{ x: number; y: number; width: number; height: number }>
+  > = [];
+  const readLayout = (): Promise<
+    Array<{ x: number; y: number; width: number; height: number }>
+  > =>
+    page.evaluate(() =>
+      [
+        '.navigation-header',
+        '.note-list-header',
+        '.editor-header',
+        '.note-listbox',
+        '.editor-placeholder',
+      ].map((selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          throw new Error(`Missing layout element: ${selector}`);
+        }
+        const rect = element.getBoundingClientRect();
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        };
+      }),
+    );
+
+  try {
+    await session.send('Animation.enable');
+    await session.send('Animation.setPlaybackRate', { playbackRate });
+    const initialLayout = await readLayout();
+    await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+    await expect(page.getByRole('searchbox', { name: 'Поиск' })).toBeFocused();
+    for (const frame of [1, 2, 3]) {
+      await page.waitForTimeout(frameDelay);
+      scales.push(
+        await page
+          .locator('.note-list-search-surface')
+          .evaluate(
+            (element) => new DOMMatrix(getComputedStyle(element).transform).a,
+          ),
+      );
+      layoutSnapshots.push(await readLayout());
+      await page.screenshot({
+        path: join(
+          screenshotsDirectory,
+          `4.3e-search-opening-${theme}-${frame}.png`,
+        ),
+      });
+    }
+    await expect(page.locator('.note-list-header-content')).toHaveAttribute(
+      'inert',
+      '',
+    );
+    expect(scales[0]).toBeGreaterThan(0);
+    expect(scales[2]).toBeLessThan(1);
+    expect(scales[0]).toBeLessThan(scales[1]!);
+    expect(scales[1]).toBeLessThan(scales[2]!);
+    for (const layout of layoutSnapshots) {
+      expect(layout).toHaveLength(initialLayout.length);
+      for (const [index, bounds] of layout.entries()) {
+        const initialBounds = initialLayout[index];
+        if (!initialBounds) {
+          throw new Error('Missing initial layout measurement.');
+        }
+        expect(Math.abs(bounds.x - initialBounds.x)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(bounds.y - initialBounds.y)).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs(bounds.width - initialBounds.width),
+        ).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs(bounds.height - initialBounds.height),
+        ).toBeLessThanOrEqual(0.5);
+      }
+    }
+  } finally {
+    await session.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await session.detach();
+  }
+}
+
+async function expectSearchFieldState(
+  page: Page,
+  theme: 'light' | 'dark',
+): Promise<void> {
+  const styles = await page.locator('.note-list-search').evaluate((form) => {
+    const input = form.querySelector('input');
+    const surface = form.querySelector('.note-list-search-surface');
+    const content = form.querySelector('.note-list-search-content');
+    const searchIcon = content?.querySelector('.icon');
+    const closeButton = content?.querySelector('button');
+    const header = form.closest('.note-list-header');
+    const headerContent = header?.querySelector('.note-list-header-content');
+    if (
+      !input ||
+      !surface ||
+      !content ||
+      !searchIcon ||
+      !closeButton ||
+      !header ||
+      !headerContent
+    ) {
+      throw new Error('Search field is missing its header elements.');
+    }
+    const rect = form.getBoundingClientRect();
+    const headerRect = header.getBoundingClientRect();
+    const centerY = rect.y + rect.height / 2;
+    const centerDifference = Math.abs(
+      centerY - (headerRect.y + headerRect.height / 2),
+    );
+    const contentCenterDifferences = [input, searchIcon, closeButton].map(
+      (element) => {
+        const elementRect = element.getBoundingClientRect();
+        return Math.abs(elementRect.y + elementRect.height / 2 - centerY);
+      },
+    );
+    const inputStyle = getComputedStyle(input);
+    const formStyle = getComputedStyle(form);
+    const surfaceStyle = getComputedStyle(surface);
+    return {
+      form: {
+        outlineStyle: formStyle.outlineStyle,
+        borderWidth: formStyle.borderWidth,
+        boxShadow: formStyle.boxShadow,
+        height: rect.height,
+        centerDifference,
+      },
+      contentCenterDifferences,
+      surface: {
+        outlineStyle: surfaceStyle.outlineStyle,
+        borderWidth: surfaceStyle.borderWidth,
+        boxShadow: surfaceStyle.boxShadow,
+      },
+      input: {
+        outlineStyle: inputStyle.outlineStyle,
+        borderWidth: inputStyle.borderWidth,
+        boxShadow: inputStyle.boxShadow,
+        appearance: inputStyle.appearance,
+        caretColor: inputStyle.caretColor,
+        cancelButtonAppearance: getComputedStyle(
+          input,
+          '::-webkit-search-cancel-button',
+        ).appearance,
+      },
+      surfaceColor: getComputedStyle(surface).backgroundColor,
+      transitionProperties: [
+        getComputedStyle(surface).transitionProperty,
+        getComputedStyle(content).transitionProperty,
+        getComputedStyle(headerContent).transitionProperty,
+      ].flatMap((value) => value.split(',').map((property) => property.trim())),
+    };
+  });
+
+  expect(styles.form).toMatchObject({
+    outlineStyle: 'none',
+    borderWidth: '0px',
+    boxShadow: 'none',
+    height: tokens.space['header-control-size'],
+  });
+  expect(styles.form.centerDifference).toBeLessThanOrEqual(0.5);
+  expect(Math.max(...styles.contentCenterDifferences)).toBeLessThanOrEqual(0.5);
+  expect(styles.surface).toEqual({
+    outlineStyle: 'none',
+    borderWidth: '0px',
+    boxShadow: 'none',
+  });
+  expect(styles.input).toMatchObject({
+    outlineStyle: 'none',
+    borderWidth: '0px',
+    boxShadow: 'none',
+    appearance: 'none',
+    caretColor: toRgb(tokens.color['accent-primary'][theme]),
+    cancelButtonAppearance: 'none',
+  });
+  expect(styles.surfaceColor).toBe(toRgb(tokens.color['bg-subtle'][theme]));
+  expect(
+    styles.transitionProperties.every((property) =>
+      ['transform', 'opacity'].includes(property),
+    ),
+  ).toBe(true);
+}
+
 test('launches securely, switches themes, and stays offline', async () => {
   currentApp = await launchApp(createProfile());
   await installRequestAudit(currentApp);
@@ -382,8 +813,13 @@ test('launches securely, switches themes, and stays offline', async () => {
   const brandFontSize = await brandHeading.evaluate(
     (heading) => getComputedStyle(heading).fontSize,
   );
+  const brandLineHeight = await brandHeading.evaluate(
+    (heading) => getComputedStyle(heading).lineHeight,
+  );
   await expect(brandHeading).toHaveText('Черновик');
   await expect(categoryHeading).toHaveCSS('font-size', brandFontSize);
+  await expect(categoryHeading).toHaveCSS('line-height', brandLineHeight);
+  await expectHeaderAlignment(page);
   const [brandBounds, categoryBounds] = await Promise.all([
     brandHeading.boundingBox(),
     categoryHeading.boundingBox(),
@@ -398,7 +834,7 @@ test('launches securely, switches themes, and stays offline', async () => {
         categoryBounds.y -
         categoryBounds.height / 2,
     ),
-  ).toBeLessThanOrEqual(1);
+  ).toBeLessThanOrEqual(0.5);
   await expect(
     page.locator('.note-list-header-actions .kit-menu-icon-trigger'),
   ).toHaveCSS('border-top-width', '0px');
@@ -439,10 +875,10 @@ test('launches securely, switches themes, and stays offline', async () => {
   const categoryCenterY = categoryBounds.y + categoryBounds.height / 2;
   expect(
     Math.abs(brandCenterY - (editorHeaderIcon.y + editorHeaderIcon.height / 2)),
-  ).toBeLessThanOrEqual(6);
+  ).toBeLessThanOrEqual(0.5);
   expect(
     Math.abs(categoryCenterY - (categoryIcon.y + categoryIcon.height / 2)),
-  ).toBeLessThanOrEqual(6);
+  ).toBeLessThanOrEqual(0.5);
   const separatorCenterX =
     listEditorSeparator.x + listEditorSeparator.width / 2;
   const distanceFromSeparatorToListIcon =
@@ -461,7 +897,7 @@ test('launches securely, switches themes, and stays offline', async () => {
       distanceFromSeparatorToListIcon,
       distanceFromSeparatorToEditorIcon,
     })}`,
-  ).toBeLessThanOrEqual(1);
+  ).toBeLessThanOrEqual(0.5);
   for (const icon of listHeaderIcons) {
     expect(icon.width).toBe(editorHeaderIcon.width);
     expect(icon.height).toBe(editorHeaderIcon.height);
@@ -547,6 +983,11 @@ test('launches securely, switches themes, and stays offline', async () => {
     }),
   ).toBe(true);
   await setTheme(page, 'Светлая');
+  await expectHeaderAlignment(page);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-headers-light.png'),
+    animations: 'disabled',
+  });
   const lightPanelColors = await getPanelColors(page);
   expect(lightPanelColors.navigation).toBe(
     toRgb(tokens.color['bg-navigation'].light),
@@ -568,6 +1009,11 @@ test('launches securely, switches themes, and stays offline', async () => {
   );
 
   await setTheme(page, 'Тёмная');
+  await expectHeaderAlignment(page);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-headers-dark.png'),
+    animations: 'disabled',
+  });
   const darkPanelColors = await getPanelColors(page);
   expect(darkPanelColors.navigation).toBe(
     toRgb(tokens.color['bg-navigation'].dark),
@@ -802,6 +1248,99 @@ test('persists panel widths and visibility after restart', async () => {
     )
     .toBe('312px');
 });
+
+for (const initialVisibility of panelVisibilityCases) {
+  test(`keeps editor controls and panel widths with ${initialVisibility.name}`, async () => {
+    const profile = createProfile();
+    const widths = { navigationWidth: 244, listWidth: 312 };
+    const savedVisibility: PanelVisibility = {
+      navigationVisible: initialVisibility.navigationVisible,
+      listVisible: initialVisibility.listVisible,
+    };
+    const desiredLayout = { ...widths, ...savedVisibility };
+    currentApp = await launchApp(profile);
+    const initialPage = await currentApp.firstWindow();
+    const saved = await initialPage.evaluate(
+      (layout) => window.chernovik.setLayout(layout),
+      desiredLayout,
+    );
+    if (!saved.ok) {
+      throw new Error(saved.error.message);
+    }
+    expect(saved.data.layout).toMatchObject(desiredLayout);
+
+    await currentApp.close();
+    currentApp = await launchApp(profile);
+    const page = await currentApp.firstWindow();
+    let visibility: PanelVisibility = { ...savedVisibility };
+    await expectPanelControls(page, visibility, widths);
+    await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+    for (const panel of [
+      'navigationVisible',
+      'listVisible',
+    ] as const satisfies readonly PanelVisibilityKey[]) {
+      if (!visibility[panel]) {
+        await getPanelControl(page, panel, false).click();
+        visibility = setPanelVisibility(visibility, panel, true);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+
+      await getPanelControl(page, panel, true).click();
+      visibility = setPanelVisibility(visibility, panel, false);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      await getPanelControl(page, panel, false).click();
+      visibility = setPanelVisibility(visibility, panel, true);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      if (!savedVisibility[panel]) {
+        await getPanelControl(page, panel, true).click();
+        visibility = setPanelVisibility(visibility, panel, false);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+    }
+
+    for (const panel of [
+      'navigationVisible',
+      'listVisible',
+    ] as const satisfies readonly PanelVisibilityKey[]) {
+      const shortcut =
+        panel === 'navigationVisible' ? 'Control+b' : 'Control+Alt+b';
+      if (!visibility[panel]) {
+        await page.keyboard.press(shortcut);
+        visibility = setPanelVisibility(visibility, panel, true);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+
+      await page.keyboard.press(shortcut);
+      visibility = setPanelVisibility(visibility, panel, false);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      await page.keyboard.press(shortcut);
+      visibility = setPanelVisibility(visibility, panel, true);
+      await expectPanelControls(page, visibility, widths);
+      await expectSavedPanelLayout(page, { ...widths, ...visibility });
+
+      if (!savedVisibility[panel]) {
+        await page.keyboard.press(shortcut);
+        visibility = setPanelVisibility(visibility, panel, false);
+        await expectPanelControls(page, visibility, widths);
+        await expectSavedPanelLayout(page, { ...widths, ...visibility });
+      }
+    }
+
+    expect(visibility).toEqual(savedVisibility);
+    await expectPanelControls(page, savedVisibility, widths);
+    await expectSavedPanelLayout(page, { ...widths, ...savedVisibility });
+  });
+}
 
 test('stores, searches, restores and reopens notes through the IPC bridge', async () => {
   const profile = createProfile();
@@ -1551,9 +2090,21 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     .getByRole('treeitem', { name: 'Заметки, 3 заметки' })
     .locator('.navigation-row-label')
     .click();
-  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await setTheme(page, 'Светлая');
+  await expectHeaderAlignment(page);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-search-closed-light.png'),
+    animations: 'disabled',
+  });
+  await captureSearchOpeningFrames(page, 'light');
   const searchBox = page.getByRole('searchbox', { name: 'Поиск' });
   await expect(searchBox).toBeFocused();
+  await searchBox.fill('проба');
+  await expectSearchFieldState(page, 'light');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-search-open-light.png'),
+    animations: 'disabled',
+  });
   await expect(page.locator('.note-list-header-content')).toHaveAttribute(
     'inert',
     '',
@@ -1574,7 +2125,52 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await expect(
     page.getByRole('button', { name: 'Поиск', exact: true }),
   ).toBeFocused();
-  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-search-closed-light.png'),
+    animations: 'disabled',
+  });
+  const searchButton = page.getByRole('button', {
+    name: 'Поиск',
+    exact: true,
+  });
+  await searchButton.click();
+  await searchBox.press('Escape');
+  await searchButton.click();
+  await expect(searchBox).toBeFocused();
+  await expect(page.locator('.note-list-header-content')).toHaveAttribute(
+    'inert',
+    '',
+  );
+  await searchBox.press('Escape');
+  await expect(page.locator('.note-list-search')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(searchButton).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await searchButton.click();
+  await expect(searchBox).toBeFocused();
+  const reducedMotionDuration = await page
+    .locator('.note-list-search-surface')
+    .evaluate((surface) => getComputedStyle(surface).transitionDuration);
+  expect(
+    reducedMotionDuration.split(',').every((duration) => duration === '0s'),
+  ).toBe(true);
+  await expect(page.locator('.note-list-header-content')).toHaveAttribute(
+    'inert',
+    '',
+  );
+  await searchBox.press('Escape');
+  await expect(page.locator('.note-list-search')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(searchButton).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await searchButton.click();
   await searchBox.fill('сброс при смене раздела');
   await page
     .getByRole('treeitem', { name: 'Задачи, 1 заметка' })
@@ -1653,13 +2249,32 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     path: join(screenshotsDirectory, '4.3c-navigation-footer-dark.png'),
     animations: 'disabled',
   });
-  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await expectHeaderAlignment(page);
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-search-closed-dark.png'),
+    animations: 'disabled',
+  });
+  await captureSearchOpeningFrames(page, 'dark');
   await expect(searchBox).toBeFocused();
+  await searchBox.fill('проба');
+  await expectSearchFieldState(page, 'dark');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3e-search-open-dark.png'),
+    animations: 'disabled',
+  });
   await page.screenshot({
     path: join(screenshotsDirectory, '4.3c-list-header-search-dark.png'),
     animations: 'disabled',
   });
   await searchBox.press('Escape');
+  await searchBox.press('Escape');
+  await expect(page.locator('.note-list-search')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Поиск', exact: true }),
+  ).toBeFocused();
   await page.screenshot({
     path: join(screenshotsDirectory, 'note-list-dark.png'),
     fullPage: true,
@@ -2645,6 +3260,70 @@ test('fits the three panels at the minimum window size', async () => {
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
   expect(geometry.editorWidth).toBeGreaterThanOrEqual(400);
   expect(geometry.workspaceWidth).toBe(960);
+});
+
+test('keeps editor controls usable when navigation auto-hides at a narrow viewport', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  const initialLayout = await page.evaluate(() => window.chernovik.getLayout());
+  if (!initialLayout.ok) {
+    throw new Error(initialLayout.error.message);
+  }
+
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(800);
+  const autoHiddenVisibility = {
+    navigationVisible: false,
+    listVisible: true,
+  };
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await getPanelControl(page, 'navigationVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: false,
+    listVisible: true,
+  });
+  await getPanelControl(page, 'navigationVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await getPanelControl(page, 'listVisible', true).click();
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: false,
+  });
+  await getPanelControl(page, 'listVisible', false).click();
+  await expectPanelControls(page, autoHiddenVisibility);
+  await page.keyboard.press('Control+Alt+b');
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: false,
+  });
+  await page.keyboard.press('Control+Alt+b');
+  await expectPanelControls(page, autoHiddenVisibility);
+  await expectSavedPanelLayout(page, {
+    ...initialLayout.data.layout,
+    navigationVisible: true,
+    listVisible: true,
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: true,
+  });
 });
 
 test('resizes a panel with the mouse and persists the width', async () => {

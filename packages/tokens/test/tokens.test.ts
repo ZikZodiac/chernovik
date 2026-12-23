@@ -138,6 +138,9 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'space-8': 32,
     'space-10': 40,
     'space-12': 48,
+    'header-height': 52,
+    'header-padding-top': 8,
+    'header-control-size': 36,
     'space-16': 64,
   });
   expect(parsed.radius).toEqual({
@@ -182,6 +185,12 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
   });
   expect(parsed.motion.editor).toBe(220);
   expect(parsed.motion.easing).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  expect(parsed.motion['search-open']).toBe(240);
+  expect(parsed.motion['search-close']).toBe(190);
+  expect(parsed.motion['search-content-delay']).toBe(50);
+  expect(parsed.motion['easing-emphasized']).toBe(
+    'cubic-bezier(0.16, 1, 0.3, 1)',
+  );
   expect(parsed.stroke).toEqual({ hairline: 1, 'selection-indicator': 3 });
   expect(parsed.color['bg-navigation']).toBeDefined();
 });
@@ -301,6 +310,12 @@ it('provides scoped light and dark token themes for embedded editors', async () 
   const css = artifacts['tokens.css'];
   expect(css).toContain('[data-chernovik-theme="light"]');
   expect(css).toContain('[data-chernovik-theme="dark"]');
+  expect(css).toContain(
+    '--chernovik-motion-easing-emphasized: cubic-bezier(0.16, 1, 0.3, 1);',
+  );
+  expect(artifacts['kotlin/ChernovikTokens.kt']).toContain(
+    'val easingEmphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)',
+  );
 });
 
 it('checks text, icon and solid-button colors against WCAG thresholds', () => {

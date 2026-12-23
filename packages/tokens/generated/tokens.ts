@@ -135,6 +135,9 @@ export const tokens = {
     "space-8": 32,
     "space-10": 40,
     "space-12": 48,
+    "header-height": 52,
+    "header-padding-top": 8,
+    "header-control-size": 36,
     "space-16": 64
   },
   "radius": {
@@ -225,7 +228,11 @@ export const tokens = {
     "modal": 180,
     "panel": 200,
     "editor": 220,
-    "easing": "cubic-bezier(0.2, 0, 0, 1)"
+    "search-open": 240,
+    "search-close": 190,
+    "search-content-delay": 50,
+    "easing": "cubic-bezier(0.2, 0, 0, 1)",
+    "easing-emphasized": "cubic-bezier(0.16, 1, 0.3, 1)"
   },
   "shadow": {
     "floating": {

@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -139,6 +145,11 @@ describe('Desktop App', () => {
     expect((search as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(search);
     await user.keyboard('{Escape}');
+    const searchSurface = document.querySelector('.note-list-search-surface');
+    if (!searchSurface) {
+      throw new Error('The search surface was not rendered.');
+    }
+    fireEvent.transitionEnd(searchSurface, { propertyName: 'transform' });
     expect(
       screen
         .getByRole('button', { name: 'Поиск' })
