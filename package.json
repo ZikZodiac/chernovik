@@ -16,6 +16,8 @@
     "format:check": "prettier --check . && pnpm -r run format:check",
     "test": "pnpm -r run test",
     "tokens:check": "pnpm --filter @chernovik/tokens check",
+    "tokens:generate": "pnpm --filter @chernovik/tokens generate",
+    "tokens:lint": "node scripts/check-token-usage.ts",
     "contrast:check": "node scripts/check-contrast.ts"
   },
   "devDependencies": {

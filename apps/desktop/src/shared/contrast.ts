@@ -24,8 +24,7 @@ interface ContrastException {
   theme: Theme;
   foreground: string;
   background: string;
-  foregroundValue: string;
-  backgroundValue: string;
+  ratio: number;
   reason: string;
 }
 
@@ -143,48 +142,42 @@ const knownExceptions: readonly ContrastException[] = [
     theme: 'light',
     foreground: 'border-subtle',
     background: 'bg-canvas',
-    foregroundValue: '#E5E1DA',
-    backgroundValue: '#FAF9F6',
+    ratio: 1.24,
     reason: 'декоративный разделитель',
   },
   {
     theme: 'light',
     foreground: 'border-subtle',
     background: 'bg-surface',
-    foregroundValue: '#E5E1DA',
-    backgroundValue: '#FFFFFF',
+    ratio: 1.3,
     reason: 'декоративный разделитель',
   },
   {
     theme: 'light',
     foreground: 'border-subtle',
     background: 'bg-subtle',
-    foregroundValue: '#E5E1DA',
-    backgroundValue: '#F0EEE9',
+    ratio: 1.12,
     reason: 'декоративный разделитель',
   },
   {
     theme: 'dark',
     foreground: 'border-subtle',
     background: 'bg-canvas',
-    foregroundValue: '#3A3935',
-    backgroundValue: '#1D1D1B',
+    ratio: 1.46,
     reason: 'декоративный разделитель',
   },
   {
     theme: 'dark',
     foreground: 'border-subtle',
     background: 'bg-surface',
-    foregroundValue: '#3A3935',
-    backgroundValue: '#272724',
+    ratio: 1.3,
     reason: 'декоративный разделитель',
   },
   {
     theme: 'dark',
     foreground: 'border-subtle',
     background: 'bg-subtle',
-    foregroundValue: '#3A3935',
-    backgroundValue: '#32322E',
+    ratio: 1.11,
     reason: 'декоративный разделитель',
   },
   // Fill states are distinguished by their state change and the focus ring.
@@ -192,56 +185,49 @@ const knownExceptions: readonly ContrastException[] = [
     theme: 'dark',
     foreground: 'accent-solid',
     background: 'bg-subtle',
-    foregroundValue: '#C94145',
-    backgroundValue: '#32322E',
+    ratio: 2.65,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-hover',
     background: 'bg-canvas',
-    foregroundValue: '#B53A3E',
-    backgroundValue: '#1D1D1B',
+    ratio: 2.93,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-hover',
     background: 'bg-surface',
-    foregroundValue: '#B53A3E',
-    backgroundValue: '#272724',
+    ratio: 2.6,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-hover',
     background: 'bg-subtle',
-    foregroundValue: '#B53A3E',
-    backgroundValue: '#32322E',
+    ratio: 2.23,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-pressed',
     background: 'bg-canvas',
-    foregroundValue: '#A93337',
-    backgroundValue: '#1D1D1B',
+    ratio: 2.59,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-pressed',
     background: 'bg-surface',
-    foregroundValue: '#A93337',
-    backgroundValue: '#272724',
+    ratio: 2.29,
     reason: 'состояние заливки',
   },
   {
     theme: 'dark',
     foreground: 'accent-solid-pressed',
     background: 'bg-subtle',
-    foregroundValue: '#A93337',
-    backgroundValue: '#32322E',
+    ratio: 1.97,
     reason: 'состояние заливки',
   },
 ] as const;
@@ -284,8 +270,7 @@ export function auditContrast(tokens: ContrastTokens): ContrastResult[] {
           candidate.theme === theme &&
           candidate.foreground === spec.foreground &&
           candidate.background === spec.background &&
-          candidate.foregroundValue === foregroundValue &&
-          candidate.backgroundValue === backgroundValue,
+          candidate.ratio === Number(ratio.toFixed(2)),
       );
       results.push({
         ...spec,

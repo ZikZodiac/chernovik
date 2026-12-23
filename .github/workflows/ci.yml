@@ -56,6 +56,15 @@ jobs:
       - name: Check generated tokens
         run: pnpm tokens:check
 
+      - name: Check token-only styling
+        run: pnpm tokens:lint
+
+      - name: Regenerate tokens
+        run: pnpm tokens:generate
+
+      - name: Verify generated tokens are unchanged
+        run: git diff --exit-code -- packages/tokens/generated
+
       - name: Check token contrast
         run: pnpm contrast:check
 

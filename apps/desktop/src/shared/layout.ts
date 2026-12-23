@@ -4,6 +4,10 @@ export const layoutLimits = {
   navigation: { min: 200, default: 240, max: 360 },
   list: { min: 280, default: 340, max: 520 },
   editorMin: 400,
+  window: {
+    default: { width: 1280, height: 800 },
+    minimum: { width: 960, height: 600 },
+  },
   splitterWidth: tokens.space['space-2'],
   splitterLineWidth: tokens.stroke.hairline,
 } as const;

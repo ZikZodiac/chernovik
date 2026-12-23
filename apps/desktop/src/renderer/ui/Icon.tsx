@@ -17,7 +17,6 @@ export function Icon({
     <Glyph
       aria-hidden="true"
       className={`icon icon--${size}${className ? ` ${className}` : ''}`}
-      size="1em"
       strokeWidth="var(--chernovik-icon-stroke-max)"
     />
   );

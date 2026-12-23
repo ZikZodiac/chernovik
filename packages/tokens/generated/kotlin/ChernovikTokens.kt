@@ -1,6 +1,7 @@
 package app.chernovik.notes.ui.tokens
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,7 +115,6 @@ object ChernovikSpacing {
     val Space2 = 8.dp
     val Space3 = 12.dp
     val Space4 = 16.dp
-    val Space5 = 20.dp
     val Space6 = 24.dp
     val Space8 = 32.dp
     val Space10 = 40.dp
@@ -127,7 +127,6 @@ object ChernovikRadius {
     val RadiusSm = 6.dp
     val RadiusMd = 9.dp
     val RadiusLg = 12.dp
-    val RadiusXl = 16.dp
     val RadiusFull = 999.dp
 }
 
@@ -136,17 +135,32 @@ object ChernovikStroke {
     val SelectionIndicator = 3.dp
 }
 
+object ChernovikOpacity {
+    const val DialogBackdrop = 0.32f
+}
+
+object ChernovikLayer {
+    const val RetainedContent = 1
+    const val Overlay = 2
+    const val Notification = 3
+}
+
+object ChernovikFont {
+    const val Sans = "Inter"
+    const val Mono = "JetBrains Mono"
+    const val FallbackSans = "sans-serif"
+    const val FallbackMono = "monospace"
+    const val SansWeightRange = "100 900"
+    const val MonoWeightRange = "100 800"
+}
+
 object ChernovikType {
-    val DisplaySize = 36.sp
-    val DisplayLineHeight = 41.4.sp
     val H1Size = 30.sp
     val H1LineHeight = 37.5.sp
     val H2Size = 24.sp
     val H2LineHeight = 31.2.sp
     val H3Size = 19.sp
     val H3LineHeight = 25.65.sp
-    val BodyLargeSize = 18.sp
-    val BodyLargeLineHeight = 28.8.sp
     val BodySize = 16.sp
     val BodyLineHeight = 25.6.sp
     val BodySmallSize = 14.sp
@@ -159,11 +173,7 @@ object ChernovikType {
 
 object ChernovikMotion {
     const val HoverMillis = 100
-    const val PressMillis = 100
-    const val TooltipMillis = 150
-    const val DropdownMillis = 140
-    const val ModalMillis = 180
     const val PanelMillis = 200
-    const val EditorMillis = 220
-    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val EasingLinear = LinearEasing
 }

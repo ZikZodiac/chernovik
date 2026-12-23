@@ -130,7 +130,6 @@ export const tokens = {
     "space-2": 8,
     "space-3": 12,
     "space-4": 16,
-    "space-5": 20,
     "space-6": 24,
     "space-8": 32,
     "space-10": 40,
@@ -142,20 +141,17 @@ export const tokens = {
     "radius-sm": 6,
     "radius-md": 9,
     "radius-lg": 12,
-    "radius-xl": 16,
     "radius-full": 999
   },
   "font": {
     "sans": "Inter",
-    "mono": "JetBrains Mono"
+    "mono": "JetBrains Mono",
+    "fallback-sans": "sans-serif",
+    "fallback-mono": "monospace",
+    "sans-weight-range": "100 900",
+    "mono-weight-range": "100 800"
   },
   "type": {
-    "display": {
-      "size": 36,
-      "lineHeight": 1.15,
-      "weight": 600,
-      "font": "sans"
-    },
     "h1": {
       "size": 30,
       "lineHeight": 1.25,
@@ -172,12 +168,6 @@ export const tokens = {
       "size": 19,
       "lineHeight": 1.35,
       "weight": 600,
-      "font": "sans"
-    },
-    "body-large": {
-      "size": 18,
-      "lineHeight": 1.6,
-      "weight": 400,
       "font": "sans"
     },
     "body": {
@@ -206,7 +196,6 @@ export const tokens = {
     }
   },
   "icon": {
-    "small-min": 14,
     "small-max": 16,
     "base": 18,
     "navigation": 20,
@@ -217,15 +206,19 @@ export const tokens = {
     "hairline": 1,
     "selection-indicator": 3
   },
+  "opacity": {
+    "dialog-backdrop": 0.32
+  },
+  "layer": {
+    "retained-content": 1,
+    "overlay": 2,
+    "notification": 3
+  },
   "motion": {
     "hover": 100,
-    "press": 100,
-    "tooltip": 150,
-    "dropdown": 140,
-    "modal": 180,
     "panel": 200,
-    "editor": 220,
-    "easing": "cubic-bezier(0.2, 0, 0, 1)"
+    "easing": "cubic-bezier(0.2, 0, 0, 1)",
+    "easing-linear": "linear"
   },
   "shadow": {
     "floating": {

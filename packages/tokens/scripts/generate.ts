@@ -26,6 +26,8 @@ type Tokens = {
   type: Record<string, TypeStyle>;
   icon: Record<string, number>;
   stroke: Record<string, number>;
+  opacity: Record<string, number>;
+  layer: Record<string, number>;
   motion: Record<string, number | string>;
   shadow: Record<string, ColorPair>;
 };
@@ -59,6 +61,8 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     'type',
     'icon',
     'stroke',
+    'opacity',
+    'layer',
     'motion',
     'shadow',
   ]) {
@@ -83,7 +87,33 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     }
   }
 
-  for (const section of ['space', 'radius', 'icon', 'stroke'] as const) {
+  const fonts = value.font;
+  if (!isRecord(fonts)) {
+    throw new Error('tokens.json font section must be an object');
+  }
+  for (const name of ['sans-weight-range', 'mono-weight-range']) {
+    const range = fonts[name];
+    const match =
+      typeof range === 'string' ? /^(\d+)\s+(\d+)$/.exec(range) : null;
+    if (
+      !match ||
+      Number(match[1]) > Number(match[2]) ||
+      Number(match[1]) < 1 ||
+      Number(match[2]) > 1000
+    ) {
+      throw new Error(
+        `Token "font.${name}" must define a valid font-weight range`,
+      );
+    }
+  }
+
+  for (const section of [
+    'space',
+    'radius',
+    'icon',
+    'stroke',
+    'layer',
+  ] as const) {
     const values = value[section];
     if (!isRecord(values)) {
       throw new Error(`tokens.json section "${section}" must be an object`);
@@ -98,6 +128,23 @@ export function validateTokens(value: unknown): asserts value is Tokens {
           `Token "${section}.${name}" must be a positive finite number`,
         );
       }
+    }
+  }
+
+  const opacity = value.opacity;
+  if (!isRecord(opacity)) {
+    throw new Error('tokens.json opacity section must be an object');
+  }
+  for (const [name, number] of Object.entries(opacity)) {
+    if (
+      typeof number !== 'number' ||
+      !Number.isFinite(number) ||
+      number <= 0 ||
+      number >= 1
+    ) {
+      throw new Error(
+        `Token "opacity.${name}" must be a finite number between 0 and 1`,
+      );
     }
   }
 
@@ -130,14 +177,21 @@ export function validateTokens(value: unknown): asserts value is Tokens {
   }
   for (const [name, duration] of Object.entries(motion)) {
     if (
-      name !== 'easing' &&
-      (typeof duration !== 'number' ||
-        !Number.isFinite(duration) ||
-        duration < 0)
+      typeof duration === 'number' &&
+      (!Number.isFinite(duration) || duration < 0)
     ) {
       throw new Error(
         `Motion token "${name}" must be a non-negative finite duration`,
       );
+    }
+    if (
+      typeof duration === 'string' &&
+      !/^easing(?:-[a-z][a-z-]*)?$/.test(name)
+    ) {
+      throw new Error(`Motion string token "${name}" must be an easing token`);
+    }
+    if (typeof duration !== 'number' && typeof duration !== 'string') {
+      throw new Error(`Motion token "${name}" must be a duration or easing`);
     }
   }
 
@@ -203,12 +257,17 @@ function cssArtifacts(tokens: Tokens): string {
     ...Object.entries(tokens.stroke).map(
       ([name, value]) => `  --chernovik-stroke-${name}: ${value}px;`,
     ),
-    ...Object.entries(tokens.motion)
-      .filter(
-        (entry): entry is [string, number] => typeof entry[1] === 'number',
-      )
-      .map(([name, value]) => `  --chernovik-motion-${name}: ${value}ms;`),
-    `  --chernovik-motion-easing: ${tokens.motion.easing};`,
+    ...Object.entries(tokens.opacity).map(
+      ([name, value]) => `  --chernovik-opacity-${name}: ${value};`,
+    ),
+    ...Object.entries(tokens.layer).map(
+      ([name, value]) => `  --chernovik-layer-${name}: ${value};`,
+    ),
+    ...Object.entries(tokens.motion).map(([name, value]) =>
+      typeof value === 'number'
+        ? `  --chernovik-motion-${name}: ${value}ms;`
+        : `  --chernovik-motion-${name}: ${value};`,
+    ),
     ...Object.entries(tokens.shadow).map(
       ([name, pair]) => `  --chernovik-shadow-${name}: ${pair.light};`,
     ),
@@ -272,10 +331,28 @@ function kotlinArtifacts(tokens: Tokens, packageName: string): string {
         `    const val ${kebabToPascal(name)}Millis = ${value}`,
     )
     .join('\n');
+  const motionEasings = Object.entries(tokens.motion)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    .map(([name, value]) => {
+      if (value === 'linear') {
+        return `    val ${kebabToPascal(name)} = LinearEasing`;
+      }
+      const match = /^cubic-bezier\(([^)]+)\)$/.exec(value);
+      if (!match?.[1]) {
+        throw new Error(`Unsupported Kotlin motion easing token "${name}"`);
+      }
+      const points = match[1]
+        .split(',')
+        .map((point) => `${point.trim()}f`)
+        .join(', ');
+      return `    val ${kebabToPascal(name)} = CubicBezierEasing(${points})`;
+    })
+    .join('\n');
 
   return `package ${packageName}
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -309,13 +386,31 @@ ${Object.entries(tokens.stroke)
   .join('\n')}
 }
 
+object ChernovikOpacity {
+${Object.entries(tokens.opacity)
+  .map(([name, value]) => `    const val ${kebabToPascal(name)} = ${value}f`)
+  .join('\n')}
+}
+
+object ChernovikLayer {
+${Object.entries(tokens.layer)
+  .map(([name, value]) => `    const val ${kebabToPascal(name)} = ${value}`)
+  .join('\n')}
+}
+
+object ChernovikFont {
+${Object.entries(tokens.font)
+  .map(([name, value]) => `    const val ${kebabToPascal(name)} = "${value}"`)
+  .join('\n')}
+}
+
 object ChernovikType {
 ${typeStyles}
 }
 
 object ChernovikMotion {
 ${motion}
-    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+${motionEasings}
 }
 `;
 }
