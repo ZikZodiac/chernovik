@@ -14,7 +14,7 @@
   "dependencies": {
     "@chernovik/core": "workspace:*",
     "@chernovik/editor": "workspace:*",
-    "yjs": "13.6.27"
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "vite": "8.4.4"
