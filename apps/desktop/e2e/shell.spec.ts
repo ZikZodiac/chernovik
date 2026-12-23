@@ -449,10 +449,18 @@ test('launches securely, switches themes, and stays offline', async () => {
     separatorCenterX - lastListHeaderIcon.x - lastListHeaderIcon.width;
   const distanceFromSeparatorToEditorIcon =
     editorHeaderIcon.x - separatorCenterX;
+  const iconGapDifference = Math.abs(
+    distanceFromSeparatorToListIcon - distanceFromSeparatorToEditorIcon,
+  );
   expect(
-    Math.abs(
-      distanceFromSeparatorToListIcon - distanceFromSeparatorToEditorIcon,
-    ),
+    iconGapDifference,
+    `Header icon gaps should be symmetric: ${JSON.stringify({
+      separatorCenterX,
+      listIcon: lastListHeaderIcon,
+      editorIcon: editorHeaderIcon,
+      distanceFromSeparatorToListIcon,
+      distanceFromSeparatorToEditorIcon,
+    })}`,
   ).toBeLessThanOrEqual(1);
   for (const icon of listHeaderIcons) {
     expect(icon.width).toBe(editorHeaderIcon.width);
