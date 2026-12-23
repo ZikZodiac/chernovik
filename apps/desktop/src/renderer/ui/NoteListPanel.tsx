@@ -405,9 +405,12 @@ export function NoteListPanel({
           inert={searchOpen}
         >
           <div className="note-list-heading">
-            <Icon icon={getNoteListIcon(view)} size="small" />
+            <Icon icon={getNoteListIcon(view)} />
             <div className="note-list-heading-text">
-              <h2 title={getNoteListLabel(view, tagTree)}>
+              <h2
+                className="workspace-panel-heading"
+                title={getNoteListLabel(view, tagTree)}
+              >
                 {getNoteListLabel(view, tagTree)}
               </h2>
             </div>

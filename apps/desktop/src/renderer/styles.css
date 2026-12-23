@@ -5,6 +5,9 @@
 :root {
   --chernovik-focus-ring: var(--chernovik-accent-primary-text);
   --chernovik-focus-ring-width: calc(var(--chernovik-space-1) / 2);
+  --chernovik-header-ink-center-offset: calc(
+    var(--chernovik-space-2) - var(--chernovik-space-1) / 2
+  );
   color-scheme: light;
   font-family: var(--chernovik-font-sans), sans-serif;
   font-size: var(--chernovik-type-body-size);
@@ -137,7 +140,28 @@ samp {
   display: flex;
   flex-direction: column;
   gap: var(--chernovik-space-2);
+  padding-block-start: 0;
   background: var(--chernovik-bg-navigation);
+}
+
+.navigation-header {
+  display: flex;
+  min-height: var(--chernovik-space-12);
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.workspace-panel-heading {
+  margin: 0;
+  font-size: var(--chernovik-type-body-small-size);
+  font-weight: var(--chernovik-type-h3-weight);
+  line-height: var(--chernovik-type-body-small-line-height);
+  transform: translateY(
+    calc(
+      var(--chernovik-header-ink-center-offset) +
+        var(--chernovik-header-ink-center-offset)
+    )
+  );
 }
 
 .navigation-tree {
@@ -145,6 +169,7 @@ samp {
   min-height: 0;
   position: relative;
   flex: 1 1 auto;
+  margin-block-start: var(--chernovik-space-2);
   overflow: auto;
 }
 
@@ -343,6 +368,7 @@ samp {
   display: flex;
   flex-direction: column;
   gap: var(--chernovik-space-2);
+  padding-block-start: 0;
   background: var(--chernovik-bg-list);
 }
 
@@ -354,8 +380,7 @@ samp {
   align-items: center;
   justify-content: space-between;
   gap: var(--chernovik-space-2);
-  min-height: var(--chernovik-space-10);
-  padding-block-end: var(--chernovik-space-3);
+  min-height: var(--chernovik-space-12);
   background: var(--chernovik-bg-list);
 }
 
@@ -363,13 +388,18 @@ samp {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--chernovik-space-2);
 }
 
 .note-list-heading > .icon {
-  margin-block-start: var(--chernovik-space-1);
   color: var(--chernovik-text-secondary-strong);
+}
+
+.note-list-heading > .icon,
+.note-list-header-actions,
+.editor-panel-controls {
+  transform: translateY(var(--chernovik-header-ink-center-offset));
 }
 
 .note-list-heading-text {
@@ -378,10 +408,6 @@ samp {
 }
 
 .notes-list-panel .note-list-heading h2 {
-  margin: 0;
-  font-size: var(--chernovik-type-body-small-size);
-  font-weight: var(--chernovik-type-h3-weight);
-  line-height: var(--chernovik-type-body-small-line-height);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -405,7 +431,9 @@ samp {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--chernovik-space-1);
+  margin-inline-start: auto;
 }
 
 .note-list-header-actions .kit-menu-anchor {
@@ -436,6 +464,13 @@ samp {
   flex: 1 1 auto;
   opacity: 1;
   pointer-events: auto;
+}
+
+.note-list-search:not(.is-open) {
+  position: absolute;
+  gap: 0;
+  padding: 0;
+  border-width: 0;
 }
 
 .note-list-search:focus-within {
@@ -762,6 +797,8 @@ samp {
   width: var(--chernovik-space-8);
   min-width: var(--chernovik-space-8);
   padding: var(--chernovik-space-1);
+  border: 0;
+  background: transparent;
   justify-content: center;
 }
 

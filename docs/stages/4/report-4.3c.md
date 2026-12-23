@@ -2,9 +2,10 @@
 
 ## Итог
 
-Статус: частично. Изменения реализованы; для последнего уточнения шапки списка
-локальные проверки проходят. GitHub Actions для обновлённого коммита ещё ожидают
-запуска.
+Статус: проверки пройдены; PR #34 готов к слиянию после проверок финального
+обновления отчёта. Локальные тесты не запускались по просьбе пользователя.
+GitHub Actions run 51279994917 прошёл полностью на коммите `0c15a32`; этот
+документационный коммит требует повторного CI перед слиянием.
 
 ## Что сделано
 
@@ -16,6 +17,10 @@
   поддерживает Escape и сбрасывается при смене раздела.
 - 4.3c follow-up — счётчик удалён из шапки списка, заголовок категории уменьшен
   до 14 px (токен `body-small`), как в макете.
+- Дополнительный follow-up — в первой колонке добавлен заголовок «Черновик»;
+  заголовки и иконки шапок выровнены по общей оптической линии, кнопки списка
+  расположены симметрично относительно разделителя, системное меню скрыто в
+  Linux и Windows.
 - 4.3c — закреплены внизу навигации настройки и выбор темы; удалены элементы
   версии и ссылка на каталог компонентов из пользовательского интерфейса.
 - 4.3c — расширены диапазоны панелей, разделитель получил 8 px область
@@ -59,9 +64,39 @@ a1b60c2 docs(stage-4): record green 4.3c CI
 документация и обновлённые снимки в [screens/](./screens/). Локальные
 `pnpm-workspace.yaml`, `.npmrc` и исходная папка `ui fix/` не включены.
 
-PR: [#33](https://github.com/ZikZodiac/chernovik/pull/33). До follow-up
-GitHub Actions [run 51262037013](https://github.com/ZikZodiac/chernovik/actions/runs/51262037013)
-прошёл все семь jobs и `ci-ok`; для текущего коммита требуется новый прогон.
+Дополнительный follow-up после слияния PR #33:
+
+```text
+f2500fc fix(desktop): align workspace headers
+7 files changed, 177 insertions(+), 14 deletions(-)
+
+570fdbe test(desktop): make header checks zoom-safe
+1 file changed, 10 insertions(+), 14 deletions(-)
+```
+
+Текущий follow-up diff до этого обновления отчёта:
+
+```text
+7 files changed, 238 insertions(+), 24 deletions(-)
+
+0c15a32 docs(stage-4): format follow-up CI report
+4abf1f8 docs(stage-4): record passing follow-up CI
+eee2170 docs(stage-4): clarify hidden icon CI failure
+b7b2871 test(desktop): ignore hidden header menu icons
+96678f2 docs(stage-4): report icon spacing CI failure
+419541c test(desktop): report header alignment coordinates
+399d1d3 docs(stage-4): update follow-up CI report
+570fdbe test(desktop): make header checks zoom-safe
+4893287 docs(stage-4): report header alignment follow-up
+f2500fc fix(desktop): align workspace headers
+```
+
+В follow-up изменены Desktop renderer и E2E-проверки, `CHANGELOG.md` и этот
+отчёт. Пользовательские `pnpm-workspace.yaml`, `.npmrc` и `ui fix/` оставлены
+вне коммита.
+
+PR [#33](https://github.com/ZikZodiac/chernovik/pull/33) уже слит. Визуальный
+follow-up находится в [PR #34](https://github.com/ZikZodiac/chernovik/pull/34).
 
 ## Как проверить
 
@@ -97,8 +132,27 @@ pnpm --filter @chernovik/desktop e2e
   Навигация: первый рендер 64,7 мс (цель 200 мс), раскрытие P95 17,2 мс
   (цель 50 мс). E2E проверяет отсутствие счётчика и размер заголовка.
 - `pnpm --filter @chernovik/editor e2e` — успешно, 10/10.
-- GitHub Actions run 51262037013 для предыдущего коммита — успешно; текущий
-  follow-up ожидает нового прогона.
+- GitHub Actions run 51262037013 для предыдущего этапного коммита — успешно.
+- Локальные тесты для follow-up не запускались по просьбе пользователя.
+- `git diff --check` для follow-up — успешно.
+- GitHub Actions run 51275487335: `ts`, `android`, `schema-compat-3.27`,
+  `editor-e2e`, `package-linux` и `package-windows` прошли; `desktop-e2e`
+  завершился ошибкой в новых E2E-предположениях о масштабе шрифта и уникальности
+  заголовка. Селекторы и проверка размера исправлены в `570fdbe`.
+- GitHub Actions run 51276543367 на коммите `399d1d3`: все jobs, кроме
+  `desktop-e2e`, прошли; Desktop E2E — 16 passed, 1 failed. Следующий прогон
+  (51277670788) показал, что нулевой прямоугольник принадлежал невидимой иконке
+  пункта меню сортировки, а не видимой кнопке; селектор E2E ограничен видимыми
+  иконками. Локальные тесты не запускались.
+- GitHub Actions run 51278272852 на коммите `eee2170`: все восемь jobs прошли,
+  включая `desktop-e2e` (17/17).
+- GitHub Actions run 51278941587 на коммите `4abf1f8`: `ts` упал только на
+  форматировании этого отчёта; `desktop-e2e` завершился ошибкой teardown timeout
+  после одного flaky теста и 16 прошедших тестов. Остальные jobs прошли.
+  Форматирование отчёта исправлено; локальные тесты не запускались.
+- GitHub Actions run 51279994917 на коммите `0c15a32`: все восемь jobs прошли,
+  включая `desktop-e2e` (17/17). Перед слиянием запускается повторная проверка
+  последнего документационного коммита.
 
 ## Отклонения и принятые решения
 
