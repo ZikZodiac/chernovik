@@ -15,6 +15,7 @@ import {
   _electron,
   expect,
   test,
+  type CDPSession,
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
@@ -31,6 +32,11 @@ import { tokens } from '@chernovik/tokens/tokens';
 import type { DesktopNoteCursor } from '../src/shared/ipc.js';
 import { layoutLimits } from '../src/shared/layout.js';
 import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
+import {
+  createLargeNote,
+  largeNoteCharacterCount,
+  largeNoteSeed,
+} from './performance-fixtures.js';
 
 declare global {
   var __chernovikExternalRequests: string[] | undefined;
@@ -2749,6 +2755,7 @@ test('expands a tag branch with 2,000 tags within the interaction budget', async
 test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   test.setTimeout(300_000);
   const profile = createProfile();
+  const databasePath = join(profile, 'library', 'chernovik.db');
   currentApp = await launchApp(profile);
   const page = await currentApp.firstWindow();
   const batchSize = 100;
@@ -2854,6 +2861,11 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     rareSearch: 100,
     tagRoots: 1,
   });
+  const searchQueryPlan = explainSearchQueryPlan(databasePath);
+  expect(
+    searchQueryPlan.some((detail) => detail.includes('VIRTUAL TABLE')),
+  ).toBe(true);
+  console.info(`SEARCH_QUERY_PLAN=${JSON.stringify(searchQueryPlan)}`);
 
   const todayFrom = Date.now() - 24 * 60 * 60 * 1000;
   const todayTo = Date.now() + 24 * 60 * 60 * 1000;
@@ -2939,11 +2951,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       sampleCount: listSwitches.length,
       firstPageP95Ms: listSwitchP95Ms,
     })}`,
-  );
-  expectBenchmarkWithinTolerance(
-    'note list first-page render p95',
-    listSwitchP95Ms,
-    150,
   );
 
   await loadAllNoteListPages(page, noteCount, 100);
@@ -3037,15 +3044,10 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       pinActionP95Ms,
     })}`,
   );
-  expectBenchmarkWithinTolerance(
-    'pin action with 10,000 loaded rows p95',
-    pinActionP95Ms,
-    200,
-  );
 
   const appendUpdates: Uint8Array[] = [];
   const longNoteText = longNoteDoc.getText('content');
-  for (let sample = 0; sample < 50; sample += 1) {
+  for (let sample = 0; sample < 100; sample += 1) {
     const stateVector = encodeStateVector(longNoteDoc);
     longNoteText.insert(longNoteText.length, 'x');
     appendUpdates.push(encodeDiff(longNoteDoc, stateVector));
@@ -3077,7 +3079,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       const activeBetweenList: number[] = [];
       const pinnedList: number[] = [];
       const filteredSearch: number[] = [];
-      for (let sample = 0; sample < 50; sample += 1) {
+      for (let sample = 0; sample < 100; sample += 1) {
         list.push(
           await measure(() =>
             window.chernovik.listNotes({
@@ -3173,13 +3175,15 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     noteCount,
     rareSearchResultCount: pageSizes.rareSearch,
     longNoteCharacters: getText(longNoteDoc).length,
-    sampleCount: 50,
+    sampleCount: 100,
     listMedianMs: percentile(timings.list, 0.5),
     listP95Ms: percentile(timings.list, 0.95),
     commonSearchMedianMs: percentile(timings.commonSearch, 0.5),
     commonSearchP95Ms: percentile(timings.commonSearch, 0.95),
+    commonSearchP99Ms: percentile(timings.commonSearch, 0.99),
     rareSearchMedianMs: percentile(timings.rareSearch, 0.5),
     rareSearchP95Ms: percentile(timings.rareSearch, 0.95),
+    rareSearchP99Ms: percentile(timings.rareSearch, 0.99),
     tagsTreeMedianMs: percentile(timings.tagsTree, 0.5),
     tagsTreeP95Ms: percentile(timings.tagsTree, 0.95),
     appendUpdateMedianMs: percentile(timings.appendUpdate, 0.5),
@@ -3194,49 +3198,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   };
   console.info(`STORAGE_BENCHMARK=${JSON.stringify(summary)}`);
   expect(summary.longNoteCharacters).toBeGreaterThanOrEqual(50_000);
-  expectBenchmarkWithinTolerance('list p95', summary.listP95Ms, 50);
-  expectBenchmarkWithinTolerance(
-    'common search p95',
-    summary.commonSearchP95Ms,
-    100,
-  );
-  expectBenchmarkWithinTolerance(
-    'rare search p95',
-    summary.rareSearchP95Ms,
-    100,
-  );
-  expectBenchmarkWithinTolerance('tag tree p95', summary.tagsTreeP95Ms, 100);
-  expectBenchmarkWithinTolerance(
-    'append update p95',
-    summary.appendUpdateP95Ms,
-    50,
-  );
-  expectBenchmarkWithinTolerance(
-    'navigation counts p95',
-    summary.navigationCountsP95Ms,
-    50,
-  );
-  expectBenchmarkWithinTolerance(
-    'untagged list p95',
-    summary.untaggedListP95Ms,
-    50,
-  );
-  expectBenchmarkWithinTolerance('tasks list p95', summary.tasksListP95Ms, 50);
-  expectBenchmarkWithinTolerance(
-    'today list p95',
-    summary.activeBetweenListP95Ms,
-    50,
-  );
-  expectBenchmarkWithinTolerance(
-    'pinned list p95',
-    summary.pinnedListP95Ms,
-    50,
-  );
-  expectBenchmarkWithinTolerance(
-    'filtered search p95',
-    summary.filteredSearchP95Ms,
-    100,
-  );
   const persisted = await page.evaluate(
     (id) => window.chernovik.openNote(id),
     appendNote,
@@ -3276,7 +3237,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
 
   await currentApp.close();
   currentApp = undefined;
-  const databasePath = join(profile, 'library', 'chernovik.db');
   const legacyDatabase = new DatabaseSync(databasePath);
   legacyDatabase.exec('PRAGMA busy_timeout = 5000');
   legacyDatabase.prepare('UPDATE notes SET open_task_count = -1').run();
@@ -3360,16 +3320,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       durationMs: backfillDurationMs,
     })}`,
   );
-  expectBenchmarkWithinTolerance(
-    'backfill maximum navigation IPC',
-    backfillMeasurement.maxIpcMs,
-    100,
-  );
-  expectBenchmarkWithinTolerance(
-    'backfill append update',
-    backfillMeasurement.appendUpdateLatency ?? 0,
-    100,
-  );
   const completedState = await resumedPage.evaluate(async () => {
     const [counts, tasks] = await Promise.all([
       window.chernovik.getNavigationCounts({
@@ -3420,16 +3370,8 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   applyUpdate(largeNoteDoc, largeNoteState.data.state);
   const largeNoteText = largeNoteDoc.getText('content');
   const largeNoteStateVector = encodeStateVector(largeNoteDoc);
-  const largeNotePrefix =
-    '# Benchmark note 0\n\nchernovik-benchmark-token entry 0\n\n#bench/group-00\n\n';
-  const benchmarkLine =
-    'Editor benchmark line with enough text to wrap at a normal width.\n';
-  const benchmarkBodyLength = 130_000 - largeNotePrefix.length;
-  const benchmarkBody = benchmarkLine
-    .repeat(Math.ceil(benchmarkBodyLength / benchmarkLine.length))
-    .slice(0, benchmarkBodyLength);
-  const benchmarkContent = largeNotePrefix + benchmarkBody;
-  expect(benchmarkContent.length).toBe(130_000);
+  const benchmarkContent = createLargeNote(largeNoteSeed);
+  expect(benchmarkContent.length).toBe(largeNoteCharacterCount);
   largeNoteText.delete(0, largeNoteText.length);
   largeNoteText.insert(0, benchmarkContent);
   const largeNoteUpdate = encodeDiff(largeNoteDoc, largeNoteStateVector);
@@ -3498,59 +3440,240 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   await expect(otherNoteRow).toBeVisible();
 
   const editor = resumedPage.locator('.cm-content');
-  const openSamples: number[] = [];
-  for (let sample = 0; sample < 20; sample += 1) {
-    const openLargeNote = sample % 2 === 0;
-    const row = openLargeNote ? largeNoteRow : otherNoteRow;
-    const expectedText = openLargeNote
-      ? 'Benchmark note 0'
-      : (otherEditorTarget.title ?? 'Benchmark note');
-    const started = performance.now();
-    await row.click();
-    await expect(editor).toContainText(expectedText);
-    openSamples.push(performance.now() - started);
+  const largeNoteTitle = `Benchmark ${largeNoteSeed}`;
+  const otherNoteTitle = otherEditorTarget.title ?? 'Benchmark note';
+  const warmupOpenCount = 3;
+  for (let sample = 0; sample < warmupOpenCount; sample += 1) {
+    await measureEditorOpen(
+      resumedPage,
+      `[data-note-id="${otherEditorTarget.id}"]`,
+      otherNoteTitle,
+    );
+    await measureEditorOpen(
+      resumedPage,
+      `[data-note-id="${appendNote}"]`,
+      largeNoteTitle,
+    );
   }
-  const largeNoteOpenP95Ms = percentile(openSamples, 0.95);
 
-  await largeNoteRow.click();
-  await expect(editor).toContainText('Benchmark note 0');
-  await editor.press('Control+End');
-  const lastEditorLine = editor.locator('.cm-line').last();
-  let lastLineLength = await lastEditorLine.evaluate(
-    (element) => element.textContent?.length ?? 0,
+  await measureEditorOpen(
+    resumedPage,
+    `[data-note-id="${otherEditorTarget.id}"]`,
+    otherNoteTitle,
   );
-  const inputSamples: number[] = [];
-  for (let sample = 0; sample < 50; sample += 1) {
-    const started = performance.now();
-    await resumedPage.keyboard.insertText('x');
-    await expect
-      .poll(() =>
-        lastEditorLine.evaluate((element) => element.textContent?.length ?? 0),
-      )
-      .toBe(lastLineLength + 1);
-    inputSamples.push(performance.now() - started);
-    lastLineLength += 1;
+  const openCpuProfile = await profileRendererActivity(resumedPage, () =>
+    measureEditorOpen(
+      resumedPage,
+      `[data-note-id="${appendNote}"]`,
+      largeNoteTitle,
+    ),
+  );
+  const openSamples: number[] = [];
+  for (let sample = 0; sample < 30; sample += 1) {
+    await measureEditorOpen(
+      resumedPage,
+      `[data-note-id="${otherEditorTarget.id}"]`,
+      otherNoteTitle,
+    );
+    openSamples.push(
+      await measureEditorOpen(
+        resumedPage,
+        `[data-note-id="${appendNote}"]`,
+        largeNoteTitle,
+      ),
+    );
   }
-  const largeNoteInputP95Ms = percentile(inputSamples, 0.95);
+  const largeNoteOpenSummary = summarizeSamples(openSamples);
+
+  await editor.focus();
+  await resumedPage.keyboard.press('Control+End');
+  const inputCpuProfile = await profileRendererActivity(
+    resumedPage,
+    async (client) => {
+      for (let sample = 0; sample < 25; sample += 1) {
+        await client.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'x',
+          code: 'KeyX',
+          text: 'x',
+          unmodifiedText: 'x',
+        });
+        await client.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'x',
+          code: 'KeyX',
+        });
+      }
+      for (let sample = 0; sample < 25; sample += 1) {
+        await client.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'Backspace',
+          code: 'Backspace',
+        });
+        await client.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'Backspace',
+          code: 'Backspace',
+        });
+      }
+      await waitForNextFrame(resumedPage);
+    },
+  );
+  const warmupInputCount = 5;
+  for (let sample = 0; sample < warmupInputCount; sample += 1) {
+    await resumedPage.keyboard.press('x');
+  }
+  for (let sample = 0; sample < warmupInputCount; sample += 1) {
+    await resumedPage.keyboard.press('Backspace');
+  }
+  await waitForNextFrame(resumedPage);
+  await resumedPage.evaluate(() => {
+    const browserWindow = window as Window & {
+      __chernovikAppShellRenderCount?: number;
+    };
+    browserWindow.__chernovikAppShellRenderCount = 0;
+  });
+  await installInputFrameRecorder(resumedPage);
+  const inputGroupCount = 20;
+  await measureInputGroup(
+    resumedPage,
+    'document-start',
+    async () => {
+      await editor.focus();
+      await resumedPage.keyboard.press('Control+Home');
+    },
+    inputGroupCount,
+  );
+  await measureInputGroup(
+    resumedPage,
+    'document-middle',
+    async () => {
+      const scroller = resumedPage.locator('.cm-scroller');
+      await scroller.evaluate((element) => {
+        element.scrollTop = Math.floor(
+          (element.scrollHeight - element.clientHeight) / 2,
+        );
+      });
+      const lines = resumedPage.locator('.cm-line');
+      const lineCount = await lines.count();
+      await lines
+        .nth(Math.floor(lineCount / 2))
+        .click({ position: { x: 100, y: 10 } });
+    },
+    inputGroupCount,
+  );
+  await measureInputGroup(
+    resumedPage,
+    'document-end',
+    async () => {
+      await editor.focus();
+      await resumedPage.keyboard.press('Control+End');
+    },
+    inputGroupCount,
+  );
+  await measureInputGroup(
+    resumedPage,
+    'heading-highlight',
+    async () => {
+      await editor.focus();
+      await resumedPage.keyboard.press('Control+Home');
+      await resumedPage.keyboard.press('ArrowRight');
+      await resumedPage.keyboard.press('ArrowRight');
+    },
+    inputGroupCount,
+  );
+  await measureInputGroup(
+    resumedPage,
+    'wiki-link-highlight',
+    async () => {
+      await editor.focus();
+      await resumedPage.keyboard.press('Control+Home');
+      await resumedPage.keyboard.press('ArrowDown');
+      await resumedPage.keyboard.press('ArrowDown');
+      await resumedPage.keyboard.press('End');
+      await resumedPage.keyboard.press('ArrowLeft');
+      await resumedPage.keyboard.press('ArrowLeft');
+    },
+    inputGroupCount,
+  );
+  await measureInputGroup(
+    resumedPage,
+    'list-highlight',
+    async () => {
+      await editor.focus();
+      await resumedPage.keyboard.press('Control+Home');
+      for (let line = 0; line < 4; line += 1) {
+        await resumedPage.keyboard.press('ArrowDown');
+      }
+      await resumedPage.keyboard.press('End');
+    },
+    inputGroupCount,
+  );
+  const inputSamples = await readInputFrameSamples(resumedPage);
+  const appShellRenderCount = await resumedPage.evaluate(() => {
+    const browserWindow = window as Window & {
+      __chernovikAppShellRenderCount?: number;
+    };
+    return browserWindow.__chernovikAppShellRenderCount ?? null;
+  });
+  if (appShellRenderCount === null) {
+    throw new Error('The AppShell render profiler was not installed.');
+  }
+  expect(appShellRenderCount).toBeLessThanOrEqual(2);
+  const inputSummary = summarizeSamples(
+    inputSamples.map((sample) => sample.durationMs),
+  );
+  const inputGroupSummaries = Object.fromEntries(
+    [...new Set(inputSamples.map((sample) => sample.group))].map((group) => [
+      group,
+      summarizeSamples(
+        inputSamples
+          .filter((sample) => sample.group === group)
+          .map((sample) => sample.durationMs),
+      ),
+    ]),
+  );
+  expect(inputSamples).toHaveLength(inputGroupCount * 6);
+  const scrollFrames = await measureEditorScrollFrames(resumedPage);
   console.info(
     `DESKTOP_EDITOR_BENCHMARK=${JSON.stringify({
       noteCount,
       documentCharacters: benchmarkContent.length,
+      openWarmupCount: warmupOpenCount,
       openSampleCount: openSamples.length,
-      largeNoteOpenP95Ms,
+      open: largeNoteOpenSummary,
+      inputWarmupCount: warmupInputCount,
       inputSampleCount: inputSamples.length,
-      largeNoteInputP95Ms,
+      input: inputSummary,
+      inputGroups: inputGroupSummaries,
+      appShellRenderCount,
+      scrollFrames,
+      cpuProfiles: { open: openCpuProfile, input: inputCpuProfile },
     })}`,
   );
-  expectBenchmarkWithinTolerance(
-    'open 130,000-character note in 10,000-note library p95',
-    largeNoteOpenP95Ms,
-    200,
+
+  const inputFlushStartedAt = performance.now();
+  await measureEditorOpen(
+    resumedPage,
+    `[data-note-id="${otherEditorTarget.id}"]`,
+    otherNoteTitle,
   );
-  expectBenchmarkWithinTolerance(
-    'input on 130,000-character note p95',
-    largeNoteInputP95Ms,
-    50,
+  const inputFlushDurationMs = performance.now() - inputFlushStartedAt;
+  const savedLargeNoteState = await resumedPage.evaluate(
+    (id) => window.chernovik.openNote(id),
+    appendNote,
+  );
+  if (!savedLargeNoteState.ok) {
+    throw new Error(savedLargeNoteState.error.message);
+  }
+  const savedLargeNoteDoc = createNoteDoc(appendNote, '');
+  applyUpdate(savedLargeNoteDoc, savedLargeNoteState.data.state);
+  expect(getText(savedLargeNoteDoc)).toHaveLength(
+    benchmarkContent.length + inputSamples.length,
+  );
+  savedLargeNoteDoc.destroy();
+  console.info(
+    `EDITOR_INPUT_FLUSH={"sampleCount":${inputSamples.length},"durationMs":${inputFlushDurationMs.toFixed(1)}}`,
   );
 
   const integrity = checkSqliteIntegrity(databasePath);
@@ -3566,6 +3689,85 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       samplesWhilePending: backfillMeasurement.sampleCount,
       interruptedAfterProcessed: observedBackfill.processed,
     })}`,
+  );
+
+  expectBenchmarkWithinTolerance(
+    'note list first-page render p95',
+    listSwitchP95Ms,
+    150,
+  );
+  expectBenchmarkWithinTolerance(
+    'pin action with 10,000 loaded rows p95',
+    pinActionP95Ms,
+    200,
+  );
+  expectBenchmarkWithinTolerance('list p95', summary.listP95Ms, 50);
+  expectBenchmarkWithinTolerance(
+    'common search p95',
+    summary.commonSearchP95Ms,
+    100,
+  );
+  expectBenchmarkWithinTolerance(
+    'rare search p95',
+    summary.rareSearchP95Ms,
+    100,
+  );
+  expectBenchmarkWithinTolerance('tag tree p95', summary.tagsTreeP95Ms, 100);
+  expectBenchmarkWithinTolerance(
+    'append update p95',
+    summary.appendUpdateP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance(
+    'navigation counts p95',
+    summary.navigationCountsP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance(
+    'untagged list p95',
+    summary.untaggedListP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance('tasks list p95', summary.tasksListP95Ms, 50);
+  expectBenchmarkWithinTolerance(
+    'today list p95',
+    summary.activeBetweenListP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance(
+    'pinned list p95',
+    summary.pinnedListP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance(
+    'filtered search p95',
+    summary.filteredSearchP95Ms,
+    100,
+  );
+  expectBenchmarkWithinTolerance(
+    'backfill maximum navigation IPC',
+    backfillMeasurement.maxIpcMs,
+    100,
+  );
+  expectBenchmarkWithinTolerance(
+    'backfill append update',
+    backfillMeasurement.appendUpdateLatency ?? 0,
+    100,
+  );
+  expectBenchmarkWithinTolerance(
+    'open 130,000-character note in 10,000-note library p95',
+    largeNoteOpenSummary.p95,
+    200,
+  );
+  expectBenchmarkWithinTolerance(
+    'input on 130,000-character note p50',
+    inputSummary.p50,
+    16,
+  );
+  expectBenchmarkWithinTolerance(
+    'input on 130,000-character note p95',
+    inputSummary.p95,
+    50,
   );
 });
 
@@ -3906,6 +4108,382 @@ function percentile(samples: number[], quantile: number): number {
   }
 
   return Math.round(value * 100) / 100;
+}
+
+function summarizeSamples(samples: number[]): {
+  p50: number;
+  p95: number;
+  p99: number;
+} {
+  return {
+    p50: percentile(samples, 0.5),
+    p95: percentile(samples, 0.95),
+    p99: percentile(samples, 0.99),
+  };
+}
+
+async function measureEditorOpen(
+  page: Page,
+  rowSelector: string,
+  expectedText: string,
+): Promise<number> {
+  return page.evaluate(
+    ({ selector, text }) =>
+      new Promise<number>((resolve, reject) => {
+        const row = document.querySelector<HTMLElement>(selector);
+        const editor = document.querySelector<HTMLElement>('.editor-document');
+        if (!row || !editor) {
+          reject(new Error('The note row or editor was not rendered.'));
+          return;
+        }
+
+        const startedAt = performance.now();
+        let finished = false;
+        const finish = (): void => {
+          if (finished) {
+            return;
+          }
+          const content = editor.querySelector<HTMLElement>('.cm-content');
+          if (
+            !content ||
+            content.getAttribute('contenteditable') !== 'true' ||
+            !content.textContent?.includes(text)
+          ) {
+            return;
+          }
+          finished = true;
+          observer.disconnect();
+          window.clearTimeout(timeout);
+          requestAnimationFrame(() => resolve(performance.now() - startedAt));
+        };
+        const observer = new MutationObserver(finish);
+        observer.observe(editor, {
+          attributes: true,
+          characterData: true,
+          childList: true,
+          subtree: true,
+        });
+        const timeout = window.setTimeout(() => {
+          observer.disconnect();
+          reject(new Error(`The editor did not open note "${text}".`));
+        }, 10_000);
+        row.click();
+        finish();
+      }),
+    { selector: rowSelector, text: expectedText },
+  );
+}
+
+interface CpuProfileNode {
+  id: number;
+  callFrame: {
+    functionName: string;
+    url: string;
+  };
+}
+
+interface CpuProfile {
+  nodes: CpuProfileNode[];
+  samples: number[];
+  timeDeltas: number[];
+}
+
+interface CpuProfileSummary {
+  sampledMs: number;
+  sampleCount: number;
+  idlePercent: number;
+  topFunctions: Array<{
+    functionName: string;
+    source: string;
+    sharePercent: number;
+  }>;
+  areas: Array<{ name: string; sharePercent: number }>;
+}
+
+async function profileRendererActivity(
+  page: Page,
+  activity: (client: CDPSession) => Promise<unknown>,
+): Promise<CpuProfileSummary> {
+  const client: CDPSession = await page.context().newCDPSession(page);
+  let profile: CpuProfile | undefined;
+  try {
+    await client.send('Profiler.enable');
+    await client.send('Profiler.setSamplingInterval', { interval: 1_000 });
+    await client.send('Profiler.start');
+    await activity(client);
+    const result = (await client.send('Profiler.stop')) as {
+      profile: CpuProfile;
+    };
+    profile = result.profile;
+  } finally {
+    await client.send('Profiler.disable');
+    await client.detach();
+  }
+  if (!profile) {
+    throw new Error('The renderer CPU profile was not captured.');
+  }
+  return summarizeCpuProfile(profile);
+}
+
+function summarizeCpuProfile(profile: CpuProfile): CpuProfileSummary {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const functionTimes = new Map<
+    string,
+    { functionName: string; source: string; durationMs: number }
+  >();
+  const areaTimes = new Map<string, number>();
+  let sampledMs = 0;
+  let idleMs = 0;
+
+  profile.samples.forEach((nodeId, index) => {
+    const node = nodes.get(nodeId);
+    const durationMs = (profile.timeDeltas[index] ?? 0) / 1_000;
+    if (!node || durationMs <= 0) {
+      return;
+    }
+    sampledMs += durationMs;
+    const functionName = node.callFrame.functionName || '(anonymous)';
+    if (functionName === '(idle)') {
+      idleMs += durationMs;
+      return;
+    }
+    const source = node.callFrame.url.split('/').slice(-2).join('/');
+    const key = `${source}:${functionName}`;
+    const existing = functionTimes.get(key);
+    functionTimes.set(key, {
+      functionName,
+      source,
+      durationMs: (existing?.durationMs ?? 0) + durationMs,
+    });
+    const area = categorizeCpuProfileNode(node);
+    areaTimes.set(area, (areaTimes.get(area) ?? 0) + durationMs);
+  });
+
+  const activeMs = sampledMs - idleMs;
+  const sharePercent = (durationMs: number): number =>
+    activeMs === 0 ? 0 : Math.round((durationMs / activeMs) * 1_000) / 10;
+  return {
+    sampledMs: Math.round(sampledMs * 100) / 100,
+    sampleCount: profile.samples.length,
+    idlePercent:
+      sampledMs === 0 ? 0 : Math.round((idleMs / sampledMs) * 1_000) / 10,
+    topFunctions: [...functionTimes.values()]
+      .filter(
+        ({ functionName }) =>
+          functionName !== '(program)' &&
+          functionName !== '(garbage collector)',
+      )
+      .sort((left, right) => right.durationMs - left.durationMs)
+      .slice(0, 5)
+      .map(({ functionName, source, durationMs }) => ({
+        functionName,
+        source,
+        sharePercent: sharePercent(durationMs),
+      })),
+    areas: [...areaTimes.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 5)
+      .map(([name, durationMs]) => ({
+        name,
+        sharePercent: sharePercent(durationMs),
+      })),
+  };
+}
+
+function categorizeCpuProfileNode(node: CpuProfileNode): string {
+  const functionName = node.callFrame.functionName.toLowerCase();
+  const url = node.callFrame.url.toLowerCase();
+  const source = `${url} ${functionName}`;
+  if (functionName === '(program)') {
+    return 'V8 runtime/unattributed';
+  }
+  if (functionName === '(garbage collector)') {
+    return 'Garbage collection';
+  }
+  if (source.includes('decoration') || source.includes('semantic')) {
+    return 'semanticDecorationPlugin';
+  }
+  if (
+    source.includes('lezer') ||
+    source.includes('parsecontext') ||
+    functionName.includes('parse') ||
+    functionName.includes('nextchild') ||
+    functionName.includes('finishleaf')
+  ) {
+    return 'Lezer parsing';
+  }
+  if (
+    source.includes('y-codemirror') ||
+    functionName.includes('ysync') ||
+    functionName.includes('relativeposition')
+  ) {
+    return 'y-codemirror.next';
+  }
+  if (source.includes('undomanager')) {
+    return 'Y.UndoManager';
+  }
+  if (source.includes('@codemirror/view') || functionName.includes('measure')) {
+    return 'CodeMirror measurement/layout';
+  }
+  if (
+    source.includes('react-dom') ||
+    functionName.includes('app') ||
+    functionName.includes('panel')
+  ) {
+    return 'React App/panels';
+  }
+  if (
+    functionName.includes('notes:appendupdate') ||
+    functionName.includes('appendnoteupdate')
+  ) {
+    return 'IPC appendUpdate';
+  }
+  return 'Other';
+}
+
+async function installInputFrameRecorder(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    type Sample = { group: string; durationMs: number };
+    type Recorder = {
+      group: string;
+      samples: Sample[];
+      listener: (event: KeyboardEvent) => void;
+    };
+    const browserWindow = window as Window & {
+      __chernovikInputRecorder?: Recorder;
+    };
+    const recorder: Recorder = {
+      group: '',
+      samples: [],
+      listener: () => undefined,
+    };
+    recorder.listener = (event) => {
+      const target = event.target;
+      if (
+        event.key !== 'x' ||
+        !(target instanceof HTMLElement) ||
+        !target.closest('.cm-content')
+      ) {
+        return;
+      }
+      const startedAt = performance.now();
+      const group = recorder.group;
+      requestAnimationFrame(() => {
+        recorder.samples.push({
+          group,
+          durationMs: performance.now() - startedAt,
+        });
+      });
+    };
+    browserWindow.__chernovikInputRecorder = recorder;
+    document.addEventListener('keydown', recorder.listener, true);
+  });
+}
+
+async function measureInputGroup(
+  page: Page,
+  group: string,
+  prepare: () => Promise<void>,
+  sampleCount: number,
+): Promise<void> {
+  await prepare();
+  await page.evaluate((nextGroup) => {
+    const browserWindow = window as Window & {
+      __chernovikInputRecorder?: { group: string };
+    };
+    const recorder = browserWindow.__chernovikInputRecorder;
+    if (!recorder) {
+      throw new Error('The input frame recorder is not installed.');
+    }
+    recorder.group = nextGroup;
+  }, group);
+  for (let sample = 0; sample < sampleCount; sample += 1) {
+    await page.keyboard.press('x');
+    await waitForNextFrame(page);
+  }
+}
+
+async function readInputFrameSamples(
+  page: Page,
+): Promise<Array<{ group: string; durationMs: number }>> {
+  return page.evaluate(() => {
+    type Recorder = {
+      samples: Array<{ group: string; durationMs: number }>;
+      listener: (event: KeyboardEvent) => void;
+    };
+    const browserWindow = window as Window & {
+      __chernovikInputRecorder?: Recorder;
+    };
+    const recorder = browserWindow.__chernovikInputRecorder;
+    if (!recorder) {
+      throw new Error('The input frame recorder was not found.');
+    }
+    document.removeEventListener('keydown', recorder.listener, true);
+    delete browserWindow.__chernovikInputRecorder;
+    return recorder.samples;
+  });
+}
+
+async function waitForNextFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+}
+
+async function measureEditorScrollFrames(page: Page): Promise<{
+  frameCount: number;
+  framesOver16Ms: number;
+  p95Ms: number;
+}> {
+  const frames = await page.evaluate(async () => {
+    const scroller = document.querySelector<HTMLElement>('.cm-scroller');
+    if (!scroller) {
+      throw new Error('The editor scroller was not rendered.');
+    }
+    const maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const durations: number[] = [];
+    let previous = performance.now();
+    for (let frame = 0; frame < 60; frame += 1) {
+      scroller.scrollTop = frame % 2 === 0 ? maximum : 0;
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      const now = performance.now();
+      durations.push(now - previous);
+      previous = now;
+    }
+    return durations;
+  });
+  return {
+    frameCount: frames.length,
+    framesOver16Ms: frames.filter((duration) => duration > 16).length,
+    p95Ms: percentile(frames, 0.95),
+  };
+}
+
+function explainSearchQueryPlan(databasePath: string): string[] {
+  const database = new DatabaseSync(databasePath, { readOnly: true });
+  database.exec('PRAGMA busy_timeout = 5000');
+  try {
+    return database
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT n.id, n.title, n.title_key, n.excerpt, n.created_at,
+                n.updated_at, n.is_pinned, n.is_favorite, n.is_archived,
+                n.trashed_at,
+                snippet(notes_fts, -1, char(2), char(3), '…', 18) AS snippet
+         FROM notes_fts
+         JOIN notes AS n ON n.fts_id = notes_fts.rowid
+         WHERE notes_fts MATCH ?
+         ORDER BY rank, n.fts_id DESC
+         LIMIT ?`,
+      )
+      .all('"rarebenchmarktoken"', 200)
+      .flatMap((row) => (typeof row.detail === 'string' ? [row.detail] : []));
+  } finally {
+    database.close();
+  }
 }
 
 function expectBenchmarkWithinTolerance(

@@ -942,6 +942,38 @@ describe('NoteStore lists, search, and tags', () => {
     expect(store.search('елка')[0]?.snippet).toContain('\u0002');
   });
 
+  it('preserves BM25 order and stable tie order across search page boundaries', () => {
+    const { driver, store } = createStore();
+    [
+      'sharedranktoken common phrase',
+      'sharedranktoken common phrase',
+      'sharedranktoken sharedranktoken common phrase',
+      'sharedranktoken common phrase',
+      'sharedranktoken common phrase',
+    ].forEach((content) => store.createNote(content));
+
+    const baselineQuery = driver.prepare(
+      `SELECT n.id
+       FROM notes_fts
+       JOIN notes AS n ON n.fts_id = notes_fts.rowid
+       WHERE notes_fts MATCH ?
+         AND n.trashed_at IS NULL
+         AND n.is_archived = 0
+       ORDER BY bm25(notes_fts), n.fts_id DESC
+       LIMIT ?`,
+    );
+
+    for (const limit of [1, 2, 3, 4, 10]) {
+      const expected = baselineQuery
+        .all<{ id: string }>('"sharedranktoken"', limit)
+        .map(({ id }) => id);
+      const actual = store
+        .search('sharedranktoken', { limit })
+        .map(({ id }) => id);
+      expect(actual).toEqual(expected);
+    }
+  });
+
   it('handles FTS operators and punctuation as literal input without errors', () => {
     const { store } = createStore();
     store.createNote('Текст для поиска');

@@ -634,14 +634,11 @@ export class NoteStore {
          FROM notes_fts
          JOIN notes AS n ON n.fts_id = notes_fts.rowid
          WHERE ${where.join(' AND ')}
-         ORDER BY bm25(notes_fts), n.fts_id DESC
+         ORDER BY rank, n.fts_id DESC
          LIMIT ?`,
       )
       .all<NoteRow & { snippet: string }>(...parameters, limit);
-    return rows.map((row) => ({
-      ...mapNote(row),
-      snippet: row.snippet,
-    }));
+    return rows.map((row) => ({ ...mapNote(row), snippet: row.snippet }));
   }
 
   resolveLink(targetKey: string): LinkResolution {
