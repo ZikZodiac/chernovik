@@ -4,10 +4,10 @@
 
 Статус: частично. Реализация, локальные проверки, Android-сборки и скриншоты
 готовы; [PR #35](https://github.com/ZikZodiac/chernovik/pull/35) открыт.
-GitHub Actions run 51288198524 на коммите `99d2c63` прошёл, включая required
-`ci-ok` для исходной реализации 4.3e; follow-up по панелям ожидает CI после
-публикации. Отдельная автоматическая проверка axe не запускалась, поскольку
-axe отсутствует в проекте, а добавление зависимости запрещено.
+GitHub Actions run 51293702225 на коммите `a073242` прошёл, включая required
+`ci-ok`; после первого нестабильного завершения E2E повторный запуск проверок
+прошёл полностью. Отдельная автоматическая проверка axe не запускалась,
+поскольку axe отсутствует в проекте, а добавление зависимости запрещено.
 
 ## Что сделано
 
@@ -82,20 +82,21 @@ axe отсутствует в проекте, а добавление завис
 ## Изменённые файлы
 
 Основные группы: Desktop renderer и E2E/component-тесты; исходные и
-сгенерированные токены с генератором; ADR-0018, описание дизайна, README,
+сгенерированные токены с генератором; ADR-0010/0018, описание дизайна, README,
 CHANGELOG и скриншоты.
 
-На ревизии `99d2c63` вывод `git --no-pager log --oneline origin/main..HEAD`:
+На ревизии `a073242` вывод `git --no-pager log --oneline origin/main..HEAD`:
 
 ```text
+a073242 fix(desktop): keep editor accessible when panels hide
+2423827 docs(stage-4): record passing 4.3e CI
 99d2c63 docs(stage-4): update 4.3e PR status
 46e3c7c docs(stage-4): record 4.3e verification
 8d59b3b feat(desktop): align headers and animate search
 ```
 
-Для этой ревизии `git diff --stat origin/main...HEAD` показал 28 файлов,
-868 вставок и 117 удалений. Отчёт обновлён после запуска CI; последняя правка
-этого документа добавляется отдельным коммитом.
+Для этой ревизии `git diff --stat origin/main...HEAD` показал 30 файлов,
+1222 вставки и 119 удалений.
 
 ## Как проверить
 
@@ -134,10 +135,13 @@ apps/android/scripts/check-no-google-in-rustore.sh
   reduced-motion.
 - Сборка и unit-тесты Rustore и Google Play — успешно; `check-no-google-in-rustore.sh`
   завершился с кодом 0.
-- GitHub Actions run 51288198524 на коммите `99d2c63` (до follow-up) — все checks
-  прошли:
+- GitHub Actions run 51293702225 на коммите `a073242` — все checks прошли после
+  повторного запуска:
   `android`, `ci-ok`, `desktop-e2e`, `editor-e2e`, `package-linux`,
   `package-windows`, `schema-compat-3.27` и `ts`.
+- В первом запуске `desktop-e2e` тест навигации завершился тайм-аутом в
+  `afterEach`; повторный запуск `desktop-e2e` завершился успешно. Тот же тест
+  отдельно прошёл локально.
 - axe не запускался: в репозитории и lock-файле нет axe, устанавливать новую
   зависимость нельзя. Существующий E2E сценарий доступности каталога прошёл в
   полном Desktop E2E.
