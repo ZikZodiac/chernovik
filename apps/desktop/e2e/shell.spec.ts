@@ -1087,20 +1087,19 @@ test('renders real navigation data and persists selection and expansion', async 
 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   const fixedItems = [
-    ['Заметки, 3 заметки', 'Все заметки', '3 заметки'],
-    ['Без тегов, 1 заметка', 'Без тегов', '1 заметка'],
-    ['Задачи, 1 заметка', 'Задачи', '1 заметка'],
-    ['Сегодня, 3 заметки', 'Сегодня', '3 заметки'],
-    ['Закреплённые, 1 заметка', 'Закреплённые', '1 заметка'],
-    ['Архив, 1 заметка', 'Архив', '1 заметка'],
-    ['Корзина, 1 заметка', 'Корзина', '1 заметка'],
+    ['Заметки, 3 заметки', 'Все заметки'],
+    ['Без тегов, 1 заметка', 'Без тегов'],
+    ['Задачи, 1 заметка', 'Задачи'],
+    ['Сегодня, 3 заметки', 'Сегодня'],
+    ['Закреплённые, 1 заметка', 'Закреплённые'],
+    ['Архив, 1 заметка', 'Архив'],
+    ['Корзина, 1 заметка', 'Корзина'],
   ] as const;
-  for (const [itemName, heading, count] of fixedItems) {
+  for (const [itemName, heading] of fixedItems) {
     const item = page.getByRole('treeitem', { name: itemName });
     await expect(item).toBeVisible();
     await item.locator('.navigation-row-label').click();
     await expect(page.locator('.note-list-heading h2')).toHaveText(heading);
-    await expect(page.locator('.navigation-selection-count')).toHaveText(count);
   }
 
   await page.getByRole('button', { name: 'Развернуть тег проект' }).click();
@@ -1126,9 +1125,6 @@ test('renders real navigation data and persists selection and expansion', async 
   await selectedTag.click();
   await expect(page.locator('.note-list-heading h2')).toHaveText(
     'проект/план/готово/деталь',
-  );
-  await expect(page.locator('.navigation-selection-count')).toHaveText(
-    '1 заметка',
   );
   const navigationPanel = page.locator('.navigation-panel');
   const pinnedLabel = page.locator(
@@ -1346,6 +1342,15 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await expect(
     page.getByRole('treeitem', { name: 'Заметки, 3 заметки' }),
   ).toBeVisible();
+  const categoryHeading = page.locator('.note-list-heading h2');
+  await expect(categoryHeading).toHaveText('Все заметки');
+  await expect(
+    page.locator('.note-list-heading .navigation-selection-count'),
+  ).toHaveCount(0);
+  await expect(categoryHeading).toHaveCSS(
+    'font-size',
+    `${tokens.type['body-small'].size}px`,
+  );
   await expect(page.getByRole('option', { name: /Бета/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Альфа/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Гамма/u })).toBeVisible();

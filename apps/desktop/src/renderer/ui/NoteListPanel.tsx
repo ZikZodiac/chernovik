@@ -410,11 +410,6 @@ export function NoteListPanel({
               <h2 title={getNoteListLabel(view, tagTree)}>
                 {getNoteListLabel(view, tagTree)}
               </h2>
-              {count !== undefined ? (
-                <p className="navigation-selection-count">
-                  {strings.navigationCount(count)}
-                </p>
-              ) : null}
             </div>
           </div>
           <div className="note-list-header-actions">

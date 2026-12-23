@@ -339,13 +339,6 @@ samp {
   white-space: nowrap;
 }
 
-.navigation-selection-count {
-  flex: 0 0 auto;
-  margin: 0;
-  color: var(--chernovik-text-secondary-strong);
-  font-variant-numeric: tabular-nums;
-}
-
 .notes-list-panel {
   display: flex;
   flex-direction: column;
@@ -384,24 +377,14 @@ samp {
   flex: 1 1 auto;
 }
 
-.note-list-heading h2 {
+.notes-list-panel .note-list-heading h2 {
   margin: 0;
-  font-size: var(--chernovik-type-body-size);
+  font-size: var(--chernovik-type-body-small-size);
   font-weight: var(--chernovik-type-h3-weight);
-  line-height: var(--chernovik-type-body-line-height);
+  line-height: var(--chernovik-type-body-small-line-height);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.notes-list-panel .note-list-heading h2 {
-  margin: 0;
-}
-
-.note-list-heading .navigation-selection-count {
-  margin-block-start: 0;
-  font-size: var(--chernovik-type-caption-size);
-  line-height: var(--chernovik-type-caption-line-height);
 }
 
 .note-list-header-content {

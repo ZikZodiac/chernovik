@@ -113,6 +113,15 @@ describe('NoteListPanel', () => {
     expect(title.classList.contains('is-untitled')).toBe(true);
   });
 
+  it('omits the note count from the selected category heading', () => {
+    renderPanel([makeNote(0)]);
+
+    expect(screen.getByRole('heading', { name: 'Все заметки' })).toBeTruthy();
+    expect(
+      document.querySelector('.note-list-heading .navigation-selection-count'),
+    ).toBeNull();
+  });
+
   it('does not render favorite or tag indicators on note cards', () => {
     const note = makeNote(0);
     note.isFavorite = true;
