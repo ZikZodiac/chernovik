@@ -2,8 +2,9 @@
 
 ## Итог
 
-Статус: частично. Изменения реализованы; для последнего уточнения шапки списка
-локальные проверки проходят. GitHub Actions для обновлённого коммита ещё ожидают
+Статус: частично. UI-правки закоммичены в follow-up PR #34. Локальные тесты не
+запускались по просьбе пользователя; первый CI-прогон выявил некорректные
+предположения в новых E2E-проверках. Исправление отправлено, повторный CI ожидает
 запуска.
 
 ## Что сделано
@@ -66,17 +67,19 @@ a1b60c2 docs(stage-4): record green 4.3c CI
 Дополнительный follow-up после слияния PR #33:
 
 ```text
+f2500fc fix(desktop): align workspace headers
 7 files changed, 177 insertions(+), 14 deletions(-)
 
-f2500fc fix(desktop): align workspace headers
+570fdbe test(desktop): make header checks zoom-safe
+1 file changed, 10 insertions(+), 14 deletions(-)
 ```
 
 В follow-up изменены Desktop renderer и E2E-проверки, `CHANGELOG.md` и этот
 отчёт. Пользовательские `pnpm-workspace.yaml`, `.npmrc` и `ui fix/` оставлены
 вне коммита.
 
-PR [#33](https://github.com/ZikZodiac/chernovik/pull/33) уже слит. Для этого
-визуального follow-up создана отдельная ветка; её проверки ожидают публикации.
+PR [#33](https://github.com/ZikZodiac/chernovik/pull/33) уже слит. Визуальный
+follow-up находится в [PR #34](https://github.com/ZikZodiac/chernovik/pull/34).
 
 ## Как проверить
 
@@ -112,9 +115,14 @@ pnpm --filter @chernovik/desktop e2e
   Навигация: первый рендер 64,7 мс (цель 200 мс), раскрытие P95 17,2 мс
   (цель 50 мс). E2E проверяет отсутствие счётчика и размер заголовка.
 - `pnpm --filter @chernovik/editor e2e` — успешно, 10/10.
-- GitHub Actions run 51262037013 для предыдущего коммита — успешно; текущий
-  визуальный follow-up пока не проверен: локальные тесты не запускались по
-  просьбе пользователя.
+- GitHub Actions run 51262037013 для предыдущего этапного коммита — успешно.
+- Локальные тесты для follow-up не запускались по просьбе пользователя.
+- `git diff --check` для follow-up — успешно.
+- GitHub Actions run 51275487335: `ts`, `android`, `schema-compat-3.27`,
+  `editor-e2e`, `package-linux` и `package-windows` прошли; `desktop-e2e`
+  завершился ошибкой в новых E2E-предположениях о масштабе шрифта и уникальности
+  заголовка. Исправление проверки включено в `570fdbe`; повторный CI ожидает
+  запуска.
 
 ## Отклонения и принятые решения
 
