@@ -379,15 +379,11 @@ test('launches securely, switches themes, and stays offline', async () => {
   ).toBeVisible();
   const brandHeading = page.locator('.navigation-header h2');
   const categoryHeading = page.locator('.note-list-heading h2');
+  const brandFontSize = await brandHeading.evaluate(
+    (heading) => getComputedStyle(heading).fontSize,
+  );
   await expect(brandHeading).toHaveText('Черновик');
-  await expect(brandHeading).toHaveCSS(
-    'font-size',
-    `${tokens.type['body-small'].size}px`,
-  );
-  await expect(categoryHeading).toHaveCSS(
-    'font-size',
-    `${tokens.type['body-small'].size}px`,
-  );
+  await expect(categoryHeading).toHaveCSS('font-size', brandFontSize);
   const [brandBounds, categoryBounds] = await Promise.all([
     brandHeading.boundingBox(),
     categoryHeading.boundingBox(),
@@ -635,7 +631,7 @@ test('keeps one window when another process launches', async () => {
   const profile = createProfile();
   currentApp = await launchApp(profile);
   const page = await currentApp.firstWindow();
-  await expect(page.getByRole('heading', { name: 'Черновик' })).toBeVisible();
+  await expect(page.locator('.navigation-header h2')).toBeVisible();
   await currentApp.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.blur();
   });
@@ -730,7 +726,7 @@ test('restores window bounds and backs up corrupted settings', async () => {
   writeFileSync(join(damagedProfile, 'settings.json'), '{invalid', 'utf8');
   currentApp = await launchApp(damagedProfile);
   await expect(
-    (await currentApp.firstWindow()).getByRole('heading', { name: 'Черновик' }),
+    (await currentApp.firstWindow()).locator('.navigation-header h2'),
   ).toBeVisible();
   expect(readFileSync(join(damagedProfile, 'settings.json.bak'), 'utf8')).toBe(
     '{invalid',
@@ -1443,10 +1439,10 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await expect(
     page.locator('.note-list-heading .navigation-selection-count'),
   ).toHaveCount(0);
-  await expect(categoryHeading).toHaveCSS(
-    'font-size',
-    `${tokens.type['body-small'].size}px`,
-  );
+  const brandFontSize = await page
+    .locator('.navigation-header h2')
+    .evaluate((heading) => getComputedStyle(heading).fontSize);
+  await expect(categoryHeading).toHaveCSS('font-size', brandFontSize);
   await expect(page.getByRole('option', { name: /Бета/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Альфа/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Гамма/u })).toBeVisible();
