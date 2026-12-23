@@ -44,6 +44,8 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageDirectory = resolve(scriptDirectory, '..');
 const defaultKotlinPackage = 'app.chernovik.notes.ui.tokens';
 const colorPattern = /^#[\da-f]{6}$/i;
+const easingPattern =
+  /^cubic-bezier\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*\)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -176,23 +178,31 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     throw new Error('Motion tokens must contain an easing string');
   }
   for (const [name, duration] of Object.entries(motion)) {
+    if (typeof duration === 'string') {
+      if (duration !== 'linear' && !easingPattern.test(duration)) {
+        throw new Error(
+          `Motion token "${name}" must be a supported easing string`,
+        );
+      }
+      if (!/^easing(?:-[a-z][a-z-]*)?$/.test(name)) {
+        throw new Error(
+          `Motion string token "${name}" must be an easing token`,
+        );
+      }
+      continue;
+    }
     if (
-      typeof duration === 'number' &&
-      (!Number.isFinite(duration) || duration < 0)
+      typeof duration !== 'number' ||
+      !Number.isFinite(duration) ||
+      duration < 0
     ) {
       throw new Error(
         `Motion token "${name}" must be a non-negative finite duration`,
       );
     }
-    if (
-      typeof duration === 'string' &&
-      !/^easing(?:-[a-z][a-z-]*)?$/.test(name)
-    ) {
-      throw new Error(`Motion string token "${name}" must be an easing token`);
-    }
-    if (typeof duration !== 'number' && typeof duration !== 'string') {
-      throw new Error(`Motion token "${name}" must be a duration or easing`);
-    }
+  }
+  if (typeof motion.easing !== 'string' || !easingPattern.test(motion.easing)) {
+    throw new Error('Motion tokens must contain a valid easing string');
   }
 
   const shadows = value.shadow;
@@ -224,6 +234,18 @@ function kotlinName(value: string): string {
       index === 0 ? part : part.charAt(0).toUpperCase() + part.slice(1),
     )
     .join('');
+}
+
+function kotlinEasing(value: string): string {
+  if (value === 'linear') {
+    return 'LinearEasing';
+  }
+  const match = easingPattern.exec(value);
+  if (!match) {
+    throw new Error(`Unsupported motion easing "${value}"`);
+  }
+  const values = match.slice(1).map((part) => `${Number(part)}f`);
+  return `CubicBezierEasing(${values.join(', ')})`;
 }
 
 function kotlinColor(value: string): string {
@@ -325,30 +347,12 @@ function kotlinArtifacts(tokens: Tokens, packageName: string): string {
     })
     .join('\n');
   const motion = Object.entries(tokens.motion)
-    .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
-    .map(
-      ([name, value]) =>
-        `    const val ${kebabToPascal(name)}Millis = ${value}`,
+    .map(([name, value]) =>
+      typeof value === 'number'
+        ? `    const val ${kebabToPascal(name)}Millis = ${value}`
+        : `    val ${kotlinName(name)} = ${kotlinEasing(value)}`,
     )
     .join('\n');
-  const motionEasings = Object.entries(tokens.motion)
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-    .map(([name, value]) => {
-      if (value === 'linear') {
-        return `    val ${kebabToPascal(name)} = LinearEasing`;
-      }
-      const match = /^cubic-bezier\(([^)]+)\)$/.exec(value);
-      if (!match?.[1]) {
-        throw new Error(`Unsupported Kotlin motion easing token "${name}"`);
-      }
-      const points = match[1]
-        .split(',')
-        .map((point) => `${point.trim()}f`)
-        .join(', ');
-      return `    val ${kebabToPascal(name)} = CubicBezierEasing(${points})`;
-    })
-    .join('\n');
-
   return `package ${packageName}
 
 import androidx.compose.animation.core.CubicBezierEasing
@@ -410,7 +414,6 @@ ${typeStyles}
 
 object ChernovikMotion {
 ${motion}
-${motionEasings}
 }
 `;
 }

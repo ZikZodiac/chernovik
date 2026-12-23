@@ -5,9 +5,6 @@
 :root {
   --chernovik-focus-ring: var(--chernovik-accent-primary-text);
   --chernovik-focus-ring-width: calc(var(--chernovik-space-1) / 2);
-  --chernovik-header-ink-center-offset: calc(
-    var(--chernovik-space-2) - var(--chernovik-space-1) / 2
-  );
   color-scheme: light;
   font-family: var(--chernovik-font-sans), var(--chernovik-font-fallback-sans);
   font-size: var(--chernovik-type-body-size);
@@ -102,6 +99,11 @@ samp {
 }
 
 .workspace {
+  --workspace-column-navigation: 1;
+  --workspace-column-navigation-divider: 2;
+  --workspace-column-list: 3;
+  --workspace-column-list-divider: 4;
+  --workspace-column-editor: 5;
   display: grid;
   grid-row: 1;
   grid-template-columns:
@@ -137,6 +139,7 @@ samp {
 }
 
 .navigation-panel {
+  grid-column: var(--workspace-column-navigation);
   display: flex;
   flex-direction: column;
   gap: var(--chernovik-space-2);
@@ -146,22 +149,18 @@ samp {
 
 .navigation-header {
   display: flex;
-  min-height: var(--chernovik-space-12);
-  flex: 0 0 auto;
+  height: var(--chernovik-header-height);
+  min-height: var(--chernovik-header-height);
+  flex: 0 0 var(--chernovik-header-height);
   align-items: center;
+  padding-block: var(--chernovik-header-padding-top);
 }
 
-.workspace-panel-heading {
+.workspace-panel .workspace-panel-heading {
   margin: 0;
   font-size: var(--chernovik-type-body-small-size);
   font-weight: var(--chernovik-type-h3-weight);
   line-height: var(--chernovik-type-body-small-line-height);
-  transform: translateY(
-    calc(
-      var(--chernovik-header-ink-center-offset) +
-        var(--chernovik-header-ink-center-offset)
-    )
-  );
 }
 
 .navigation-tree {
@@ -365,6 +364,7 @@ samp {
 }
 
 .notes-list-panel {
+  grid-column: var(--workspace-column-list);
   display: flex;
   flex-direction: column;
   gap: var(--chernovik-space-2);
@@ -375,12 +375,14 @@ samp {
 .note-list-header {
   position: relative;
   display: flex;
+  height: var(--chernovik-header-height);
   min-width: 0;
-  flex: 0 0 auto;
+  min-height: var(--chernovik-header-height);
+  flex: 0 0 var(--chernovik-header-height);
   align-items: center;
   justify-content: space-between;
   gap: var(--chernovik-space-2);
-  min-height: var(--chernovik-space-12);
+  padding-block: var(--chernovik-header-padding-top);
   background: var(--chernovik-bg-list);
 }
 
@@ -399,7 +401,7 @@ samp {
 .note-list-heading > .icon,
 .note-list-header-actions,
 .editor-panel-controls {
-  transform: translateY(var(--chernovik-header-ink-center-offset));
+  flex: 0 0 auto;
 }
 
 .note-list-heading-text {
@@ -423,8 +425,14 @@ samp {
   overflow: hidden;
   opacity: 1;
   transition:
-    flex-basis var(--chernovik-motion-panel) var(--chernovik-motion-easing),
-    opacity var(--chernovik-motion-panel) var(--chernovik-motion-easing);
+    opacity var(--chernovik-motion-search-close)
+      var(--chernovik-motion-easing-emphasized),
+    transform var(--chernovik-motion-search-close)
+      var(--chernovik-motion-easing-emphasized);
+}
+
+.note-list-header-content[aria-hidden='true'] {
+  visibility: hidden;
 }
 
 .note-list-header-actions {
@@ -440,41 +448,83 @@ samp {
   flex: 0 0 auto;
 }
 
+.note-list-header-actions .kit-icon-button,
+.note-list-header-actions .kit-menu-icon-trigger {
+  width: var(--chernovik-header-control-size);
+  min-width: var(--chernovik-header-control-size);
+  min-height: var(--chernovik-header-control-size);
+  height: var(--chernovik-header-control-size);
+  padding: var(--chernovik-space-1);
+}
+
 .note-list-search {
+  position: absolute;
+  inset-inline: 0;
+  inset-block: var(--chernovik-space-2);
   display: flex;
+  width: 100%;
   min-width: 0;
-  flex: 0 1 0;
+  height: var(--chernovik-header-control-size);
   align-items: center;
-  gap: var(--chernovik-space-2);
-  overflow: hidden;
-  padding: var(--chernovik-space-1) var(--chernovik-space-2);
-  border: var(--chernovik-stroke-hairline) solid transparent;
+  transform: none;
+  padding: 0;
+  border: 0;
+  outline: 0;
   border-radius: var(--chernovik-radius-sm);
-  background: var(--chernovik-bg-list);
+  background: transparent;
+  box-shadow: none;
   color: var(--chernovik-text-secondary-strong);
-  opacity: 0;
   pointer-events: none;
-  transition:
-    flex-basis var(--chernovik-motion-panel) var(--chernovik-motion-easing),
-    opacity var(--chernovik-motion-panel) var(--chernovik-motion-easing),
-    border-color var(--chernovik-motion-hover) var(--chernovik-motion-easing);
+}
+
+.note-list-search[aria-hidden='true'] {
+  visibility: hidden;
 }
 
 .note-list-search.is-open {
-  flex: 1 1 auto;
-  opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
-.note-list-search:not(.is-open) {
+.note-list-search-surface {
   position: absolute;
-  gap: 0;
-  padding: 0;
-  border-width: 0;
+  inset: 0;
+  border-radius: var(--chernovik-radius-sm);
+  background: var(--chernovik-bg-list);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--chernovik-motion-search-close)
+    var(--chernovik-motion-easing-emphasized)
+    var(--chernovik-motion-search-content-delay);
 }
 
-.note-list-search:focus-within {
-  border-color: var(--chernovik-focus-ring);
+.note-list-search.is-open .note-list-search-surface {
+  transform: scaleX(1);
+  transition-delay: 0s;
+}
+
+.note-list-search:focus-within .note-list-search-surface {
+  background: var(--chernovik-bg-subtle);
+}
+
+.note-list-search-content {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--chernovik-space-2);
+  padding-inline: var(--chernovik-space-2);
+  opacity: 0;
+  transition: opacity var(--chernovik-motion-search-close)
+    var(--chernovik-motion-easing-emphasized);
+}
+
+.note-list-search.is-open .note-list-search-content {
+  opacity: 1;
+  transition-duration: var(--chernovik-motion-search-open);
+  transition-delay: var(--chernovik-motion-search-content-delay);
 }
 
 .note-list-search input {
@@ -483,8 +533,11 @@ samp {
   padding: 0;
   border: 0;
   outline: 0;
+  box-shadow: none;
   background: transparent;
   color: var(--chernovik-text-primary);
+  caret-color: var(--chernovik-accent-primary);
+  appearance: none;
   font: inherit;
 }
 
@@ -492,13 +545,20 @@ samp {
   color: var(--chernovik-text-secondary-strong);
 }
 
-.note-list-search input::-webkit-search-cancel-button {
+.note-list-search input::-webkit-search-cancel-button,
+.note-list-search input::-webkit-search-decoration,
+.note-list-search input::-webkit-search-results-button,
+.note-list-search input::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
   display: none;
 }
 
 .note-list-header:has(.note-list-search.is-open) .note-list-header-content {
-  flex: 0 0 0;
   opacity: 0;
+  transform: translateX(var(--chernovik-space-1));
+  pointer-events: none;
+  transition-duration: var(--chernovik-motion-search-open);
 }
 
 .note-listbox {
@@ -721,6 +781,14 @@ samp {
   touch-action: none;
 }
 
+.resize-separator[data-panel='navigation'] {
+  grid-column: var(--workspace-column-navigation-divider);
+}
+
+.resize-separator[data-panel='list'] {
+  grid-column: var(--workspace-column-list-divider);
+}
+
 .resize-separator::after {
   width: var(--chernovik-stroke-hairline);
   background: var(--chernovik-border-subtle);
@@ -734,6 +802,7 @@ samp {
 }
 
 .editor-panel {
+  grid-column: var(--workspace-column-editor);
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -742,10 +811,12 @@ samp {
 
 .editor-header {
   display: flex;
-  min-height: var(--chernovik-space-12);
-  flex: 0 0 auto;
+  height: var(--chernovik-header-height);
+  min-height: var(--chernovik-header-height);
+  flex: 0 0 var(--chernovik-header-height);
   align-items: center;
-  padding: var(--chernovik-space-2) var(--chernovik-space-4);
+  padding-block: var(--chernovik-header-padding-top);
+  padding-inline: var(--chernovik-space-4);
   background: var(--chernovik-bg-editor);
 }
 
@@ -757,8 +828,9 @@ samp {
 
 .panel-icon-button {
   display: inline-flex;
-  width: var(--chernovik-space-8);
-  height: var(--chernovik-space-8);
+  width: var(--chernovik-header-control-size);
+  min-width: var(--chernovik-header-control-size);
+  height: var(--chernovik-header-control-size);
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;

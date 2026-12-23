@@ -119,6 +119,9 @@ object ChernovikSpacing {
     val Space8 = 32.dp
     val Space10 = 40.dp
     val Space12 = 48.dp
+    val HeaderHeight = 52.dp
+    val HeaderPaddingTop = 8.dp
+    val HeaderControlSize = 36.dp
     val Space16 = 64.dp
 }
 
@@ -174,6 +177,11 @@ object ChernovikType {
 object ChernovikMotion {
     const val HoverMillis = 100
     const val PanelMillis = 200
-    val Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val EasingLinear = LinearEasing
+    const val EditorMillis = 220
+    const val SearchOpenMillis = 240
+    const val SearchCloseMillis = 190
+    const val SearchContentDelayMillis = 50
+    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val easingLinear = LinearEasing
+    val easingEmphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 }

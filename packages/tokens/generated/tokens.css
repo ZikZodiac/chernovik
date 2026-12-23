@@ -38,6 +38,9 @@
   --chernovik-space-8: 32px;
   --chernovik-space-10: 40px;
   --chernovik-space-12: 48px;
+  --chernovik-header-height: 52px;
+  --chernovik-header-padding-top: 8px;
+  --chernovik-header-control-size: 36px;
   --chernovik-space-16: 64px;
   --chernovik-radius-xs: 4px;
   --chernovik-radius-sm: 6px;
@@ -91,8 +94,13 @@
   --chernovik-layer-notification: 3;
   --chernovik-motion-hover: 100ms;
   --chernovik-motion-panel: 200ms;
+  --chernovik-motion-editor: 220ms;
+  --chernovik-motion-search-open: 240ms;
+  --chernovik-motion-search-close: 190ms;
+  --chernovik-motion-search-content-delay: 50ms;
   --chernovik-motion-easing: cubic-bezier(0.2, 0, 0, 1);
   --chernovik-motion-easing-linear: linear;
+  --chernovik-motion-easing-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
   --chernovik-shadow-floating: 0 4px 16px rgba(36, 35, 33, 0.12);
 }
 

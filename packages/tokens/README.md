@@ -65,4 +65,12 @@ fallback-шрифтов, диапазоны возможностей вариа�
 [`docs/design/token-only-styling.md`](../../docs/design/token-only-styling.md)
 и [ADR-0019](../../docs/adr/0019-token-only-styling.md).
 
+## Шапки Desktop и поиск
+
+Шапки используют `space.header-height`, `space.header-padding-top` и
+`space.header-control-size` для общей геометрии. Поиск использует
+`motion.search-open`, `motion.search-close`, `motion.search-content-delay` и
+`motion.easing-emphasized`; поведение и применение описаны в
+[ADR-0018](../../docs/adr/0018-panel-surfaces-and-header-layout.md).
+
 Откройте [`generated/preview.html`](./generated/preview.html) в Chromium для визуальной проверки палитры, типографики, радиусов и тем. Контраст исходных цветов проверяйте командой `pnpm contrast:check`; обоснованные исключения описаны в [ADR-0011](../../docs/adr/0011-desktop-components-and-accessibility.md).
