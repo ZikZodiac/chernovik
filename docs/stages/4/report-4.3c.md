@@ -2,8 +2,8 @@
 
 ## Итог
 
-Статус: частично. Изменения реализованы, локальные тесты и сборки прошли.
-Открытие PR и итоговый статус GitHub Actions `ci-ok` ожидаются.
+Статус: готово. Изменения реализованы, локальные проверки прошли, а все jobs
+GitHub Actions, включая `ci-ok`, завершились успешно для PR #33.
 
 ## Что сделано
 
@@ -42,15 +42,22 @@
 ## Изменённые файлы
 
 Коммит реализации: `2bfa948 feat(desktop): polish workspace surfaces and headers`.
-До добавления этого отчёта:
+До обновления статуса CI:
 
 ```text
-59 files changed, 1246 insertions(+), 449 deletions(-)
+60 files changed, 1355 insertions(+), 449 deletions(-)
+
+73123c3 docs(stage-4): report 4.3c desktop polish
+2bfa948 feat(desktop): polish workspace surfaces and headers
 ```
 
 Основные изменения — Desktop renderer и тесты, токены и их генератор,
 документация и обновлённые снимки в [screens/](./screens/). Локальные
 `pnpm-workspace.yaml`, `.npmrc` и исходная папка `ui fix/` не включены.
+
+PR: [#33](https://github.com/ZikZodiac/chernovik/pull/33). GitHub Actions:
+[run 51261465367](https://github.com/ZikZodiac/chernovik/actions/runs/51261465367)
+— `ci-ok` и все семь CI jobs прошли.
 
 ## Как проверить
 
@@ -86,7 +93,9 @@ pnpm --filter @chernovik/desktop e2e
   Навигация: первый рендер 89,6 мс (цель 200 мс), раскрытие P95 14,1 мс
   (цель 50 мс).
 - `pnpm --filter @chernovik/editor e2e` — успешно, 10/10.
-- GitHub Actions — ещё не запускались: ожидают открытия PR.
+- GitHub Actions для PR #33 — успешно: `android`, `ci-ok`, `desktop-e2e`,
+  `editor-e2e`, `package-linux`, `package-windows`, `schema-compat-3.27` и `ts`
+  имеют статус pass в run 51261465367.
 
 ## Отклонения и принятые решения
 
@@ -97,7 +106,6 @@ pnpm --filter @chernovik/desktop e2e
 
 ## Не сделано
 
-- Итоговая проверка всех GitHub Actions до открытия PR.
 - Поиск по содержимому заметок и отображение вложений, которых пока нет в модели.
 
 ## Новые зависимости
