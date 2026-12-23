@@ -84,6 +84,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     color: Record<string, { light: string; dark: string }>;
     space: Record<string, number>;
     radius: Record<string, number>;
+    stroke: Record<string, number>;
     font: Record<string, string>;
     type: Record<
       string,
@@ -96,9 +97,15 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'bg-canvas': { light: '#FAF9F6', dark: '#1D1D1B' },
     'bg-surface': { light: '#FFFFFF', dark: '#272724' },
     'bg-subtle': { light: '#F0EEE9', dark: '#32322E' },
+    'bg-navigation': { light: '#F6F1EB', dark: '#1E1D1B' },
+    'bg-list': { light: '#FBF6EF', dark: '#1A1917' },
+    'bg-editor': { light: '#FAF6F1', dark: '#191916' },
+    'nav-item-selected': { light: '#F8D3CA', dark: '#552D2A' },
+    'card-hover': { light: '#FAECE5', dark: '#232220' },
+    'card-pressed': { light: '#F9E2DB', dark: '#2B2B28' },
     'text-primary': { light: '#242321', dark: '#EAE9E4' },
     'text-secondary': { light: '#6B6862', dark: '#A3A199' },
-    'accent-primary': { light: '#DE4C4F', dark: '#E45B5D' },
+    'accent-primary': { light: '#E54E50', dark: '#E54E50' },
     'text-secondary-strong': { light: '#6D6B66', dark: '#9C9A92' },
     'accent-primary-text': { light: '#CE262A', dark: '#E9797A' },
     'accent-hover': { light: '#C94145', dark: '#F06B6D' },
@@ -175,6 +182,8 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
   });
   expect(parsed.motion.editor).toBe(220);
   expect(parsed.motion.easing).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  expect(parsed.stroke).toEqual({ hairline: 1, 'selection-indicator': 3 });
+  expect(parsed.color['bg-navigation']).toBeDefined();
 });
 
 it('keeps derived text colors at WCAG 4.5 on all supported surfaces', () => {
@@ -298,11 +307,11 @@ it('checks text, icon and solid-button colors against WCAG thresholds', () => {
   expect(contrastRatio('#000000', '#FFFFFF')).toBe(21);
   expect(contrastRatio('#6B6862', '#FAF9F6')).toBe(5.27);
   expect(contrastRatio('#6B6862', '#F0EEE9')).toBe(4.79);
-  expect(contrastRatio('#DE4C4F', '#FAF9F6')).toBe(3.8);
-  expect(contrastRatio('#E45B5D', '#4A2A29')).toBe(3.6);
+  expect(contrastRatio('#E54E50', '#FAF9F6')).toBe(3.6);
+  expect(contrastRatio('#E54E50', '#1A1917')).toBe(4.63);
 
   const rows = contrastRows(tokens);
-  expect(rows).toHaveLength(54);
+  expect(rows).toHaveLength(108);
   expect(
     rows
       .filter((row) => row.foreground === 'text-on-accent')

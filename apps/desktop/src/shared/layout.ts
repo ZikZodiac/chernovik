@@ -1,10 +1,11 @@
 import { tokens } from '@chernovik/tokens/tokens';
 
 export const layoutLimits = {
-  navigation: { min: 220, default: 236, max: 250 },
-  list: { min: 280, default: 300, max: 320 },
+  navigation: { min: 200, default: 240, max: 360 },
+  list: { min: 280, default: 340, max: 520 },
   editorMin: 400,
   splitterWidth: tokens.space['space-2'],
+  splitterLineWidth: tokens.stroke.hairline,
 } as const;
 
 export interface LayoutSettings {

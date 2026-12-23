@@ -28,6 +28,7 @@ import {
   type NoteFlags,
 } from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
+import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 
 declare global {
   var __chernovikExternalRequests: string[] | undefined;
@@ -86,6 +87,19 @@ async function setNavigationPanelWidth(page: Page, width: number) {
   if (!bounds) {
     throw new Error('Navigation resize separator is not visible.');
   }
+  expect(bounds.width).toBe(8);
+  expect(
+    await separator.evaluate(
+      (element) => getComputedStyle(element, '::after').width,
+    ),
+  ).toBe('1px');
+  expect(
+    await separator.evaluate(
+      (element) => getComputedStyle(element, '::after').height,
+    ),
+  ).toBe(`${await separator.evaluate((element) => element.clientHeight)}px`);
+  await expect(separator).toHaveAttribute('aria-valuemin', '200');
+  await expect(separator).toHaveAttribute('aria-valuemax', '360');
 
   const startX = bounds.x + bounds.width / 2;
   const y = bounds.y + 24;
@@ -259,10 +273,7 @@ async function loadAllNoteListPages(
   pageSize: number,
 ): Promise<void> {
   const listbox = page.locator('.note-listbox');
-  const rowHeight =
-    tokens.space['space-16'] +
-    tokens.space['space-8'] +
-    tokens.space['space-2'];
+  const rowHeight = noteListRowHeight;
   await expect(listbox).toHaveAttribute('aria-busy', 'false');
   for (
     let loadedCount = pageSize;
@@ -355,14 +366,13 @@ test('launches securely, switches themes, and stays offline', async () => {
   await installRequestAudit(currentApp);
   const page = await currentApp.firstWindow();
 
-  await expect(page.locator('.app-toolbar')).toHaveAttribute(
-    'aria-label',
-    'Черновик',
-  );
+  await expect(page.locator('.app-toolbar')).toHaveCount(0);
   await expect(
     page.getByRole('link', { name: 'Каталог компонентов' }),
   ).toHaveCount(0);
-  await expect(page.locator('.app-version')).toContainText(/Electron \d/);
+  await expect(page.locator('.app-version')).toHaveCount(0);
+  await expect(page.locator('.editor-header')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки' })).toBeVisible();
   expect(await page.title()).toBe('Черновик');
   await expect(
     page.getByRole('navigation', { name: 'Навигация' }),
@@ -437,23 +447,45 @@ test('launches securely, switches themes, and stays offline', async () => {
     }),
   ).toBe(true);
   await setTheme(page, 'Светлая');
+  const lightPanelColors = await getPanelColors(page);
+  expect(lightPanelColors.navigation).toBe(
+    toRgb(tokens.color['bg-navigation'].light),
+  );
+  expect(lightPanelColors.list).toBe(toRgb(tokens.color['bg-list'].light));
+  expect(lightPanelColors.editor).toBe(toRgb(tokens.color['bg-editor'].light));
   await page.screenshot({
     path: join(screenshotsDirectory, 'desktop-light.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3c-overview-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
   expect(await getCanvasColor(page)).toBe(
-    toRgb(tokens.color['bg-canvas'].light),
+    toRgb(tokens.color['bg-editor'].light),
   );
 
   await setTheme(page, 'Тёмная');
+  const darkPanelColors = await getPanelColors(page);
+  expect(darkPanelColors.navigation).toBe(
+    toRgb(tokens.color['bg-navigation'].dark),
+  );
+  expect(darkPanelColors.list).toBe(toRgb(tokens.color['bg-list'].dark));
+  expect(darkPanelColors.editor).toBe(toRgb(tokens.color['bg-editor'].dark));
   await page.screenshot({
     path: join(screenshotsDirectory, 'desktop-dark.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3c-overview-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
   expect(await getCanvasColor(page)).toBe(
-    toRgb(tokens.color['bg-canvas'].dark),
+    toRgb(tokens.color['bg-editor'].dark),
   );
 
   await page.getByRole('button', { name: 'Системная' }).click();
@@ -612,8 +644,8 @@ test('restores window bounds and backs up corrupted settings', async () => {
   ).toEqual({
     theme: 'system',
     layout: {
-      navigationWidth: 236,
-      listWidth: 300,
+      navigationWidth: 240,
+      listWidth: 340,
       navigationVisible: true,
       listVisible: true,
     },
@@ -1108,13 +1140,13 @@ test('renders real navigation data and persists selection and expansion', async 
         Math.round(element.getBoundingClientRect().width),
       ),
     )
-    .toBe(236);
-  const pinnedLabelAt236 = await pinnedLabel.evaluate((element) => ({
+    .toBe(240);
+  const pinnedLabelAt240 = await pinnedLabel.evaluate((element) => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
   }));
-  expect(pinnedLabelAt236.scrollWidth).toBeLessThanOrEqual(
-    pinnedLabelAt236.clientWidth,
+  expect(pinnedLabelAt240.scrollWidth).toBeLessThanOrEqual(
+    pinnedLabelAt240.clientWidth,
   );
   await page.getByRole('button', { name: 'Светлая' }).click();
   await page.screenshot({
@@ -1126,7 +1158,7 @@ test('renders real navigation data and persists selection and expansion', async 
   await page.screenshot({
     path: join(
       navigationScreenshotsDirectory,
-      'navigation-dark-expanded-236.png',
+      'navigation-dark-expanded-240.png',
     ),
     fullPage: true,
     animations: 'disabled',
@@ -1238,7 +1270,10 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   mkdirSync(screenshotsDirectory, { recursive: true });
 
   const notes = [
-    { key: 'beta', text: '# Бета\n\nОбычная заметка без тегов.' },
+    {
+      key: 'beta',
+      text: `# Бета\n\n${'Длинное превью полностью помещается в две строки карточки заметки. '.repeat(8)}`,
+    },
     {
       key: 'alpha',
       text: '# Альфа\n\n- [ ] Проверить список #проект/план',
@@ -1314,6 +1349,32 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await expect(page.getByRole('option', { name: /Бета/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Альфа/u })).toBeVisible();
   await expect(page.getByRole('option', { name: /Гамма/u })).toBeVisible();
+  const betaExcerpt = page.locator(
+    `[data-note-id="${ids.get('beta')}"] .note-list-excerpt`,
+  );
+  const betaExcerptGeometry = await betaExcerpt.evaluate((element) => {
+    const row = element.closest<HTMLElement>('.note-list-option');
+    if (!row) {
+      throw new Error('The long excerpt has no note-card container.');
+    }
+    return {
+      excerptClientHeight: element.clientHeight,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+      lineClamp: getComputedStyle(element).webkitLineClamp,
+      cardClientHeight: row.clientHeight,
+      cardScrollHeight: row.scrollHeight,
+    };
+  });
+  expect(betaExcerptGeometry.lineClamp).toBe('2');
+  expect(betaExcerptGeometry.excerptClientHeight).toBeGreaterThanOrEqual(
+    betaExcerptGeometry.lineHeight * 2,
+  );
+  expect(betaExcerptGeometry.excerptClientHeight).toBeLessThanOrEqual(
+    betaExcerptGeometry.lineHeight * 2 + 1,
+  );
+  expect(betaExcerptGeometry.cardScrollHeight).toBeLessThanOrEqual(
+    betaExcerptGeometry.cardClientHeight,
+  );
 
   await page
     .getByRole('treeitem', { name: 'Задачи, 1 заметка' })
@@ -1367,6 +1428,45 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     .getByRole('treeitem', { name: 'Заметки, 3 заметки' })
     .locator('.navigation-row-label')
     .click();
+  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  const searchBox = page.getByRole('searchbox', { name: 'Поиск' });
+  await expect(searchBox).toBeFocused();
+  await expect(page.locator('.note-list-header-content')).toHaveAttribute(
+    'inert',
+    '',
+  );
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3c-list-header-search-light.png'),
+    animations: 'disabled',
+  });
+  await searchBox.fill('запрос');
+  await searchBox.press('Escape');
+  await expect(searchBox).toHaveValue('');
+  await expect(searchBox).toBeFocused();
+  await searchBox.press('Escape');
+  await expect(page.locator('.note-list-search')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Поиск', exact: true }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await searchBox.fill('сброс при смене раздела');
+  await page
+    .getByRole('treeitem', { name: 'Задачи, 1 заметка' })
+    .locator('.navigation-row-label')
+    .click();
+  await expect(page.locator('.note-list-search')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(page.locator('.note-list-search input')).toHaveValue('');
+  await page
+    .getByRole('treeitem', { name: 'Заметки, 3 заметки' })
+    .locator('.navigation-row-label')
+    .click();
+
   await page.getByRole('button', { name: 'Сортировка' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Название' }).click();
   await expect(page.locator('.note-list-option').first()).toHaveAttribute(
@@ -1379,7 +1479,7 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   );
   await expect(
     page.locator(`[data-note-id="${gammaId}"] .note-list-favorite`),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.getByRole('option', { name: /Гамма/u }).click();
   await expect(page.getByRole('option', { name: /Гамма/u })).toHaveAttribute(
     'aria-selected',
@@ -1393,6 +1493,18 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     JSON.stringify(lightTitleContrast),
   ).toBeGreaterThanOrEqual(4.5);
   expect(lightTitleContrast.fontWeight).toBe('600');
+  await page.locator('.note-list-header').screenshot({
+    path: join(screenshotsDirectory, '4.3c-list-header-light.png'),
+    animations: 'disabled',
+  });
+  await page.locator('.note-list-option.is-selected').screenshot({
+    path: join(screenshotsDirectory, '4.3c-selected-card-light.png'),
+    animations: 'disabled',
+  });
+  await page.locator('.navigation-footer').screenshot({
+    path: join(screenshotsDirectory, '4.3c-navigation-footer-light.png'),
+    animations: 'disabled',
+  });
   await page.screenshot({
     path: join(screenshotsDirectory, 'note-list-light.png'),
     fullPage: true,
@@ -1406,6 +1518,25 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     JSON.stringify(darkTitleContrast),
   ).toBeGreaterThanOrEqual(4.5);
   expect(darkTitleContrast.fontWeight).toBe('600');
+  await page.locator('.note-list-header').screenshot({
+    path: join(screenshotsDirectory, '4.3c-list-header-dark.png'),
+    animations: 'disabled',
+  });
+  await page.locator('.note-list-option.is-selected').screenshot({
+    path: join(screenshotsDirectory, '4.3c-selected-card-dark.png'),
+    animations: 'disabled',
+  });
+  await page.locator('.navigation-footer').screenshot({
+    path: join(screenshotsDirectory, '4.3c-navigation-footer-dark.png'),
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await expect(searchBox).toBeFocused();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.3c-list-header-search-dark.png'),
+    animations: 'disabled',
+  });
+  await searchBox.press('Escape');
   await page.screenshot({
     path: join(screenshotsDirectory, 'note-list-dark.png'),
     fullPage: true,
@@ -1446,7 +1577,7 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
   await page.getByRole('menuitem', { name: 'В избранное' }).click();
   await expect(
     page.locator(`[data-note-id="${alphaId}"] .note-list-favorite`),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   await betaRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'В корзину' }).click();
@@ -2410,13 +2541,13 @@ test('resizes a panel with the mouse and persists the width', async () => {
   await page.mouse.move(bounds.x + bounds.width / 2 + 12, bounds.y + 24);
   await page.mouse.up();
 
-  await expect(separator).toHaveAttribute('aria-valuenow', '248');
+  await expect(separator).toHaveAttribute('aria-valuenow', '252');
   await expect
     .poll(async () => {
       const state = await page.evaluate(() => window.chernovik.getLayout());
       return state.ok ? state.data.layout.navigationWidth : null;
     })
-    .toBe(248);
+    .toBe(252);
 
   await currentApp.close();
   currentApp = await launchApp(profile);
@@ -2424,13 +2555,14 @@ test('resizes a panel with the mouse and persists the width', async () => {
     (await currentApp.firstWindow()).getByRole('separator', {
       name: 'Изменить ширину панели навигации',
     }),
-  ).toHaveAttribute('aria-valuenow', '248');
+  ).toHaveAttribute('aria-valuenow', '252');
 });
 
 test('Ctrl+B toggles navigation once while search has focus', async () => {
   currentApp = await launchApp(createProfile());
   const page = await currentApp.firstWindow();
-  await page.getByRole('searchbox', { name: 'Поиск' }).focus();
+  await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await expect(page.getByRole('searchbox', { name: 'Поиск' })).toBeFocused();
   await page.keyboard.press('Control+b');
   await expect(
     page.getByRole('button', { name: 'Показать панель навигации' }),
@@ -2439,6 +2571,11 @@ test('Ctrl+B toggles navigation once while search has focus', async () => {
   await expect(
     page.getByRole('button', { name: 'Показать список заметок' }),
   ).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+k');
+  await expect(
+    page.getByRole('region', { name: 'Список заметок' }),
+  ).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Поиск' })).toBeFocused();
 });
 
 test('the View menu toggles navigation and persists the setting', async () => {
@@ -2843,6 +2980,14 @@ async function setTheme(page: Page, label: string): Promise<void> {
     'data-theme',
     label === 'Тёмная' ? 'dark' : 'light',
   );
+  const theme = label === 'Тёмная' ? 'dark' : 'light';
+  await expect
+    .poll(() => getPanelColors(page))
+    .toEqual({
+      navigation: toRgb(tokens.color['bg-navigation'][theme]),
+      list: toRgb(tokens.color['bg-list'][theme]),
+      editor: toRgb(tokens.color['bg-editor'][theme]),
+    });
 }
 
 async function waitForSelectedTitleTransition(page: Page): Promise<void> {
@@ -2857,6 +3002,26 @@ async function waitForSelectedTitleTransition(page: Page): Promise<void> {
 
 async function getCanvasColor(page: Page): Promise<string> {
   return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+}
+
+async function getPanelColors(page: Page): Promise<{
+  navigation: string;
+  list: string;
+  editor: string;
+}> {
+  return page.evaluate(() => {
+    const navigation = document.querySelector('.navigation-panel');
+    const list = document.querySelector('.notes-list-panel');
+    const editor = document.querySelector('.editor-panel');
+    if (!navigation || !list || !editor) {
+      throw new Error('All three workspace panels must be visible.');
+    }
+    return {
+      navigation: getComputedStyle(navigation).backgroundColor,
+      list: getComputedStyle(list).backgroundColor,
+      editor: getComputedStyle(editor).backgroundColor,
+    };
+  });
 }
 
 async function getExternalRequests(

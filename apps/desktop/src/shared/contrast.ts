@@ -30,6 +30,11 @@ interface ContrastException {
 }
 
 const backgroundTokens = ['bg-canvas', 'bg-surface', 'bg-subtle'] as const;
+const columnBackgroundTokens = [
+  'bg-navigation',
+  'bg-list',
+  'bg-editor',
+] as const;
 const textTokens = [
   'text-primary',
   'text-secondary',
@@ -44,6 +49,24 @@ const pairSpecs: PairSpec[] = [
       threshold: 4.5,
     })),
   ),
+  ...[...textTokens, 'accent-primary-text', 'accent-hover-text'].flatMap(
+    (foreground) =>
+      columnBackgroundTokens.map((background) => ({
+        foreground,
+        background,
+        threshold: 4.5,
+      })),
+  ),
+  ...[
+    ['text-primary', 'nav-item-selected'],
+    ['text-primary', 'card-hover'],
+    ['text-primary', 'card-pressed'],
+    ['text-secondary-strong', 'card-hover'],
+  ].map(([foreground, background]) => ({
+    foreground: foreground ?? '',
+    background: background ?? '',
+    threshold: 4.5,
+  })),
   ...backgroundTokens.map((background) => ({
     foreground: 'text-primary',
     background,
@@ -71,6 +94,18 @@ const pairSpecs: PairSpec[] = [
       threshold: 3,
     })),
   ),
+  ...['accent-primary', 'accent-hover'].flatMap((foreground) =>
+    columnBackgroundTokens.map((background) => ({
+      foreground,
+      background,
+      threshold: 3,
+    })),
+  ),
+  ...['nav-item-selected', 'card-pressed'].map((background) => ({
+    foreground: 'accent-primary-text',
+    background,
+    threshold: 3,
+  })),
   ...['accent-primary-text', 'accent-hover-text'].flatMap((foreground) =>
     backgroundTokens.map((background) => ({
       foreground,

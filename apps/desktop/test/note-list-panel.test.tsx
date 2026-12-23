@@ -21,6 +21,7 @@ import {
 import type { TagTreeNode } from '@chernovik/core';
 import type { NavigationView } from '../src/shared/ipc.js';
 import { NoteListPanel } from '../src/renderer/ui/NoteListPanel.js';
+import { noteListRowHeight } from '../src/renderer/ui/note-list-layout.js';
 import type {
   DesktopListNote,
   NoteListDataSource,
@@ -87,7 +88,7 @@ afterAll(() => {
 });
 
 describe('NoteListPanel', () => {
-  it('renders note preview, tag overflow, and ARIA positions against the full count', () => {
+  it('renders note preview and ARIA positions against the full count', () => {
     const notes = Array.from({ length: 80 }, (_, index) =>
       makeNote(index, index === 0 ? 12 : 0),
     );
@@ -99,8 +100,8 @@ describe('NoteListPanel', () => {
     expect(first.getAttribute('aria-posinset')).toBe('1');
     expect(first.getAttribute('aria-setsize')).toBe('80');
     expect(screen.getByText('Фрагмент заметки 0')).toBeTruthy();
-    expect(screen.getByText('+9')).toBeTruthy();
-    expect(first.querySelectorAll('.note-list-tags .kit-chip')).toHaveLength(3);
+    expect(first.querySelector('.note-list-tags')).toBeNull();
+    expect(noteListRowHeight).toBeGreaterThan(104);
     expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(60);
   });
 
@@ -112,14 +113,37 @@ describe('NoteListPanel', () => {
     expect(title.classList.contains('is-untitled')).toBe(true);
   });
 
-  it('shows only the last tag path segment and keeps the full path accessible', () => {
+  it('does not render favorite or tag indicators on note cards', () => {
     const note = makeNote(0);
+    note.isFavorite = true;
     note.tags = [{ key: 'проект/план', displayName: 'проект/план' }];
     renderPanel([note]);
 
-    const chip = screen.getByRole('img', { name: 'проект/план' });
-    expect(chip.textContent).toBe('план');
-    expect(chip.getAttribute('title')).toBe('проект/план');
+    const option = screen.getByRole('option', { name: /Заметка 0/u });
+    expect(option.querySelector('.note-list-favorite')).toBeNull();
+    expect(option.querySelector('.note-list-tags')).toBeNull();
+  });
+
+  it('opens the header search and removes other header actions from interaction', async () => {
+    const user = userEvent.setup();
+    const { onSearchOpenChange, rerenderSearch } = renderPanel([makeNote(0)]);
+
+    await user.click(screen.getByRole('button', { name: 'Поиск' }));
+    expect(onSearchOpenChange).toHaveBeenCalledWith(true);
+
+    rerenderSearch(true);
+    const search = screen.getByRole('search', { name: 'Поиск' });
+    expect(search.getAttribute('aria-hidden')).toBe('false');
+    expect(document.activeElement).toBe(
+      screen.getByRole('searchbox', { name: 'Поиск' }),
+    );
+    expect(
+      document
+        .querySelector(
+          '.note-list-header-content button[aria-label="Новая заметка"]',
+        )
+        ?.closest('[inert]'),
+    ).not.toBeNull();
   });
 
   it('keeps the focused option mounted while scrolling and supports list keyboard selection', async () => {
@@ -237,18 +261,18 @@ describe('NoteListPanel', () => {
     const listbox = screen.getByRole('listbox');
     Object.defineProperty(listbox, 'clientHeight', {
       configurable: true,
-      value: 104,
+      value: noteListRowHeight,
     });
     Object.defineProperty(listbox, 'scrollTop', {
       configurable: true,
       writable: true,
-      value: 79 * 104,
+      value: 79 * noteListRowHeight,
     });
 
     fireEvent.scroll(listbox);
     expect(loadMore).not.toHaveBeenCalled();
 
-    listbox.scrollTop = 80 * 104;
+    listbox.scrollTop = 80 * noteListRowHeight;
     fireEvent.scroll(listbox);
     expect(loadMore).toHaveBeenCalledOnce();
   });
@@ -290,6 +314,8 @@ function renderPanel(
   } = {},
 ) {
   const onSelectNote = vi.fn();
+  const onSearchOpenChange = vi.fn();
+  const onSearchTextChange = vi.fn();
   const onRefresh = vi.fn<() => Promise<void>>().mockResolvedValue();
   const onAction = vi
     .fn<
@@ -319,30 +345,50 @@ function renderPanel(
   };
   const tagTree: TagTreeNode[] = [];
 
-  render(
-    <NoteListPanel
-      counts={{
-        all: notes.length,
-        untagged: 0,
-        tasks: 0,
-        today: 0,
-        pinned: 0,
-        archive: 0,
-        trash: view === 'trash' ? notes.length : 0,
-      }}
-      dataSource={dataSource}
-      derivedMetadataPending={overrides.derivedMetadataPending ?? false}
-      onAction={onAction}
-      onRefresh={onRefresh}
-      onSelectNote={onSelectNote}
-      onSortChange={() => undefined}
-      selectedNoteId={null}
-      sort="updated"
-      tagTree={tagTree}
-      view={view}
-    />,
-  );
-  return { onAction, onSelectNote, onRefresh, loadMore };
+  const props = {
+    counts: {
+      all: notes.length,
+      untagged: 0,
+      tasks: 0,
+      today: 0,
+      pinned: 0,
+      archive: 0,
+      trash: view === 'trash' ? notes.length : 0,
+    },
+    dataSource,
+    derivedMetadataPending: overrides.derivedMetadataPending ?? false,
+    onAction,
+    onRefresh,
+    onNewNote: vi.fn(),
+    onSearchOpenChange,
+    onSearchTextChange,
+    onSelectNote,
+    onSortChange: vi.fn(),
+    searchOpen: false,
+    searchText: '',
+    selectedNoteId: null,
+    sort: 'updated' as const,
+    tagTree,
+    view,
+  };
+  const result = render(<NoteListPanel {...props} />);
+  const rerenderSearch = (searchOpen: boolean, searchText = ''): void => {
+    result.rerender(
+      <NoteListPanel
+        {...props}
+        searchOpen={searchOpen}
+        searchText={searchText}
+      />,
+    );
+  };
+  return {
+    onAction,
+    onSelectNote,
+    onRefresh,
+    loadMore,
+    onSearchOpenChange,
+    rerenderSearch,
+  };
 }
 
 function makeNote(index: number, tagCount = 0): DesktopListNote {

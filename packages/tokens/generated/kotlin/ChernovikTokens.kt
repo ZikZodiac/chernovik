@@ -10,6 +10,12 @@ object ChernovikColors {
         val bgCanvas: Color,
         val bgSurface: Color,
         val bgSubtle: Color,
+        val bgNavigation: Color,
+        val bgList: Color,
+        val bgEditor: Color,
+        val navItemSelected: Color,
+        val cardHover: Color,
+        val cardPressed: Color,
         val textPrimary: Color,
         val textSecondary: Color,
         val textSecondaryStrong: Color,
@@ -38,10 +44,16 @@ object ChernovikColors {
         bgCanvas = Color(0xFFFAF9F6),
         bgSurface = Color(0xFFFFFFFF),
         bgSubtle = Color(0xFFF0EEE9),
+        bgNavigation = Color(0xFFF6F1EB),
+        bgList = Color(0xFFFBF6EF),
+        bgEditor = Color(0xFFFAF6F1),
+        navItemSelected = Color(0xFFF8D3CA),
+        cardHover = Color(0xFFFAECE5),
+        cardPressed = Color(0xFFF9E2DB),
         textPrimary = Color(0xFF242321),
         textSecondary = Color(0xFF6B6862),
         textSecondaryStrong = Color(0xFF6D6B66),
-        accentPrimary = Color(0xFFDE4C4F),
+        accentPrimary = Color(0xFFE54E50),
         accentPrimaryText = Color(0xFFCE262A),
         accentHover = Color(0xFFC94145),
         accentHoverText = Color(0xFFC3373C),
@@ -66,10 +78,16 @@ object ChernovikColors {
         bgCanvas = Color(0xFF1D1D1B),
         bgSurface = Color(0xFF272724),
         bgSubtle = Color(0xFF32322E),
+        bgNavigation = Color(0xFF1E1D1B),
+        bgList = Color(0xFF1A1917),
+        bgEditor = Color(0xFF191916),
+        navItemSelected = Color(0xFF552D2A),
+        cardHover = Color(0xFF232220),
+        cardPressed = Color(0xFF2B2B28),
         textPrimary = Color(0xFFEAE9E4),
         textSecondary = Color(0xFFA3A199),
         textSecondaryStrong = Color(0xFF9C9A92),
-        accentPrimary = Color(0xFFE45B5D),
+        accentPrimary = Color(0xFFE54E50),
         accentPrimaryText = Color(0xFFE9797A),
         accentHover = Color(0xFFF06B6D),
         accentHoverText = Color(0xFFF17375),
@@ -111,6 +129,11 @@ object ChernovikRadius {
     val RadiusLg = 12.dp
     val RadiusXl = 16.dp
     val RadiusFull = 999.dp
+}
+
+object ChernovikStroke {
+    val Hairline = 1.dp
+    val SelectionIndicator = 3.dp
 }
 
 object ChernovikType {

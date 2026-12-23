@@ -39,6 +39,7 @@ export function ThemeSwitcher({ theme, onThemeChange }: ThemeSwitcherProps) {
         {themeOptions.map((option) => (
           <button
             aria-pressed={theme === option.value}
+            aria-label={option.label}
             className="theme-option"
             key={option.value}
             onClick={() => void selectTheme(option.value)}
@@ -46,7 +47,6 @@ export function ThemeSwitcher({ theme, onThemeChange }: ThemeSwitcherProps) {
             type="button"
           >
             <Icon icon={option.icon} size="small" />
-            <span>{option.label}</span>
           </button>
         ))}
       </div>

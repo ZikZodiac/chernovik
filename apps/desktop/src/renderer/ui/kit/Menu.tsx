@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
 
 import { Icon } from '../Icon.js';
 import { Button } from './Button.js';
@@ -25,6 +25,7 @@ interface MenuProps {
   disabled?: boolean;
   triggerTabIndex?: number;
   onClose?: () => void;
+  triggerIcon?: LucideIcon;
 }
 
 export interface MenuHandle {
@@ -40,6 +41,7 @@ export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
     onClose,
     onSelect,
     triggerTabIndex,
+    triggerIcon,
   },
   ref,
 ) {
@@ -183,9 +185,17 @@ export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
         ref={trigger}
         tabIndex={triggerTabIndex}
         variant="secondary"
+        aria-label={label}
+        className={triggerIcon ? 'kit-menu-icon-trigger' : undefined}
       >
-        {label}
-        <Icon icon={ChevronDown} size="small" />
+        {triggerIcon ? (
+          <Icon icon={triggerIcon} />
+        ) : (
+          <>
+            {label}
+            <Icon icon={ChevronDown} size="small" />
+          </>
+        )}
       </Button>
       <div
         aria-label={label}

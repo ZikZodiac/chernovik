@@ -5,19 +5,14 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { List, PanelLeft, Plus, Search, Settings } from 'lucide-react';
+import { List, PanelLeft } from 'lucide-react';
 
-import type {
-  AppInfo,
-  EffectiveTheme,
-  ThemePreference,
-} from '../../shared/ipc.js';
+import type { EffectiveTheme, ThemePreference } from '../../shared/ipc.js';
 import { layoutLimits } from '../../shared/layout.js';
 import { strings } from '../../shared/strings.js';
 import { ComponentCatalog } from './ComponentCatalog.js';
 import { Icon } from './Icon.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
-import { ThemeSwitcher } from './ThemeSwitcher.js';
 import { NavigationPanel } from './NavigationPanel.js';
 import { NoteListPanel } from './NoteListPanel.js';
 import { useNavigationState } from './useNavigationState.js';
@@ -57,8 +52,6 @@ export function App() {
 }
 
 function AppShell() {
-  const catalogLinkEnabled = import.meta.env.DEV;
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [theme, setTheme] = useState<ThemePreference>(
     window.chernovik.initialThemePreference,
   );
@@ -67,6 +60,7 @@ function AppShell() {
   );
   const [error, setError] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const { showToast } = useToast();
@@ -77,11 +71,16 @@ function AppShell() {
     navigationState.navigation.selected,
     showToast,
   );
-  const searchInput = useRef<HTMLInputElement>(null);
   const editorInput = useRef<HTMLTextAreaElement>(null);
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
   const menuPanelShortcut = useRef<PanelShortcut | null>(null);
   const layout = useLayoutState(viewportWidth, window.chernovik.initialLayout);
+  const openListSearch = useCallback((): void => {
+    if (!layout.geometry.listVisible) {
+      layout.togglePanel('list');
+    }
+    setSearchOpen(true);
+  }, [layout.geometry.listVisible, layout.togglePanel]);
   const refreshWorkspace = useCallback(async (): Promise<void> => {
     await Promise.all([
       navigationState.refreshNavigation(),
@@ -161,16 +160,6 @@ function AppShell() {
     });
 
     let active = true;
-    void window.chernovik.getAppInfo().then((response) => {
-      if (!active) {
-        return;
-      }
-      if (response.ok) {
-        setAppInfo(response.data);
-      } else {
-        setError(response.error.message || strings.appInfoUnavailable);
-      }
-    });
     void window.chernovik.getTheme().then((response) => {
       if (!active) {
         return;
@@ -214,26 +203,19 @@ function AppShell() {
       if (commandPressed && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         event.stopPropagation();
-        searchInput.current?.focus();
+        openListSearch();
         return;
       }
 
       if (event.key === '/' && !isEditableTarget(event.target)) {
         event.preventDefault();
-        searchInput.current?.focus();
-        return;
-      }
-
-      if (event.key === 'Escape' && event.target === searchInput.current) {
-        event.preventDefault();
-        setSearchText('');
-        editorInput.current?.focus();
+        openListSearch();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [layout.togglePanel]);
+  }, [openListSearch]);
 
   const geometry = layout.geometry;
   const workspaceStyle: WorkspaceStyle = {
@@ -260,71 +242,6 @@ function AppShell() {
         {strings.skipToContent}
       </a>
 
-      <header className="app-toolbar" aria-label={strings.appTitle}>
-        <div className="toolbar-panel-controls">
-          <button
-            aria-label={navigationLabel}
-            aria-pressed={geometry.navigationVisible}
-            className="toolbar-icon-button"
-            onClick={() => layout.togglePanel('navigation')}
-            title={navigationLabel}
-            type="button"
-          >
-            <Icon icon={PanelLeft} />
-          </button>
-          <button
-            aria-label={listLabel}
-            aria-pressed={geometry.listVisible}
-            className="toolbar-icon-button"
-            onClick={() => layout.togglePanel('list')}
-            title={listLabel}
-            type="button"
-          >
-            <Icon icon={List} />
-          </button>
-        </div>
-
-        <label className="search-field">
-          <Icon icon={Search} size="small" />
-          <input
-            ref={searchInput}
-            aria-label={strings.searchLabel}
-            onChange={(event) => setSearchText(event.currentTarget.value)}
-            placeholder={strings.searchPlaceholder}
-            title={strings.searchLabel}
-            type="search"
-            value={searchText}
-          />
-        </label>
-
-        <div className="toolbar-actions">
-          {catalogLinkEnabled ? (
-            <a className="dev-catalog-link" href="?catalog=1">
-              {strings.openComponentCatalog}
-            </a>
-          ) : null}
-          <button
-            aria-label={strings.newNote}
-            className="toolbar-icon-button"
-            onClick={showNextStageNotice}
-            title={strings.newNote}
-            type="button"
-          >
-            <Icon icon={Plus} />
-          </button>
-          <button
-            aria-label={strings.settings}
-            className="toolbar-icon-button"
-            onClick={showNextStageNotice}
-            title={strings.settings}
-            type="button"
-          >
-            <Icon icon={Settings} />
-          </button>
-          <ThemeSwitcher theme={theme} onThemeChange={setTheme} />
-        </div>
-      </header>
-
       <main
         aria-label={strings.appShellLabel}
         className="workspace"
@@ -338,12 +255,14 @@ function AppShell() {
             counts={navigationState.counts}
             derivedMetadataPending={navigationState.derivedMetadataPending}
             navigation={navigationState.navigation}
-            appInfo={appInfo}
             onSelect={navigationState.selectView}
+            onSettingsClick={showNextStageNotice}
+            onThemeChange={setTheme}
             onToggleNotesGroup={navigationState.toggleNotesGroup}
             onToggleTag={navigationState.toggleTag}
             tagTree={navigationState.tagTree}
             tagTreeLoaded={navigationState.tagTreeLoaded}
+            theme={theme}
           />
         ) : null}
         {geometry.navigationSplitterVisible ? (
@@ -366,8 +285,13 @@ function AppShell() {
             derivedMetadataPending={navigationState.derivedMetadataPending}
             onAction={noteListState.performAction}
             onRefresh={refreshWorkspace}
+            onNewNote={showNextStageNotice}
+            onSearchOpenChange={setSearchOpen}
+            onSearchTextChange={setSearchText}
             onSelectNote={noteListState.setSelectedNoteId}
             onSortChange={noteListState.setSort}
+            searchOpen={searchOpen}
+            searchText={searchText}
             selectedNoteId={noteListState.selectedNoteId}
             sort={noteListState.sort}
             tagTree={navigationState.tagTree}
@@ -392,6 +316,35 @@ function AppShell() {
           className="workspace-panel editor-panel"
           role="region"
         >
+          <header
+            aria-label={strings.editorPanelLabel}
+            className="editor-header"
+          >
+            <div className="editor-panel-controls">
+              <button
+                aria-expanded={geometry.navigationVisible}
+                aria-label={navigationLabel}
+                aria-pressed={geometry.navigationVisible}
+                className="panel-icon-button"
+                onClick={() => layout.togglePanel('navigation')}
+                title={navigationLabel}
+                type="button"
+              >
+                <Icon icon={PanelLeft} />
+              </button>
+              <button
+                aria-expanded={geometry.listVisible}
+                aria-label={listLabel}
+                aria-pressed={geometry.listVisible}
+                className="panel-icon-button"
+                onClick={() => layout.togglePanel('list')}
+                title={listLabel}
+                type="button"
+              >
+                <Icon icon={List} />
+              </button>
+            </div>
+          </header>
           <textarea
             ref={editorInput}
             aria-label={strings.editorTextLabel}

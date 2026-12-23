@@ -37,20 +37,20 @@ describe('ResizeSeparator', () => {
       name: 'Изменить ширину панели навигации',
     });
     expect(separator.getAttribute('aria-orientation')).toBe('vertical');
-    expect(separator.getAttribute('aria-valuenow')).toBe('236');
-    expect(separator.getAttribute('aria-valuemin')).toBe('220');
-    expect(separator.getAttribute('aria-valuemax')).toBe('250');
+    expect(separator.getAttribute('aria-valuenow')).toBe('240');
+    expect(separator.getAttribute('aria-valuemin')).toBe('200');
+    expect(separator.getAttribute('aria-valuemax')).toBe('360');
 
     await user.tab();
     expect(document.activeElement).toBe(separator);
     await user.keyboard('{ArrowLeft}');
-    expect(onCommit).toHaveBeenLastCalledWith(228);
+    expect(onCommit).toHaveBeenLastCalledWith(232);
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-    expect(onCommit).toHaveBeenLastCalledWith(250);
+    expect(onCommit).toHaveBeenLastCalledWith(264);
     await user.keyboard('{Home}');
-    expect(onCommit).toHaveBeenLastCalledWith(220);
+    expect(onCommit).toHaveBeenLastCalledWith(200);
     await user.keyboard('{End}');
-    expect(onCommit).toHaveBeenLastCalledWith(250);
+    expect(onCommit).toHaveBeenLastCalledWith(360);
     expect(onCommit).toHaveBeenCalledTimes(4);
   });
 

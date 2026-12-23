@@ -1,17 +1,33 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
+  type FocusEvent,
   type ReactNode,
   type UIEvent,
 } from 'react';
-import { Pin, Star } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  Hash,
+  Inbox,
+  ListTodo,
+  MoreVertical,
+  NotebookText,
+  Pin,
+  Plus,
+  Search,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 
-import { tokens } from '@chernovik/tokens/tokens';
 import type {
   NavigationCounts,
   NoteSortOrder,
@@ -31,13 +47,18 @@ import {
 } from './useNoteListState.js';
 import { getWindowRange } from './window-range.js';
 import { Button } from './kit/Button.js';
-import { Chip } from './kit/Chip.js';
 import { Dialog } from './kit/Dialog.js';
 import { Icon } from './Icon.js';
 import { Menu, type MenuHandle, type MenuItem } from './kit/Menu.js';
-
-const rowHeight =
-  tokens.space['space-16'] + tokens.space['space-8'] + tokens.space['space-2'];
+import { IconButton } from './kit/IconButton.js';
+import {
+  noteListExcerptMaxHeight,
+  noteListRowHeight,
+} from './note-list-layout.js';
+type NoteListStyle = CSSProperties & {
+  '--note-list-row-height': string;
+  '--note-list-excerpt-max-height': string;
+};
 const rowOverscan = 10;
 const pageDownRows = 5;
 
@@ -52,6 +73,11 @@ interface NoteListPanelProps {
   selectedNoteId: string | null;
   onSelectNote: (id: string) => void;
   onRefresh: () => Promise<void>;
+  onNewNote: () => void;
+  searchOpen: boolean;
+  searchText: string;
+  onSearchOpenChange: (open: boolean) => void;
+  onSearchTextChange: (text: string) => void;
   onAction: (
     id: string,
     action: NoteAction,
@@ -71,12 +97,22 @@ export function NoteListPanel({
   selectedNoteId,
   onSelectNote,
   onRefresh,
+  onNewNote,
+  searchOpen,
+  searchText,
+  onSearchOpenChange,
+  onSearchTextChange,
   onAction,
   renderExcerpt,
 }: NoteListPanelProps) {
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchFormRef = useRef<HTMLFormElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const wasSearchOpen = useRef(false);
+  const previousView = useRef(view);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusId = useRef<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -88,7 +124,7 @@ export function NoteListPanel({
         scrollTop,
         viewportHeight,
         dataSource.notes.length,
-        rowHeight,
+        noteListRowHeight,
         rowOverscan,
       ),
     [dataSource.notes.length, scrollTop, viewportHeight],
@@ -159,8 +195,8 @@ export function NoteListPanel({
       }
       const element = listRef.current;
       if (element && element.clientHeight > 0) {
-        const top = index * rowHeight;
-        const bottom = top + rowHeight;
+        const top = index * noteListRowHeight;
+        const bottom = top + noteListRowHeight;
         let nextScrollTop = element.scrollTop;
         if (top < nextScrollTop) {
           nextScrollTop = top;
@@ -198,7 +234,7 @@ export function NoteListPanel({
       setScrollTop(element.scrollTop);
       setViewportHeight(element.clientHeight);
       const visibleEnd = Math.ceil(
-        (element.scrollTop + element.clientHeight) / rowHeight,
+        (element.scrollTop + element.clientHeight) / noteListRowHeight,
       );
       if (
         dataSource.nextCursor !== undefined &&
@@ -210,6 +246,55 @@ export function NoteListPanel({
     },
     [dataSource],
   );
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    } else if (wasSearchOpen.current) {
+      searchButtonRef.current?.focus();
+    }
+    wasSearchOpen.current = searchOpen;
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (previousView.current !== view) {
+      previousView.current = view;
+      onSearchOpenChange(false);
+      onSearchTextChange('');
+    }
+  }, [view, onSearchOpenChange, onSearchTextChange]);
+
+  const closeSearch = useCallback((): void => {
+    onSearchTextChange('');
+    onSearchOpenChange(false);
+  }, [onSearchOpenChange, onSearchTextChange]);
+
+  const handleSearchBlur = (event: FocusEvent<HTMLInputElement>): void => {
+    const nextTarget = event.relatedTarget;
+    if (
+      searchText.length === 0 &&
+      !(
+        nextTarget instanceof Node &&
+        searchFormRef.current?.contains(nextTarget)
+      )
+    ) {
+      onSearchOpenChange(false);
+    }
+  };
+
+  const handleSearchKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+  ): void => {
+    if (event.key !== 'Escape') {
+      return;
+    }
+    event.preventDefault();
+    if (searchText.length > 0) {
+      onSearchTextChange('');
+    } else {
+      closeSearch();
+    }
+  };
 
   const handleListKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -301,34 +386,114 @@ export function NoteListPanel({
       checked: sort === 'title',
     },
   ];
+  const noteListStyle: NoteListStyle = {
+    '--note-list-row-height': `${noteListRowHeight}px`,
+    '--note-list-excerpt-max-height': `${noteListExcerptMaxHeight}px`,
+  };
 
   return (
     <section
       aria-label={strings.notesListPanelLabel}
       className="workspace-panel notes-list-panel"
       role="region"
+      style={noteListStyle}
     >
       <header className="note-list-header">
-        <div className="note-list-heading">
-          <h2 title={getNoteListLabel(view, tagTree)}>
-            {getNoteListLabel(view, tagTree)}
-          </h2>
-          {count !== undefined ? (
-            <p className="navigation-selection-count">
-              {strings.navigationCount(count)}
-            </p>
-          ) : null}
+        <div
+          aria-hidden={searchOpen}
+          className="note-list-header-content"
+          inert={searchOpen}
+        >
+          <div className="note-list-heading">
+            <Icon icon={getNoteListIcon(view)} size="small" />
+            <div className="note-list-heading-text">
+              <h2 title={getNoteListLabel(view, tagTree)}>
+                {getNoteListLabel(view, tagTree)}
+              </h2>
+              {count !== undefined ? (
+                <p className="navigation-selection-count">
+                  {strings.navigationCount(count)}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <div className="note-list-header-actions">
+            <IconButton
+              icon={Plus}
+              label={strings.newNote}
+              onClick={onNewNote}
+              size="sm"
+              variant="ghost"
+            />
+            <button
+              aria-expanded={searchOpen}
+              aria-label={strings.searchLabel}
+              className="panel-icon-button"
+              onClick={() => onSearchOpenChange(true)}
+              ref={searchButtonRef}
+              title={strings.searchLabel}
+              type="button"
+            >
+              <Icon icon={Search} />
+            </button>
+            <Menu
+              disabled={view === 'trash'}
+              items={sortItems}
+              label={strings.noteListSort}
+              onSelect={(id) => {
+                if (id === 'updated' || id === 'created' || id === 'title') {
+                  onSortChange(id);
+                }
+              }}
+              triggerIcon={MoreVertical}
+            />
+          </div>
         </div>
-        <Menu
-          disabled={view === 'trash'}
-          items={sortItems}
-          label={strings.noteListSort}
-          onSelect={(id) => {
-            if (id === 'updated' || id === 'created' || id === 'title') {
-              onSortChange(id);
+        <form
+          aria-label={strings.searchLabel}
+          aria-hidden={!searchOpen}
+          className={`note-list-search${searchOpen ? ' is-open' : ''}`}
+          inert={!searchOpen}
+          onSubmit={(event) => event.preventDefault()}
+          ref={searchFormRef}
+          role="search"
+        >
+          <Icon icon={Search} size="small" />
+          <input
+            aria-label={strings.searchLabel}
+            autoComplete="off"
+            autoFocus={searchOpen}
+            inert={!searchOpen}
+            onBlur={handleSearchBlur}
+            onChange={(event) => onSearchTextChange(event.currentTarget.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={strings.searchPlaceholder}
+            ref={searchInputRef}
+            type="search"
+            value={searchText}
+          />
+          <button
+            aria-label={
+              searchText.length > 0 ? strings.clearInput : strings.closeSearch
             }
-          }}
-        />
+            className="panel-icon-button"
+            onClick={() => {
+              if (searchText.length > 0) {
+                onSearchTextChange('');
+                searchInputRef.current?.focus();
+              } else {
+                closeSearch();
+              }
+            }}
+            tabIndex={searchOpen ? 0 : -1}
+            title={
+              searchText.length > 0 ? strings.clearInput : strings.closeSearch
+            }
+            type="button"
+          >
+            <Icon icon={X} />
+          </button>
+        </form>
       </header>
       <p className="visually-hidden" id="note-list-shortcut-hint">
         {strings.noteListShortcutHint}
@@ -385,7 +550,9 @@ export function NoteListPanel({
                 }
                 key={note.id}
                 role="none"
-                style={retainer ? { top: index * rowHeight } : undefined}
+                style={
+                  retainer ? { top: index * noteListRowHeight } : undefined
+                }
               >
                 <NoteListRow
                   ariaPosition={index + 1}
@@ -568,14 +735,6 @@ const NoteListRow = memo(function NoteListRow({
             {title}
           </span>
           <span className="note-list-indicators">
-            {note.isFavorite ? (
-              <span
-                aria-label={strings.noteFavorite}
-                title={strings.noteFavorite}
-              >
-                <Icon className="note-list-favorite" icon={Star} size="small" />
-              </span>
-            ) : null}
             {note.isPinned ? (
               <span aria-label={strings.pinnedNote} title={strings.pinnedNote}>
                 <Icon className="note-list-pinned" icon={Pin} size="small" />
@@ -596,29 +755,6 @@ const NoteListRow = memo(function NoteListRow({
           >
             {formatNoteDate(note, sort)}
           </time>
-          <span aria-label={strings.noteTags} className="note-list-tags">
-            {note.tags.slice(0, 3).map((tag) => {
-              const separatorIndex = tag.displayName.lastIndexOf('/');
-              const label =
-                separatorIndex < 0
-                  ? tag.displayName
-                  : tag.displayName.slice(separatorIndex + 1) ||
-                    tag.displayName;
-              return (
-                <Chip
-                  ariaLabel={tag.displayName}
-                  key={tag.key}
-                  label={label}
-                  title={tag.displayName}
-                />
-              );
-            })}
-            {Math.max((note.tagCount ?? note.tags.length) - 3, 0) > 0 ? (
-              <span className="note-list-tag-overflow">
-                +{(note.tagCount ?? note.tags.length) - 3}
-              </span>
-            ) : null}
-          </span>
         </span>
       </div>
       <Menu
@@ -644,3 +780,25 @@ const NoteListRow = memo(function NoteListRow({
     </>
   );
 });
+
+function getNoteListIcon(view: NavigationView): LucideIcon {
+  if (typeof view !== 'string') {
+    return Hash;
+  }
+  switch (view) {
+    case 'all':
+      return NotebookText;
+    case 'untagged':
+      return Inbox;
+    case 'tasks':
+      return ListTodo;
+    case 'today':
+      return CalendarDays;
+    case 'pinned':
+      return Pin;
+    case 'archive':
+      return Archive;
+    case 'trash':
+      return Trash2;
+  }
+}

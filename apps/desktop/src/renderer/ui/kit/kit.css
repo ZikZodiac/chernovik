@@ -438,20 +438,6 @@ button.kit-list-item:active {
   color: var(--chernovik-text-primary);
 }
 
-.dev-catalog-link {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--chernovik-space-2);
-  border-radius: var(--chernovik-radius-sm);
-  color: var(--chernovik-accent-primary-text);
-  font-size: var(--chernovik-type-body-small-size);
-  text-decoration: none;
-}
-
-.dev-catalog-link:hover {
-  background: var(--chernovik-accent-muted);
-}
-
 .catalog-header,
 .catalog-actions,
 .catalog-component-row {
