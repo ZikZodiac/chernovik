@@ -403,7 +403,7 @@ test('launches securely, switches themes, and stays offline', async () => {
     page.locator('.note-list-header-actions .kit-menu-icon-trigger'),
   ).toHaveCSS('border-top-width', '0px');
   const listHeaderIcons = await page
-    .locator('.note-list-header-content .icon')
+    .locator('.note-list-header-content .icon:visible')
     .evaluateAll((icons) =>
       icons.map((icon) => {
         const bounds = icon.getBoundingClientRect();
