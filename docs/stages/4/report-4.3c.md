@@ -63,6 +63,18 @@ a1b60c2 docs(stage-4): record green 4.3c CI
 документация и обновлённые снимки в [screens/](./screens/). Локальные
 `pnpm-workspace.yaml`, `.npmrc` и исходная папка `ui fix/` не включены.
 
+Дополнительный follow-up после слияния PR #33:
+
+```text
+7 files changed, 177 insertions(+), 14 deletions(-)
+
+f2500fc fix(desktop): align workspace headers
+```
+
+В follow-up изменены Desktop renderer и E2E-проверки, `CHANGELOG.md` и этот
+отчёт. Пользовательские `pnpm-workspace.yaml`, `.npmrc` и `ui fix/` оставлены
+вне коммита.
+
 PR [#33](https://github.com/ZikZodiac/chernovik/pull/33) уже слит. Для этого
 визуального follow-up создана отдельная ветка; её проверки ожидают публикации.
 
