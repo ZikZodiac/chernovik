@@ -296,9 +296,6 @@ importers:
       '@chernovik/core':
         specifier: workspace:*
         version: link:../core
-      '@chernovik/tokens':
-        specifier: workspace:*
-        version: link:../tokens
       '@codemirror/commands':
         specifier: 6.11.2
         version: 6.11.2
@@ -324,6 +321,9 @@ importers:
         specifier: 13.6.27
         version: 13.6.27
     devDependencies:
+      '@chernovik/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       '@playwright/test':
         specifier: 1.66.1
         version: 1.66.1
