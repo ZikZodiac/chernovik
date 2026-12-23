@@ -386,6 +386,23 @@ export const ipcContracts = {
   'layout:toggle-panel': {
     event: z.object({ panel: z.enum(['navigation', 'list']) }).strict(),
   },
+  'notes:flush-request': {
+    event: z.discriminatedUnion('type', [
+      z
+        .object({
+          type: z.literal('request'),
+          requestId: z.number().int().positive(),
+        })
+        .strict(),
+      z
+        .object({
+          type: z.literal('ack'),
+          requestId: z.number().int().positive(),
+          success: z.boolean(),
+        })
+        .strict(),
+    ]),
+  },
 } as const;
 
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
@@ -492,6 +509,8 @@ export interface DesktopApi {
   onLayoutTogglePanel(
     listener: (panel: 'navigation' | 'list') => void,
   ): () => void;
+  onFlushRequested(listener: (requestId: number) => void): () => void;
+  acknowledgeFlush(requestId: number, success: boolean): void;
 }
 
 export function ipcFailure(

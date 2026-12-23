@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
-import { contentSecurityPolicy } from './src/shared/security.js';
+import {
+  contentSecurityPolicy,
+  createContentSecurityPolicy,
+  createCspNonce,
+  injectCspNonce,
+} from './src/shared/security.js';
 
 process.env.ELECTRON_MAJOR_VER ??= readElectronMajorVersion();
 
@@ -18,6 +24,12 @@ const preloadEntry = fileURLToPath(
   new URL('./src/preload/index.ts', import.meta.url),
 );
 const rendererRoot = fileURLToPath(new URL('./src/renderer/', import.meta.url));
+const rendererAssetsDirectory = fileURLToPath(
+  new URL('./renderer-assets/', import.meta.url),
+);
+const rendererHtml = fileURLToPath(
+  new URL('./src/renderer/index.html', import.meta.url),
+);
 
 function readElectronMajorVersion(): string {
   const packageData: unknown = JSON.parse(
@@ -63,7 +75,43 @@ export default defineConfig({
   renderer: {
     root: rendererRoot,
     base: './',
-    plugins: [react()],
+    publicDir: rendererAssetsDirectory,
+    plugins: [
+      react(),
+      {
+        name: 'renderer-document-csp',
+        configureServer(server) {
+          server.middlewares.use((request, response, next) => {
+            const requestUrl = request.url ?? '/';
+            const pathname = requestUrl.split('?')[0];
+            if (pathname !== '/' && pathname !== '/index.html') {
+              next();
+              return;
+            }
+
+            const nonce = createCspNonce();
+            void readFile(rendererHtml, 'utf8')
+              .then((html) => server.transformIndexHtml(requestUrl, html))
+              .then((html) => {
+                const document = injectCspNonce(html, nonce);
+                response.statusCode = 200;
+                response.setHeader('Content-Type', 'text/html; charset=utf-8');
+                response.setHeader(
+                  'Content-Security-Policy',
+                  createContentSecurityPolicy(nonce),
+                );
+                response.setHeader('X-Content-Type-Options', 'nosniff');
+                response.setHeader(
+                  'Content-Length',
+                  Buffer.byteLength(document),
+                );
+                response.end(document);
+              })
+              .catch(next);
+          });
+        },
+      },
+    ],
     server: {
       host: '127.0.0.1',
       hmr: false,

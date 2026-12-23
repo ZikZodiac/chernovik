@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type FocusEvent,
+  type MutableRefObject,
   type ReactNode,
   type TransitionEvent,
   type UIEvent,
@@ -73,6 +74,8 @@ interface NoteListPanelProps {
   derivedMetadataPending: boolean;
   selectedNoteId: string | null;
   onSelectNote: (id: string) => void;
+  onOpenNote: (id: string) => void;
+  focusListRef: MutableRefObject<(() => void) | null>;
   onRefresh: () => Promise<void>;
   onNewNote: () => void;
   searchOpen: boolean;
@@ -83,7 +86,7 @@ interface NoteListPanelProps {
     id: string,
     action: NoteAction,
     refreshWorkspace: () => Promise<void>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   renderExcerpt?: (note: DesktopListNote) => ReactNode;
 }
 
@@ -97,6 +100,8 @@ export function NoteListPanel({
   derivedMetadataPending,
   selectedNoteId,
   onSelectNote,
+  onOpenNote,
+  focusListRef,
   onRefresh,
   onNewNote,
   searchOpen,
@@ -214,14 +219,34 @@ export function NoteListPanel({
         }
       }
       setFocusedNoteId(note.id);
+      onSelectNote(note.id);
       if (focusedNoteId === note.id) {
         rowRefs.current.get(note.id)?.focus();
       } else {
         pendingFocusId.current = note.id;
       }
     },
-    [dataSource.notes, focusedNoteId],
+    [dataSource.notes, focusedNoteId, onSelectNote],
   );
+
+  const focusSelectedNote = useCallback((): void => {
+    const id = selectedNoteId ?? focusedNoteId;
+    const index = dataSource.notes.findIndex((note) => note.id === id);
+    if (index >= 0) {
+      focusIndex(index);
+    } else {
+      listRef.current?.focus();
+    }
+  }, [dataSource.notes, focusIndex, focusedNoteId, selectedNoteId]);
+
+  useEffect(() => {
+    focusListRef.current = focusSelectedNote;
+    return () => {
+      if (focusListRef.current === focusSelectedNote) {
+        focusListRef.current = null;
+      }
+    };
+  }, [focusListRef, focusSelectedNote]);
 
   useLayoutEffect(() => {
     if (focusedNoteId && renderedIndexes.includes(focusedIndex)) {
@@ -376,6 +401,9 @@ export function NoteListPanel({
           nextIndex = Math.max(0, index - pageDownRows);
           break;
         case 'Enter':
+          event.preventDefault();
+          onOpenNote(id);
+          return;
         case ' ':
           event.preventDefault();
           onSelectNote(id);
@@ -406,7 +434,15 @@ export function NoteListPanel({
         focusIndex(nextIndex);
       }
     },
-    [dataSource.notes, focusIndex, onAction, onRefresh, onSelectNote, view],
+    [
+      dataSource.notes,
+      focusIndex,
+      onAction,
+      onOpenNote,
+      onRefresh,
+      onSelectNote,
+      view,
+    ],
   );
 
   const items = dataSource.notes;
@@ -622,6 +658,7 @@ export function NoteListPanel({
                   }}
                   onFocus={() => setFocusedNoteId(note.id)}
                   onSelect={() => onSelectNote(note.id)}
+                  onOpen={() => onOpenNote(note.id)}
                   onFocusRow={() => rowRefs.current.get(note.id)?.focus()}
                   refMap={rowRefs.current}
                 />
@@ -696,6 +733,7 @@ const NoteListRow = memo(function NoteListRow({
   ariaSetSize,
   renderExcerpt,
   onSelect,
+  onOpen,
   onFocus,
   onFocusRow,
   onAction,
@@ -710,6 +748,7 @@ const NoteListRow = memo(function NoteListRow({
   ariaSetSize: number;
   renderExcerpt?: (note: DesktopListNote) => ReactNode;
   onSelect: () => void;
+  onOpen: () => void;
   onFocus: () => void;
   onFocusRow: () => void;
   onAction: (action: NoteAction) => void;
@@ -752,6 +791,7 @@ const NoteListRow = memo(function NoteListRow({
         className={`note-list-option${selected ? ' is-selected' : ''}${note.trashedAt !== null ? ' is-trashed' : ''}`}
         data-note-id={note.id}
         onClick={onSelect}
+        onDoubleClick={onOpen}
         onContextMenu={(event) => {
           event.preventDefault();
           onFocus();

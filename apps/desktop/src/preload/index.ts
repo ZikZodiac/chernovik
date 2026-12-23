@@ -1,3 +1,5 @@
+import '../shared/zod-csp-config.js';
+
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { z } from 'zod';
 
@@ -236,6 +238,25 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['layout:toggle-panel'].event,
       ({ panel }) => listener(panel),
     ),
+  onFlushRequested: (listener: (requestId: number) => void) =>
+    subscribeValidatedEvent(
+      ipcEventSource,
+      'notes:flush-request',
+      ipcContracts['notes:flush-request'].event,
+      (message) => {
+        if (message.type === 'request') {
+          listener(message.requestId);
+        }
+      },
+    ),
+  acknowledgeFlush: (requestId: number, success: boolean) => {
+    const message = ipcContracts['notes:flush-request'].event.parse({
+      type: 'ack',
+      requestId,
+      success,
+    });
+    ipcRenderer.send('notes:flush-request', message);
+  },
 });
 
 const ipcEventSource: EventSubscriptionPort = {

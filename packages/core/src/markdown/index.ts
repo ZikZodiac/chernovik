@@ -1,3 +1,4 @@
+export { NOTE_CONTENT_TYPE } from '../note-doc.js';
 export type { Text as YText } from 'yjs';
 export { extractMetadata } from './metadata.js';
 export type { NoteMetadata } from './metadata.js';

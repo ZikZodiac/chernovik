@@ -332,7 +332,7 @@ test('switches token themes and runs with nonce CSP without external requests', 
         .getPropertyValue('--chernovik-text-primary')
         .trim();
       probe.style.backgroundColor = style
-        .getPropertyValue('--chernovik-bg-canvas')
+        .getPropertyValue('--chernovik-bg-editor')
         .trim();
       document.body.append(probe);
       const expected = getComputedStyle(probe);

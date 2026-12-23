@@ -860,11 +860,6 @@ samp {
   cursor: not-allowed;
 }
 
-.editor-panel > .editor-placeholder {
-  flex: 1 1 auto;
-  padding: var(--chernovik-space-4);
-}
-
 .kit-menu-icon-trigger {
   width: var(--chernovik-space-8);
   min-width: var(--chernovik-space-8);
@@ -874,20 +869,74 @@ samp {
   justify-content: center;
 }
 
-.editor-placeholder {
-  width: 100%;
-  min-width: 0;
+.editor-body {
+  display: flex;
   min-height: 0;
-  resize: none;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--chernovik-text-primary);
-  font: inherit;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  padding-inline: var(--chernovik-space-4);
 }
 
-.editor-placeholder::placeholder {
+.editor-info-banner {
+  display: flex;
+  width: min(100%, var(--chernovik-editor-content-max-width));
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--chernovik-space-3);
+  margin: var(--chernovik-space-3) auto;
+  padding: var(--chernovik-space-2) var(--chernovik-space-3);
+  border-radius: var(--chernovik-radius-sm);
+  background: var(--chernovik-info-muted);
+  color: var(--chernovik-info);
+  font-size: var(--chernovik-type-body-small-size);
+}
+
+.editor-document-shell {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.editor-content-column {
+  width: min(100%, var(--chernovik-editor-content-max-width));
+  min-height: 0;
+  height: 100%;
+}
+
+.editor-content-column[data-active='false'] {
+  visibility: hidden;
+}
+
+.editor-document {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.editor-empty-state,
+.editor-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--chernovik-space-3);
+  margin: 0;
   color: var(--chernovik-text-secondary-strong);
+  font-size: var(--chernovik-type-body-size);
+}
+
+.editor-empty-state {
+  flex-direction: column;
+}
+
+.chernovik-editor.cm-editor:focus-visible {
+  outline: var(--chernovik-stroke-hairline) solid
+    var(--chernovik-accent-primary);
 }
 
 .theme-control {

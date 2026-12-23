@@ -217,6 +217,12 @@ importers:
       '@chernovik/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@chernovik/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
+      yjs:
+        specifier: 13.6.27
+        version: 13.6.27
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -323,7 +329,7 @@ importers:
         version: 1.66.1
       vite:
         specifier: 8.4.4
-        version: 8.4.4
+        version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
 
   packages/editor-host:
     dependencies:
@@ -339,7 +345,7 @@ importers:
     devDependencies:
       vite:
         specifier: 8.4.4
-        version: 8.4.4
+        version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
 
   packages/tokens: {}
 
@@ -4967,17 +4973,6 @@ snapshots:
       '@types/node': 24.19.5
       fsevents: 2.3.3
       jiti: 2.7.0
-      napi-windows-process-start-time: 0.1.0
-
-  vite@8.4.4:
-    dependencies:
-      lightningcss: 1.33.0
-      picomatch: 4.0.7
-      postcss: 8.5.35
-      rolldown: 1.5.1
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
   vitest@5.1.2(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)):

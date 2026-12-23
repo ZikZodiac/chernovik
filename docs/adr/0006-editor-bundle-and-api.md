@@ -22,10 +22,13 @@ extensions, `markdownParser`, `isProtected`, `extractMetadata` и тип `YText`
 
 Публичный API `createEditor(parent, options)` принимает `Y.Text` и отдаёт
 `EditorHandle`; события не содержат текст заметки. Все редактирования проходят
-через y-codemirror. Для undo используется `Y.UndoManager` с пустым начальным
-`trackedOrigins`; плагин y-codemirror добавляет origin локальной синхронизации,
-а удалённые обновления не попадают в локальную историю. `yjs`, `@lezer/common`
-и `@lezer/markdown` закреплены pnpm overrides на версиях `core`. `yjs`
+через y-codemirror. `options.readOnly` задаёт начальный режим, а
+`EditorHandle.setReadOnly()` переключает его через CodeMirror `Compartment`,
+не пересоздавая документ или view. Для undo используется `Y.UndoManager` с
+пустым начальным `trackedOrigins`; плагин y-codemirror добавляет origin
+локальной синхронизации, а удалённые обновления не попадают в локальную
+историю. `yjs`, `@lezer/common` и `@lezer/markdown` закреплены pnpm overrides
+на версиях `core`. `yjs`
 externalized из IIFE как глобальный `Y`: приложение выставляет namespace того же
 Yjs runtime, которым создан переданный `Y.Text`, до загрузки бандла. Это
 необходимо, чтобы UndoManager и относительные позиции работали на документах

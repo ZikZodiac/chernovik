@@ -84,6 +84,10 @@ describe('Desktop App', () => {
             ok: true,
             data: { listView },
           })),
+        createNote: vi.fn<DesktopApi['createNote']>().mockResolvedValue({
+          ok: false,
+          error: { code: 'STORAGE_ERROR', message: 'Unable to create note.' },
+        }),
         listNotes: vi.fn<DesktopApi['listNotes']>().mockResolvedValue({
           ok: true,
           data: { notes: [], derivedMetadataPending: false },
@@ -106,6 +110,8 @@ describe('Desktop App', () => {
         getTagTree: vi.fn().mockResolvedValue({ ok: true, data: [] }),
         onThemeChanged: vi.fn(() => () => undefined),
         onLayoutTogglePanel: vi.fn(() => () => undefined),
+        onFlushRequested: vi.fn(() => () => undefined),
+        acknowledgeFlush: vi.fn(),
       } satisfies DesktopApi,
     });
   });
@@ -130,6 +136,29 @@ describe('Desktop App', () => {
           .getAttribute('aria-pressed'),
       ).toBe('false');
     });
+  });
+
+  it('shows an explicit empty editor state without a textarea', () => {
+    render(<App />);
+
+    expect(
+      screen.getByText('Выберите заметку или создайте новую'),
+    ).toBeTruthy();
+    expect(document.querySelector('.editor-empty-state button')).not.toBeNull();
+    expect(document.querySelector('textarea')).toBeNull();
+  });
+
+  it('routes Ctrl+N through the note creation action', async () => {
+    render(<App />);
+
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+
+    await waitFor(() => {
+      expect(window.chernovik.createNote).toHaveBeenCalledOnce();
+    });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Не удалось создать заметку.',
+    );
   });
 
   it('opens the header search with shortcuts and returns focus after Escape', async () => {

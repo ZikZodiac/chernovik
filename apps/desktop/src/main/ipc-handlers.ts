@@ -1,4 +1,10 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import type { z } from 'zod';
 
 import { strings } from '../shared/strings.js';
@@ -32,8 +38,10 @@ const requestOrigin =
 
 type RequestChannel = Exclude<
   keyof typeof ipcContracts,
-  'theme:changed' | 'layout:toggle-panel'
+  'theme:changed' | 'layout:toggle-panel' | 'notes:flush-request'
 >;
+let nextFlushRequestId = 0;
+const pendingFlushRequests = new Map<number, (success: boolean) => void>();
 
 export function registerIpcHandlers(
   settingsStore: SettingsStore,
@@ -41,6 +49,7 @@ export function registerIpcHandlers(
   applyTheme: (theme: ThemePreference) => void,
   storageWorker: StorageWorkerClient,
 ): void {
+  ipcMain.on('notes:flush-request', handleFlushAcknowledgement);
   registerHandler(
     'app:getInfo',
     ipcContracts['app:getInfo'].request,
@@ -172,6 +181,61 @@ export function registerIpcHandlers(
   }
 }
 
+export function requestRendererFlush(
+  window: BrowserWindow,
+  timeoutMs = 3000,
+): Promise<boolean> {
+  if (window.isDestroyed() || !isTrustedWindow(window)) {
+    return Promise.resolve(false);
+  }
+  const requestId = ++nextFlushRequestId;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pendingFlushRequests.delete(requestId);
+      resolve(false);
+    }, timeoutMs);
+    timeout.unref();
+    pendingFlushRequests.set(requestId, (success) => {
+      clearTimeout(timeout);
+      resolve(success);
+    });
+    try {
+      window.webContents.send('notes:flush-request', {
+        type: 'request',
+        requestId,
+      });
+    } catch (error) {
+      clearTimeout(timeout);
+      pendingFlushRequests.delete(requestId);
+      reject(error);
+    }
+  });
+}
+
+function handleFlushAcknowledgement(
+  event: IpcMainEvent,
+  untrustedMessage: unknown,
+): void {
+  if (!isTrustedFrame(event)) {
+    console.error(
+      'Refused a note flush acknowledgement from an untrusted frame.',
+    );
+    return;
+  }
+  const message =
+    ipcContracts['notes:flush-request'].event.safeParse(untrustedMessage);
+  if (!message.success || message.data.type !== 'ack') {
+    console.error('Refused an invalid note flush acknowledgement.');
+    return;
+  }
+  const resolveRequest = pendingFlushRequests.get(message.data.requestId);
+  if (!resolveRequest) {
+    return;
+  }
+  pendingFlushRequests.delete(message.data.requestId);
+  resolveRequest(message.data.success);
+}
+
 export function emitThemeChanged(theme: EffectiveTheme): void {
   const parsedTheme = effectiveThemeSchema.safeParse(theme);
   if (!parsedTheme.success) {
@@ -248,7 +312,9 @@ function registerStorageHandler(
   );
 }
 
-function isTrustedFrame(event: IpcMainInvokeEvent): boolean {
+function isTrustedFrame(
+  event: Pick<IpcMainInvokeEvent | IpcMainEvent, 'sender' | 'senderFrame'>,
+): boolean {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) {
     return false;
   }
