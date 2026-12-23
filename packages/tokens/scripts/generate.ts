@@ -25,6 +25,7 @@ type Tokens = {
   font: Record<string, string>;
   type: Record<string, TypeStyle>;
   icon: Record<string, number>;
+  stroke: Record<string, number>;
   motion: Record<string, number | string>;
   shadow: Record<string, ColorPair>;
 };
@@ -57,6 +58,7 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     'font',
     'type',
     'icon',
+    'stroke',
     'motion',
     'shadow',
   ]) {
@@ -81,7 +83,7 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     }
   }
 
-  for (const section of ['space', 'radius', 'icon'] as const) {
+  for (const section of ['space', 'radius', 'icon', 'stroke'] as const) {
     const values = value[section];
     if (!isRecord(values)) {
       throw new Error(`tokens.json section "${section}" must be an object`);
@@ -198,6 +200,9 @@ function cssArtifacts(tokens: Tokens): string {
     ...Object.entries(tokens.icon).map(
       ([name, value]) => `  --chernovik-icon-${name}: ${value}px;`,
     ),
+    ...Object.entries(tokens.stroke).map(
+      ([name, value]) => `  --chernovik-stroke-${name}: ${value}px;`,
+    ),
     ...Object.entries(tokens.motion)
       .filter(
         (entry): entry is [string, number] => typeof entry[1] === 'number',
@@ -296,6 +301,12 @@ ${spacing}
 
 object ChernovikRadius {
 ${radius}
+}
+
+object ChernovikStroke {
+${Object.entries(tokens.stroke)
+  .map(([name, value]) => `    val ${kebabToPascal(name)} = ${value}.dp`)
+  .join('\n')}
 }
 
 object ChernovikType {
@@ -435,6 +446,7 @@ export function contrastRatioPrecise(first: string, second: string): number {
 
 export function contrastRows(tokens: Tokens): ContrastRow[] {
   const backgrounds = ['bg-canvas', 'bg-surface', 'bg-subtle', 'accent-muted'];
+  const columnBackgrounds = ['bg-navigation', 'bg-list', 'bg-editor'];
   const rows: ContrastRow[] = [];
   for (const theme of ['light', 'dark'] as const) {
     for (const [foregrounds, threshold] of [
@@ -464,6 +476,73 @@ export function contrastRows(tokens: Tokens): ContrastRow[] {
           });
         }
       }
+    }
+    for (const foreground of [
+      'text-primary',
+      'text-secondary',
+      'text-secondary-strong',
+      'accent-primary-text',
+      'accent-hover-text',
+    ]) {
+      for (const background of columnBackgrounds) {
+        rows.push({
+          theme,
+          foreground,
+          background,
+          ratio: contrastRatio(
+            tokens.color[foreground]![theme],
+            tokens.color[background]![theme],
+          ),
+          threshold: 4.5,
+          interfaceThreshold: 3,
+        });
+      }
+    }
+    for (const [foreground, background] of [
+      ['text-primary', 'nav-item-selected'],
+      ['text-primary', 'card-hover'],
+      ['text-primary', 'card-pressed'],
+      ['text-secondary-strong', 'card-hover'],
+    ]) {
+      rows.push({
+        theme,
+        foreground: foreground ?? '',
+        background: background ?? '',
+        ratio: contrastRatio(
+          tokens.color[foreground ?? '']![theme],
+          tokens.color[background ?? '']![theme],
+        ),
+        threshold: 4.5,
+        interfaceThreshold: 3,
+      });
+    }
+    for (const foreground of ['accent-primary', 'accent-hover']) {
+      for (const background of columnBackgrounds) {
+        rows.push({
+          theme,
+          foreground,
+          background,
+          ratio: contrastRatio(
+            tokens.color[foreground]![theme],
+            tokens.color[background]![theme],
+          ),
+          threshold: 3,
+          interfaceThreshold: 3,
+        });
+      }
+    }
+    for (const background of ['nav-item-selected', 'card-pressed']) {
+      rows.push({
+        theme,
+        foreground: 'accent-primary-text',
+        background,
+        ratio: contrastRatio(
+          tokens.color['accent-primary-text']![theme],
+          tokens.color[background]![theme],
+        ),
+        threshold: 3,
+        interfaceThreshold: 3,
+      });
     }
     for (const background of [
       'accent-solid',

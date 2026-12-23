@@ -142,12 +142,12 @@ describe('SettingsStore', () => {
 
     expect(store.get().layout).toEqual({
       ...defaultLayout,
-      navigationWidth: 250,
+      navigationWidth: 360,
       listWidth: 280,
     });
     expect(JSON.parse(readFileSync(settingsPath, 'utf8')).layout).toEqual({
       ...defaultLayout,
-      navigationWidth: 250,
+      navigationWidth: 360,
       listWidth: 280,
     });
   });
@@ -188,7 +188,7 @@ describe('SettingsStore', () => {
       theme: 'dark',
       layout: {
         ...defaultLayout,
-        navigationWidth: 250,
+        navigationWidth: 360,
         listVisible: false,
       },
       navigation: defaultNavigationSettings,

@@ -126,23 +126,32 @@ describe('Desktop App', () => {
     });
   });
 
-  it('focuses search with slash and Ctrl+K, then Escape clears and returns focus', async () => {
+  it('opens the header search with shortcuts and returns focus after Escape', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const search = screen.getByRole('searchbox', { name: 'Поиск' });
     await user.keyboard('/');
+    const search = await screen.findByRole('searchbox', { name: 'Поиск' });
     expect(document.activeElement).toBe(search);
 
     await user.type(search, 'черновик');
     await user.keyboard('{Escape}');
     expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    await user.keyboard('{Escape}');
+    expect(
+      screen
+        .getByRole('button', { name: 'Поиск' })
+        .getAttribute('aria-expanded'),
+    ).toBe('false');
     expect(document.activeElement).toBe(
-      screen.getByRole('textbox', { name: 'Текст заметки' }),
+      screen.getByRole('button', { name: 'Поиск' }),
     );
 
     await user.keyboard('{Control>}k{/Control}');
-    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).toBe(
+      await screen.findByRole('searchbox', { name: 'Поиск' }),
+    );
   });
 
   it('omits the navigation landmark on the first render when initially hidden', () => {
@@ -177,18 +186,25 @@ describe('Desktop App', () => {
     render(<App />);
 
     expect(screen.queryByTestId('component-catalog')).toBeNull();
-    expect(screen.getByRole('banner', { name: 'Черновик' })).toBeDefined();
+    expect(document.querySelector('.editor-header')).not.toBeNull();
   });
 
-  it('shows a catalog link only in development', () => {
+  it('does not render a visible catalog link in development', () => {
     vi.stubEnv('DEV', true);
 
     render(<App />);
 
     expect(
-      screen
-        .getByRole('link', { name: 'Каталог компонентов' })
-        .getAttribute('href'),
-    ).toBe('?catalog=1');
+      screen.queryByRole('link', { name: 'Каталог компонентов' }),
+    ).toBeNull();
+  });
+
+  it('opens the component catalog only through its development query route', () => {
+    window.history.pushState({}, '', '/?catalog=1');
+    vi.stubEnv('DEV', true);
+
+    render(<App />);
+
+    expect(screen.getByTestId('component-catalog')).toBeDefined();
   });
 });

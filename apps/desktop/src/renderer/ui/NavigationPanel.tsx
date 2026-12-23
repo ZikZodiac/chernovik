@@ -17,6 +17,7 @@ import {
   ListTodo,
   NotebookText,
   Pin,
+  Settings,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
@@ -24,13 +25,14 @@ import {
 import type { TagTreeNode } from '@chernovik/core';
 import { tokens } from '@chernovik/tokens/tokens';
 import type {
-  AppInfo,
   DesktopNavigationCounts,
   NavigationSettings,
   NavigationView,
+  ThemePreference,
 } from '../../shared/ipc.js';
 import { strings } from '../../shared/strings.js';
 import { Icon } from './Icon.js';
+import { ThemeSwitcher } from './ThemeSwitcher.js';
 import { Tooltip } from './kit/Tooltip.js';
 import { getWindowRange } from './window-range.js';
 
@@ -40,7 +42,9 @@ interface NavigationPanelProps {
   derivedMetadataPending: boolean;
   tagTree: TagTreeNode[];
   tagTreeLoaded: boolean;
-  appInfo: AppInfo | null;
+  theme: ThemePreference;
+  onThemeChange: (theme: ThemePreference) => void;
+  onSettingsClick: () => void;
   onSelect: (view: NavigationView) => void;
   onToggleNotesGroup: () => void;
   onToggleTag: (key: string) => void;
@@ -109,7 +113,9 @@ export function NavigationPanel({
   derivedMetadataPending,
   tagTree,
   tagTreeLoaded,
-  appInfo,
+  theme,
+  onThemeChange,
+  onSettingsClick,
   onSelect,
   onToggleNotesGroup,
   onToggleTag,
@@ -433,11 +439,20 @@ export function NavigationPanel({
           style={{ height: virtualRange.bottomSpacerHeight }}
         />
       </div>
-      {appInfo ? (
-        <p className="app-version" aria-label={strings.appVersionLabel}>
-          {strings.formatAppVersion(appInfo)}
-        </p>
-      ) : null}
+      <footer className="navigation-footer">
+        <button
+          aria-label={strings.settings}
+          className="navigation-settings-button"
+          onClick={onSettingsClick}
+          title={strings.settings}
+          type="button"
+        >
+          <Icon icon={Settings} />
+          <span>{strings.settings}</span>
+        </button>
+        {/* Temporarily placed here; move it to the settings screen later. */}
+        <ThemeSwitcher theme={theme} onThemeChange={onThemeChange} />
+      </footer>
     </nav>
   );
 }

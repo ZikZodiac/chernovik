@@ -12,6 +12,30 @@ export const tokens = {
       "light": "#F0EEE9",
       "dark": "#32322E"
     },
+    "bg-navigation": {
+      "light": "#F6F1EB",
+      "dark": "#1E1D1B"
+    },
+    "bg-list": {
+      "light": "#FBF6EF",
+      "dark": "#1A1917"
+    },
+    "bg-editor": {
+      "light": "#FAF6F1",
+      "dark": "#191916"
+    },
+    "nav-item-selected": {
+      "light": "#F8D3CA",
+      "dark": "#552D2A"
+    },
+    "card-hover": {
+      "light": "#FAECE5",
+      "dark": "#232220"
+    },
+    "card-pressed": {
+      "light": "#F9E2DB",
+      "dark": "#2B2B28"
+    },
     "text-primary": {
       "light": "#242321",
       "dark": "#EAE9E4"
@@ -25,8 +49,8 @@ export const tokens = {
       "dark": "#9C9A92"
     },
     "accent-primary": {
-      "light": "#DE4C4F",
-      "dark": "#E45B5D"
+      "light": "#E54E50",
+      "dark": "#E54E50"
     },
     "accent-primary-text": {
       "light": "#CE262A",
@@ -188,6 +212,10 @@ export const tokens = {
     "navigation": 20,
     "stroke-min": 1.7,
     "stroke-max": 1.8
+  },
+  "stroke": {
+    "hairline": 1,
+    "selection-indicator": 3
   },
   "motion": {
     "hover": 100,

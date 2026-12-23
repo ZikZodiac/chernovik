@@ -1,18 +1,12 @@
-import type { AppInfo, NavigationView } from './ipc.js';
+import type { NavigationView } from './ipc.js';
 
 export const strings = {
   appTitle: 'Черновик',
   shellDescription: 'Локальное пространство для заметок',
-  appVersionLabel: 'Версии приложения',
-  formatAppVersion(info: AppInfo): string {
-    return `Приложение ${info.version} · Electron ${info.electron} · Chromium ${info.chromium} · ${info.platform}`;
-  },
   themeLabel: 'Тема',
   themeSystem: 'Системная',
   themeLight: 'Светлая',
   themeDark: 'Тёмная',
-  appInfoLoading: 'Загрузка версии…',
-  appInfoUnavailable: 'Не удалось получить сведения о приложении.',
   themeUnavailable: 'Не удалось сохранить тему.',
   layoutUnavailable: 'Не удалось сохранить раскладку.',
   windowStateUnavailable: 'Состояние окна ещё не сохранено.',
@@ -142,6 +136,7 @@ export const strings = {
   editorTextLabel: 'Текст заметки',
   skipToContent: 'Перейти к содержимому',
   clearInput: 'Очистить поле',
+  closeSearch: 'Закрыть поиск',
   removeChip(label: string): string {
     return `Удалить ${label}`;
   },
@@ -149,7 +144,6 @@ export const strings = {
   dismissNotification: 'Закрыть уведомление',
   notifications: 'Уведомления',
   catalogTitle: 'Каталог компонентов',
-  openComponentCatalog: 'Каталог компонентов',
   catalogDescription:
     'Проверка компонентов интерфейса в светлой и тёмной темах.',
   catalogBack: 'К рабочему пространству',
