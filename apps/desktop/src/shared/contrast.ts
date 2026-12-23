@@ -66,6 +66,17 @@ const pairSpecs: PairSpec[] = [
     background: background ?? '',
     threshold: 4.5,
   })),
+  ...[
+    'bg-list',
+    'card-hover',
+    'card-pressed',
+    'bg-editor',
+    'search-highlight-bg',
+  ].map((background) => ({
+    foreground: 'search-highlight-text',
+    background,
+    threshold: 4.5,
+  })),
   ...backgroundTokens.map((background) => ({
     foreground: 'text-primary',
     background,

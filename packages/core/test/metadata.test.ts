@@ -5,6 +5,11 @@ import {
   foldForSearch,
   normalizeKey,
 } from '../src/markdown/metadata.js';
+import {
+  findFirstSearchMatchRange,
+  findSearchMatchRanges,
+  tokenizeSearchQuery,
+} from '../src/markdown/search.js';
 
 describe('Markdown metadata', () => {
   it('normalizes keys without folding ё and folds only for search', () => {
@@ -12,6 +17,49 @@ describe('Markdown metadata', () => {
     expect(normalizeKey('a\u0085b\u00a0c')).toBe('a b c');
     expect(normalizeKey('Ёж')).not.toBe(normalizeKey('Еж'));
     expect(foldForSearch('Ёлка и ёж')).toBe('Елка и еж');
+  });
+
+  it('normalizes search text like FTS5 for case, ё, й, accents, and digits', () => {
+    for (const [indexedText, query] of [
+      ['ЁЖ', 'еж'],
+      ['Йод', 'йод'],
+      ['CAFÉ', 'cafe'],
+      ['План 2026', 'ПЛАН-2026'],
+    ]) {
+      expect(tokenizeSearchQuery(indexedText)).toEqual(
+        tokenizeSearchQuery(query),
+      );
+    }
+    expect(tokenizeSearchQuery('#Работа-2026')).toEqual(['работа', '2026']);
+    expect(tokenizeSearchQuery('йод')).not.toEqual(tokenizeSearchQuery('иод'));
+  });
+
+  it('maps normalized prefix matches back to original UTF-16 ranges', () => {
+    const text = '😀 Ёлка, Cafe\u0301, Йод';
+
+    expect(findSearchMatchRanges(text, ['ел', 'cafe', 'йод'])).toEqual([
+      { from: 3, to: 5 },
+      { from: 9, to: 14 },
+      { from: 16, to: 19 },
+    ]);
+    expect(findSearchMatchRanges(text, ['caf'])).toEqual([{ from: 9, to: 12 }]);
+    expect(findSearchMatchRanges('магазин', ['мага'])).toEqual([
+      { from: 0, to: 4 },
+    ]);
+    expect(findSearchMatchRanges('магазин', ['ма', 'мага'])).toEqual([
+      { from: 0, to: 4 },
+    ]);
+    expect(findSearchMatchRanges(text, ['ёл'], false)).toEqual([]);
+  });
+
+  it('finds the first normalized range without including a trailing long tail', () => {
+    const text = '😀 Ёлка, Cafe\u0301, Йод' + 'x'.repeat(130_000);
+
+    expect(findFirstSearchMatchRange(text, ['ел'])).toEqual({
+      from: 3,
+      to: 7,
+    });
+    expect(findFirstSearchMatchRange(text, ['missing'])).toBeUndefined();
   });
 
   it('extracts the first H1, leaves preceding text in the excerpt, and folds FTS text', () => {

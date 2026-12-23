@@ -39,4 +39,28 @@ describe('editor read-only state', () => {
     expect(content.getAttribute('contenteditable')).toBe('true');
     parent.remove();
   });
+
+  it('adds and clears search marks without changing Yjs text or undo state', () => {
+    const parent = document.createElement('div');
+    document.body.append(parent);
+    doc = new Y.Doc();
+    const ytext = doc.getText('content');
+    ytext.insert(0, '#работа [[работа]]');
+    const before = ytext.toString();
+    editor = createEditor(parent, { ytext, theme: 'light' });
+
+    editor.setSearchHighlights(['работа']);
+    expect(
+      parent.querySelectorAll('.cm-chernovik-search-highlight'),
+    ).toHaveLength(2);
+    expect(ytext.toString()).toBe(before);
+    editor.execCommand('undo');
+    expect(ytext.toString()).toBe(before);
+
+    editor.setSearchHighlights(null);
+    expect(
+      parent.querySelectorAll('.cm-chernovik-search-highlight'),
+    ).toHaveLength(0);
+    parent.remove();
+  });
 });

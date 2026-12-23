@@ -16,6 +16,8 @@
   --chernovik-accent-hover: #C94145;
   --chernovik-accent-hover-text: #C3373C;
   --chernovik-accent-muted: #FBE8E5;
+  --chernovik-search-highlight-bg: #FFE4A3;
+  --chernovik-search-highlight-text: #242321;
   --chernovik-accent-solid: #C94145;
   --chernovik-accent-solid-hover: #B53A3E;
   --chernovik-accent-solid-pressed: #A93337;
@@ -123,6 +125,8 @@
   --chernovik-accent-hover: #F06B6D;
   --chernovik-accent-hover-text: #F17375;
   --chernovik-accent-muted: #4A2A29;
+  --chernovik-search-highlight-bg: #5A4425;
+  --chernovik-search-highlight-text: #EAE9E4;
   --chernovik-accent-solid: #C94145;
   --chernovik-accent-solid-hover: #B53A3E;
   --chernovik-accent-solid-pressed: #A93337;
@@ -159,6 +163,8 @@
     --chernovik-accent-hover: #F06B6D;
     --chernovik-accent-hover-text: #F17375;
     --chernovik-accent-muted: #4A2A29;
+    --chernovik-search-highlight-bg: #5A4425;
+    --chernovik-search-highlight-text: #EAE9E4;
     --chernovik-accent-solid: #C94145;
     --chernovik-accent-solid-hover: #B53A3E;
     --chernovik-accent-solid-pressed: #A93337;

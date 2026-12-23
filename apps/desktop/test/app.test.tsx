@@ -92,6 +92,10 @@ describe('Desktop App', () => {
           ok: true,
           data: { notes: [], derivedMetadataPending: false },
         }),
+        searchNotes: vi.fn<DesktopApi['searchNotes']>().mockResolvedValue({
+          ok: true,
+          data: { results: [] },
+        }),
         getNavigationCounts: vi.fn().mockResolvedValue({
           ok: true,
           data: {
@@ -159,6 +163,64 @@ describe('Desktop App', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'Не удалось создать заметку.',
     );
+  });
+
+  it('searches the current section with Ctrl+F and the whole library with Ctrl+Shift+F', async () => {
+    const archiveNavigation = {
+      ...defaultNavigationSettings,
+      selected: 'archive' as const,
+    };
+    Object.defineProperty(window, 'chernovik', {
+      configurable: true,
+      value: {
+        ...window.chernovik,
+        initialNavigation: {
+          ...defaultNavigationStartup,
+          selected: 'archive' as const,
+        },
+        getNavigation: vi.fn().mockResolvedValue({
+          ok: true,
+          data: { navigation: archiveNavigation },
+        }),
+      } satisfies DesktopApi,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Архив' });
+
+    fireEvent.keyDown(window, {
+      key: 'а',
+      code: 'KeyF',
+      ctrlKey: true,
+    });
+    const search = await screen.findByRole('searchbox', { name: 'Поиск' });
+    expect(search.getAttribute('placeholder')).toBe('Поиск в «Архив»');
+    await user.type(search, 'запрос');
+    await waitFor(() => {
+      expect(window.chernovik.searchNotes).toHaveBeenCalledWith({
+        query: 'запрос',
+        filter: 'archive',
+        limit: 200,
+        prefix: true,
+      });
+    });
+
+    fireEvent.keyDown(window, {
+      key: 'а',
+      code: 'KeyF',
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    await screen.findByRole('heading', { name: 'Все заметки' });
+    expect(search.getAttribute('placeholder')).toBe('Поиск по всей библиотеке');
+    await waitFor(() => {
+      expect(window.chernovik.searchNotes).toHaveBeenLastCalledWith({
+        query: 'запрос',
+        filter: 'all',
+        limit: 200,
+        prefix: true,
+      });
+    });
   });
 
   it('opens the header search with shortcuts and returns focus after Escape', async () => {

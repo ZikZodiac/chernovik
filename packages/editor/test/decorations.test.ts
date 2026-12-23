@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { extractMetadata } from '@chernovik/core/markdown';
 import {
+  findSearchMatchRanges,
+  tokenizeSearchQuery,
+} from '@chernovik/core/markdown';
+import {
+  collectSearchHighlightRanges,
   collectEditorDecorationRanges,
   collectSemanticDecorationRanges,
 } from '../src/decorations.js';
@@ -82,4 +87,69 @@ describe('editor semantic decorations', () => {
       'cm-chernovik-horizontal-rule',
     );
   });
+
+  it('limits search marks to visible ranges and clears them for null terms', () => {
+    const text = '#работа [[работа]]\nЙод и Café\u0301';
+    const ranges = collectSearchHighlightRanges(
+      text,
+      [{ from: 0, to: 10 }],
+      ['работа'],
+    );
+
+    expect(ranges).toEqual([
+      {
+        className: 'cm-chernovik-search-highlight',
+        from: 1,
+        to: 7,
+      },
+    ]);
+    expect(
+      collectSearchHighlightRanges(text, [{ from: 0, to: text.length }], null),
+    ).toEqual([]);
+  });
+
+  it('highlights only the matching prefix in a visible word', () => {
+    expect(
+      collectSearchHighlightRanges('магазин', [{ from: 0, to: 7 }], ['мага']),
+    ).toEqual([
+      {
+        className: 'cm-chernovik-search-highlight',
+        from: 0,
+        to: 4,
+      },
+    ]);
+  });
+
+  it('keeps incremental visible-line ranges equal to a full scan on the Markdown corpus', () => {
+    const terms = ['текст', 'работа', 'йод'];
+    for (const fileName of markdownFiles) {
+      const text = readFileSync(join(corpusDirectory, fileName), 'utf8');
+      const visibleRanges = getLineRanges(text);
+      const incremental = collectSearchHighlightRanges(
+        text,
+        visibleRanges,
+        terms,
+      );
+      const complete = findSearchMatchRanges(text, terms).map((range) => ({
+        className: 'cm-chernovik-search-highlight',
+        ...range,
+      }));
+
+      expect(incremental, fileName).toEqual(complete);
+    }
+    expect(tokenizeSearchQuery('ЙОД')).toEqual(['йод']);
+  });
 });
+
+function getLineRanges(text: string): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = [];
+  let from = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '\n') {
+      ranges.push({ from, to: index });
+      from = index + 1;
+    }
+  }
+  ranges.push({ from, to: text.length });
+  return ranges;
+}

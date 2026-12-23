@@ -1,6 +1,9 @@
 import * as Y from 'yjs';
-import type { YText } from '@chernovik/core/markdown';
-import { NOTE_CONTENT_TYPE } from '@chernovik/core/markdown';
+import {
+  findFirstSearchMatchRange,
+  NOTE_CONTENT_TYPE,
+  type YText,
+} from '@chernovik/core/markdown';
 
 import type { EffectiveTheme, IpcResult } from '../shared/ipc.js';
 
@@ -15,7 +18,9 @@ export interface NoteSessionEditor {
   destroy(): void;
   focus(): void;
   setReadOnly(readOnly: boolean): void;
+  setSearchHighlights(terms: readonly string[] | null): void;
   setTheme(theme: EffectiveTheme): void;
+  scrollToPosition(offset: number): void;
 }
 
 export interface NoteSessionApi {
@@ -107,6 +112,17 @@ export class NoteSession {
 
   setReadOnly(readOnly: boolean): void {
     this.editor.setReadOnly(readOnly);
+  }
+
+  setSearchHighlights(terms: readonly string[] | null): void {
+    this.editor.setSearchHighlights(terms);
+  }
+
+  scrollToFirstSearchMatch(terms: readonly string[]): void {
+    const match = findFirstSearchMatchRange(this.text.toString(), terms);
+    if (match) {
+      this.editor.scrollToPosition(match.from);
+    }
   }
 
   focus(): void {
@@ -341,6 +357,14 @@ export class NoteSessionController {
 
   setReadOnly(readOnly: boolean): void {
     this.session?.setReadOnly(readOnly);
+  }
+
+  setSearchHighlights(terms: readonly string[] | null): void {
+    this.session?.setSearchHighlights(terms);
+  }
+
+  scrollToFirstSearchMatch(terms: readonly string[]): void {
+    this.session?.scrollToFirstSearchMatch(terms);
   }
 
   focus(): void {

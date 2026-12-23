@@ -35,7 +35,7 @@ import type {
   NoteSortOrder,
   TagTreeNode,
 } from '@chernovik/core';
-import type { NavigationView } from '../../shared/ipc.js';
+import type { DesktopSearchResult, NavigationView } from '../../shared/ipc.js';
 import { strings } from '../../shared/strings.js';
 import {
   formatNoteDate,
@@ -48,6 +48,7 @@ import {
   type DesktopListNote,
 } from './useNoteListState.js';
 import { getWindowRange } from './window-range.js';
+import { renderSearchSnippet, renderSearchTitle } from './search-render.js';
 import { Button } from './kit/Button.js';
 import { Dialog } from './kit/Dialog.js';
 import { Icon } from './Icon.js';
@@ -80,15 +81,25 @@ interface NoteListPanelProps {
   onNewNote: () => void;
   searchOpen: boolean;
   searchText: string;
+  searchActive: boolean;
+  searchAllLibrary: boolean;
+  searchLoading: boolean;
+  searchError: boolean;
+  searchResults: readonly DesktopSearchResult[];
+  searchTerms: readonly string[];
+  searchInputFocusRef: MutableRefObject<(() => void) | null>;
   onSearchOpenChange: (open: boolean) => void;
   onSearchTextChange: (text: string) => void;
   onAction: (
     id: string,
     action: NoteAction,
     refreshWorkspace: () => Promise<void>,
+    fallbackNote?: DesktopListNote,
   ) => Promise<boolean>;
   renderExcerpt?: (note: DesktopListNote) => ReactNode;
 }
+
+type NoteListItem = DesktopListNote | DesktopSearchResult;
 
 export function NoteListPanel({
   view,
@@ -106,6 +117,13 @@ export function NoteListPanel({
   onNewNote,
   searchOpen,
   searchText,
+  searchActive,
+  searchAllLibrary,
+  searchLoading,
+  searchError,
+  searchResults,
+  searchTerms,
+  searchInputFocusRef,
   onSearchOpenChange,
   onSearchTextChange,
   onAction,
@@ -119,7 +137,7 @@ export function NoteListPanel({
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const searchOpenRef = useRef(searchOpen);
   const wasSearchOpen = useRef(searchOpen);
-  const previousView = useRef(view);
+  const wasSearchActive = useRef(searchOpen);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusId = useRef<string | null>(null);
   const [headerContentHidden, setHeaderContentHidden] = useState(false);
@@ -127,21 +145,22 @@ export function NoteListPanel({
   const [restoreSearchFocus, setRestoreSearchFocus] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const items: readonly NoteListItem[] = searchActive
+    ? searchResults
+    : dataSource.notes;
 
   const range = useMemo(
     () =>
       getWindowRange(
         scrollTop,
         viewportHeight,
-        dataSource.notes.length,
+        items.length,
         noteListRowHeight,
         rowOverscan,
       ),
-    [dataSource.notes.length, scrollTop, viewportHeight],
+    [items.length, scrollTop, viewportHeight],
   );
-  const focusedIndex = dataSource.notes.findIndex(
-    (note) => note.id === focusedNoteId,
-  );
+  const focusedIndex = items.findIndex((note) => note.id === focusedNoteId);
   const renderedIndexes = useMemo(() => {
     const indexes = Array.from(
       { length: range.endIndex - range.startIndex },
@@ -165,6 +184,19 @@ export function NoteListPanel({
     }
   }, []);
 
+  const focusSearchInput = useCallback((): void => {
+    searchInputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    searchInputFocusRef.current = focusSearchInput;
+    return () => {
+      if (searchInputFocusRef.current === focusSearchInput) {
+        searchInputFocusRef.current = null;
+      }
+    };
+  }, [focusSearchInput, searchInputFocusRef]);
+
   useLayoutEffect(() => {
     updateViewport();
     if (typeof ResizeObserver === 'undefined' || !listRef.current) {
@@ -183,23 +215,20 @@ export function NoteListPanel({
   }, [sort, view]);
 
   useLayoutEffect(() => {
-    if (
-      focusedNoteId &&
-      !dataSource.notes.some((note) => note.id === focusedNoteId)
-    ) {
+    if (focusedNoteId && !items.some((note) => note.id === focusedNoteId)) {
       setFocusedNoteId(
-        dataSource.notes.find((note) => note.id === selectedNoteId)?.id ??
-          dataSource.notes[0]?.id ??
+        items.find((note) => note.id === selectedNoteId)?.id ??
+          items[0]?.id ??
           null,
       );
-    } else if (!focusedNoteId && dataSource.notes[0]) {
-      setFocusedNoteId(dataSource.notes[0].id);
+    } else if (!focusedNoteId && items[0]) {
+      setFocusedNoteId(items[0].id);
     }
-  }, [dataSource.notes, focusedNoteId, selectedNoteId]);
+  }, [items, focusedNoteId, selectedNoteId]);
 
   const focusIndex = useCallback(
     (index: number): void => {
-      const note = dataSource.notes[index];
+      const note = items[index];
       if (!note) {
         return;
       }
@@ -226,7 +255,7 @@ export function NoteListPanel({
         pendingFocusId.current = note.id;
       }
     },
-    [dataSource.notes, focusedNoteId, onSelectNote],
+    [items, focusedNoteId, onSelectNote],
   );
 
   const focusSelectedNote = useCallback((): void => {
@@ -267,6 +296,7 @@ export function NoteListPanel({
         (element.scrollTop + element.clientHeight) / noteListRowHeight,
       );
       if (
+        !searchActive &&
         dataSource.nextCursor !== undefined &&
         !dataSource.loadingMore &&
         dataSource.notes.length - visibleEnd < 20
@@ -274,7 +304,7 @@ export function NoteListPanel({
         void dataSource.loadMore();
       }
     },
-    [dataSource],
+    [dataSource, searchActive],
   );
 
   searchOpenRef.current = searchOpen;
@@ -323,13 +353,27 @@ export function NoteListPanel({
     }
   };
 
-  useEffect(() => {
-    if (previousView.current !== view) {
-      previousView.current = view;
-      onSearchOpenChange(false);
-      onSearchTextChange('');
+  useLayoutEffect(() => {
+    if (searchActive && listRef.current) {
+      listRef.current.scrollTop = 0;
+      setScrollTop(0);
     }
-  }, [view, onSearchOpenChange, onSearchTextChange]);
+  }, [searchActive, searchText]);
+
+  useLayoutEffect(() => {
+    if (wasSearchActive.current && !searchOpen) {
+      const selectedIndex = dataSource.notes.findIndex(
+        (note) => note.id === selectedNoteId,
+      );
+      if (selectedIndex >= 0 && listRef.current) {
+        const nextScrollTop = selectedIndex * noteListRowHeight;
+        listRef.current.scrollTop = nextScrollTop;
+        setScrollTop(nextScrollTop);
+        setFocusedNoteId(selectedNoteId);
+      }
+    }
+    wasSearchActive.current = searchOpen;
+  }, [dataSource.notes, searchOpen, selectedNoteId]);
 
   const closeSearch = useCallback((): void => {
     onSearchTextChange('');
@@ -352,6 +396,22 @@ export function NoteListPanel({
   const handleSearchKeyDown = (
     event: KeyboardEvent<HTMLInputElement>,
   ): void => {
+    if (event.key === 'ArrowDown') {
+      if (items.length > 0) {
+        event.preventDefault();
+        focusIndex(0);
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      const selected =
+        items.find((note) => note.id === selectedNoteId) ?? items[0];
+      if (selected) {
+        event.preventDefault();
+        onOpenNote(selected.id);
+      }
+      return;
+    }
     if (event.key !== 'Escape') {
       return;
     }
@@ -365,6 +425,11 @@ export function NoteListPanel({
 
   const handleListKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>): void => {
+      if (event.key === 'Escape' && searchActive) {
+        event.preventDefault();
+        searchInputRef.current?.focus({ preventScroll: true });
+        return;
+      }
       const target = event.target;
       if (!(target instanceof HTMLElement)) {
         return;
@@ -373,14 +438,14 @@ export function NoteListPanel({
       if (!id) {
         return;
       }
-      const index = dataSource.notes.findIndex((note) => note.id === id);
+      const index = items.findIndex((note) => note.id === id);
       if (index < 0) {
         return;
       }
       let nextIndex: number | undefined;
       switch (event.key) {
         case 'ArrowDown':
-          nextIndex = Math.min(dataSource.notes.length - 1, index + 1);
+          nextIndex = Math.min(items.length - 1, index + 1);
           break;
         case 'ArrowUp':
           nextIndex = Math.max(0, index - 1);
@@ -389,13 +454,10 @@ export function NoteListPanel({
           nextIndex = 0;
           break;
         case 'End':
-          nextIndex = dataSource.notes.length - 1;
+          nextIndex = items.length - 1;
           break;
         case 'PageDown':
-          nextIndex = Math.min(
-            dataSource.notes.length - 1,
-            index + pageDownRows,
-          );
+          nextIndex = Math.min(items.length - 1, index + pageDownRows);
           break;
         case 'PageUp':
           nextIndex = Math.max(0, index - pageDownRows);
@@ -411,7 +473,10 @@ export function NoteListPanel({
         case 'Delete':
           event.preventDefault();
           if (view !== 'trash') {
-            void onAction(id, 'trash', onRefresh);
+            const note = items[index];
+            if (note) {
+              void onAction(id, 'trash', onRefresh, toDesktopListNote(note));
+            }
           }
           return;
         default:
@@ -435,17 +500,17 @@ export function NoteListPanel({
       }
     },
     [
-      dataSource.notes,
+      items,
       focusIndex,
       onAction,
       onOpenNote,
       onRefresh,
       onSelectNote,
+      searchActive,
       view,
     ],
   );
 
-  const items = dataSource.notes;
   const count = getNoteListCount(view, counts, tagTree);
   const sortItems: MenuItem[] = [
     {
@@ -553,7 +618,12 @@ export function NoteListPanel({
                 onSearchTextChange(event.currentTarget.value)
               }
               onKeyDown={handleSearchKeyDown}
-              placeholder={strings.searchPlaceholder}
+              maxLength={512}
+              placeholder={
+                searchAllLibrary
+                  ? strings.searchLibraryPlaceholder
+                  : strings.searchInPlaceholder(getNoteListLabel(view, tagTree))
+              }
               ref={searchInputRef}
               type="search"
               value={searchText}
@@ -584,11 +654,33 @@ export function NoteListPanel({
       <p className="visually-hidden" id="note-list-shortcut-hint">
         {strings.noteListShortcutHint}
       </p>
-      {dataSource.loading && items.length === 0 ? (
+      {searchActive ? (
+        <p aria-live="polite" className="note-list-search-count" role="status">
+          {searchLoading
+            ? strings.searchLoading
+            : strings.searchCount(searchResults.length)}
+        </p>
+      ) : null}
+      {searchError ? (
+        <p className="note-list-error" role="alert">
+          {strings.searchError}
+        </p>
+      ) : null}
+      {searchActive && searchLoading ? (
+        <p aria-live="polite" className="note-list-status" role="status">
+          {strings.searchLoading}
+        </p>
+      ) : searchActive && searchError ? null : searchActive &&
+        items.length === 0 ? (
+        <div className="note-list-empty" role="status">
+          <p>{strings.searchNoResults(searchText)}</p>
+          <p>{strings.searchNoResultsHint}</p>
+        </div>
+      ) : !searchActive && dataSource.loading && items.length === 0 ? (
         <p aria-live="polite" className="note-list-status" role="status">
           {strings.noteListLoading}
         </p>
-      ) : dataSource.error && items.length === 0 ? (
+      ) : !searchActive && dataSource.error && items.length === 0 ? (
         <p className="note-list-error" role="alert">
           <span>{strings.noteListError}</span>
           <Button
@@ -599,7 +691,7 @@ export function NoteListPanel({
             {strings.noteListRetry}
           </Button>
         </p>
-      ) : items.length === 0 ? (
+      ) : !searchActive && items.length === 0 ? (
         <p className="note-list-empty" role="status">
           {strings.noteListEmpty(view)}
         </p>
@@ -608,7 +700,11 @@ export function NoteListPanel({
           aria-label={strings.notesListPanelLabel}
           aria-describedby="note-list-shortcut-hint"
           aria-multiselectable="false"
-          aria-busy={dataSource.loading || dataSource.loadingMore}
+          aria-busy={
+            searchActive
+              ? searchLoading
+              : dataSource.loading || dataSource.loadingMore
+          }
           className="note-listbox"
           onKeyDown={handleListKeyDown}
           onScroll={handleScroll}
@@ -642,10 +738,13 @@ export function NoteListPanel({
               >
                 <NoteListRow
                   ariaPosition={index + 1}
-                  ariaSetSize={count ?? -1}
+                  ariaSetSize={searchActive ? items.length : (count ?? -1)}
                   focused={note.id === focusedNoteId}
                   note={note}
-                  {...(renderExcerpt === undefined ? {} : { renderExcerpt })}
+                  searchTerms={searchTerms}
+                  {...(renderExcerpt === undefined || searchActive
+                    ? {}
+                    : { renderExcerpt })}
                   selected={note.id === selectedNoteId}
                   sort={sort}
                   view={view}
@@ -653,7 +752,12 @@ export function NoteListPanel({
                     if (action === 'deleteForever') {
                       setDeleteNoteId(note.id);
                     } else {
-                      void onAction(note.id, action, onRefresh);
+                      void onAction(
+                        note.id,
+                        action,
+                        onRefresh,
+                        toDesktopListNote(note),
+                      );
                     }
                   }}
                   onFocus={() => setFocusedNoteId(note.id)}
@@ -670,7 +774,7 @@ export function NoteListPanel({
             className="note-list-spacer"
             style={{ height: range.bottomSpacerHeight }}
           />
-          {dataSource.loadingMore ? (
+          {!searchActive && dataSource.loadingMore ? (
             <p
               aria-live="polite"
               className="note-list-loading-more"
@@ -679,9 +783,14 @@ export function NoteListPanel({
               {strings.noteListLoading}
             </p>
           ) : null}
+          {searchActive && searchResults.length === 200 ? (
+            <p className="note-list-loading-more" role="status">
+              {strings.searchLimitReached}
+            </p>
+          ) : null}
         </div>
       )}
-      {dataSource.error && items.length > 0 ? (
+      {!searchActive && dataSource.error && items.length > 0 ? (
         <p className="note-list-error" role="alert">
           <span>{strings.noteListError}</span>
           <Button
@@ -725,6 +834,7 @@ export function NoteListPanel({
 
 const NoteListRow = memo(function NoteListRow({
   note,
+  searchTerms,
   view,
   sort,
   selected,
@@ -739,7 +849,8 @@ const NoteListRow = memo(function NoteListRow({
   onAction,
   refMap,
 }: {
-  note: DesktopListNote;
+  note: NoteListItem;
+  searchTerms: readonly string[];
   view: NavigationView;
   sort: NoteSortOrder;
   selected: boolean;
@@ -756,6 +867,7 @@ const NoteListRow = memo(function NoteListRow({
 }) {
   const menuRef = useRef<MenuHandle>(null);
   const title = note.title || strings.noteListUntitled;
+  const isSearchResult = 'snippet' in note;
   const menuItems: MenuItem[] =
     view === 'trash'
       ? [
@@ -822,7 +934,9 @@ const NoteListRow = memo(function NoteListRow({
           <span
             className={`note-list-title${note.title ? '' : ' is-untitled'}`}
           >
-            {title}
+            {isSearchResult && note.title
+              ? renderSearchTitle(note.title, searchTerms)
+              : title}
           </span>
           <span className="note-list-indicators">
             {note.isPinned ? (
@@ -833,9 +947,11 @@ const NoteListRow = memo(function NoteListRow({
           </span>
         </span>
         <span className="note-list-excerpt">
-          {renderExcerpt
-            ? renderExcerpt(note)
-            : note.excerpt || strings.emptyExcerpt}
+          {isSearchResult
+            ? renderSearchSnippet(note.snippet, searchTerms)
+            : renderExcerpt
+              ? renderExcerpt(note)
+              : note.excerpt || strings.emptyExcerpt}
         </span>
         <span className="note-list-metadata">
           <time
@@ -870,6 +986,10 @@ const NoteListRow = memo(function NoteListRow({
     </>
   );
 });
+
+function toDesktopListNote(note: NoteListItem): DesktopListNote {
+  return 'tags' in note ? note : { ...note, tags: [] };
+}
 
 function getNoteListIcon(view: NavigationView): LucideIcon {
   if (typeof view !== 'string') {

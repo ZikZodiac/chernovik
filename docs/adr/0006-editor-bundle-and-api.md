@@ -28,9 +28,14 @@ extensions, `markdownParser`, `isProtected`, `extractMetadata` и тип `YText`
 пустым начальным `trackedOrigins`; плагин y-codemirror добавляет origin
 локальной синхронизации, а удалённые обновления не попадают в локальную
 историю. `yjs`, `@lezer/common` и `@lezer/markdown` закреплены pnpm overrides
-на версиях `core`. `yjs`
-externalized из IIFE как глобальный `Y`: приложение выставляет namespace того же
-Yjs runtime, которым создан переданный `Y.Text`, до загрузки бандла. Это
+на версиях `core`.
+
+Аддитивный `EditorHandle.setSearchHighlights(terms)` отображает совпадения
+только в видимых диапазонах; декорации не меняют документ и undo. Стиль
+подсветки берётся из токенов. Android host может не вызывать этот метод.
+
+`yjs` externalized из IIFE как глобальный `Y`: приложение выставляет namespace
+того же Yjs runtime, которым создан переданный `Y.Text`, до загрузки бандла. Это
 необходимо, чтобы UndoManager и относительные позиции работали на документах
 core без второй несовместимой копии Yjs.
 В Android IIFE должны присутствовать функции создания, разрешения,

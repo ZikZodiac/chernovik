@@ -7,7 +7,11 @@ import { EditorView, keymap } from '@codemirror/view';
 import type { isProtected, YText } from '@chernovik/core/markdown';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { buildCommandEdit } from './commands.js';
-import { semanticDecorationPlugin } from './decorations.js';
+import {
+  searchHighlightPlugin,
+  semanticDecorationPlugin,
+  setSearchHighlights as dispatchSearchHighlights,
+} from './decorations.js';
 import { markdownHighlighting, markdownLanguage } from './language.js';
 import type { CommandName, SelectionInfo } from './types.js';
 
@@ -33,6 +37,7 @@ export interface EditorHandle {
   setTheme(theme: 'light' | 'dark'): void;
   setReadOnly(readOnly: boolean): void;
   scrollToPosition(offset: number): void;
+  setSearchHighlights(terms: readonly string[] | null): void;
   destroy(): void;
 }
 
@@ -93,6 +98,7 @@ export function createEditor(
     keymap.of(keyBindings),
     yCollab(ytext, null, { undoManager }),
     semanticDecorationPlugin,
+    searchHighlightPlugin,
     EditorView.contentAttributes.of({
       autocapitalize: 'sentences',
       autocorrect: 'on',
@@ -173,6 +179,12 @@ export function createEditor(
           },
         ),
       });
+    },
+    setSearchHighlights(terms) {
+      if (destroyed) {
+        return;
+      }
+      dispatchSearchHighlights(view, terms);
     },
     destroy() {
       if (destroyed) {

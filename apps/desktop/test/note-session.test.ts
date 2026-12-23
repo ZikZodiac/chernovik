@@ -191,7 +191,9 @@ describe('NoteSessionController', () => {
           },
           focus: () => undefined,
           setReadOnly: () => undefined,
+          setSearchHighlights: () => undefined,
           setTheme: () => undefined,
+          scrollToPosition: () => undefined,
         };
       },
       onSessionChange: (id) => {
@@ -241,13 +243,19 @@ function fakeEditor(): NoteSessionEditor & {
   destroy: ReturnType<typeof vi.fn<() => void>>;
   focus: ReturnType<typeof vi.fn<() => void>>;
   setReadOnly: ReturnType<typeof vi.fn<(readOnly: boolean) => void>>;
+  setSearchHighlights: ReturnType<
+    typeof vi.fn<(terms: readonly string[] | null) => void>
+  >;
   setTheme: ReturnType<typeof vi.fn<(theme: 'light' | 'dark') => void>>;
+  scrollToPosition: ReturnType<typeof vi.fn<(offset: number) => void>>;
 } {
   return {
     destroy: vi.fn<() => void>(),
     focus: vi.fn<() => void>(),
     setReadOnly: vi.fn<(readOnly: boolean) => void>(),
+    setSearchHighlights: vi.fn<(terms: readonly string[] | null) => void>(),
     setTheme: vi.fn<(theme: 'light' | 'dark') => void>(),
+    scrollToPosition: vi.fn<(offset: number) => void>(),
   };
 }
 
