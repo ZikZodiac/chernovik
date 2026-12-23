@@ -2,10 +2,10 @@
 
 ## Итог
 
-Статус: частично. UI-правки закоммичены в PR #34; локальные тесты не запускались
-по просьбе пользователя. Run 51278272852 прошёл полностью, но обновление отчёта
-вызвало ошибку форматирования, а Desktop E2E завершился тайм-аутом teardown
-после flaky теста. Форматирование исправлено; повторный CI ожидается.
+Статус: проверки пройдены; PR #34 готов к слиянию после проверок финального
+обновления отчёта. Локальные тесты не запускались по просьбе пользователя.
+GitHub Actions run 51279994917 прошёл полностью на коммите `0c15a32`; этот
+документационный коммит требует повторного CI перед слиянием.
 
 ## Что сделано
 
@@ -77,8 +77,10 @@ f2500fc fix(desktop): align workspace headers
 Текущий follow-up diff до этого обновления отчёта:
 
 ```text
-7 files changed, 218 insertions(+), 24 deletions(-)
+7 files changed, 238 insertions(+), 24 deletions(-)
 
+0c15a32 docs(stage-4): format follow-up CI report
+4abf1f8 docs(stage-4): record passing follow-up CI
 eee2170 docs(stage-4): clarify hidden icon CI failure
 b7b2871 test(desktop): ignore hidden header menu icons
 96678f2 docs(stage-4): report icon spacing CI failure
@@ -148,6 +150,9 @@ pnpm --filter @chernovik/desktop e2e
   форматировании этого отчёта; `desktop-e2e` завершился ошибкой teardown timeout
   после одного flaky теста и 16 прошедших тестов. Остальные jobs прошли.
   Форматирование отчёта исправлено; локальные тесты не запускались.
+- GitHub Actions run 51279994917 на коммите `0c15a32`: все восемь jobs прошли,
+  включая `desktop-e2e` (17/17). Перед слиянием запускается повторная проверка
+  последнего документационного коммита.
 
 ## Отклонения и принятые решения
 
