@@ -134,11 +134,12 @@ E2E-снимками при одинаковом размере 1280×800. Ви�
 ## Git и PR
 
 - Ветка: `stage-4/4.3d-token-audit`.
-- `git log --oneline origin/main..HEAD`:
+- Снимок `git log --oneline origin/main..HEAD` перед финальной правкой отчёта:
+  `3eb6662 docs(tokens): finalize audit report`,
   `1effa8b merge(main): integrate 4.3e header polish`,
   `e62a17d docs(tokens): record audit verification`,
   `0a3b88a feat(tokens): enforce token-only styling`.
-- `git diff --stat origin/main...HEAD`: 25 files changed, 1462 insertions(+),
+- Снимок `git diff --stat origin/main...HEAD` на `3eb6662`: 25 files changed, 1469 insertions(+),
   144 deletions(-).
 - GitHub Actions run `51312332918` на интеграционном коммите `1effa8b`:
   все jobs прошли, включая обязательный `ci-ok`.
