@@ -131,6 +131,72 @@ export const tokens = {
     "info-muted": {
       "light": "#E7F2F8",
       "dark": "#263B49"
+    },
+    "tag-red": {
+      "light": "#9E3030",
+      "dark": "#FF8A80"
+    },
+    "tag-orange": {
+      "light": "#9A4A00",
+      "dark": "#FFB66D"
+    },
+    "tag-yellow": {
+      "light": "#805D00",
+      "dark": "#FFE17A"
+    },
+    "tag-green": {
+      "light": "#267442",
+      "dark": "#77D88B"
+    },
+    "tag-blue": {
+      "light": "#285D9B",
+      "dark": "#83B5FF"
+    },
+    "tag-purple": {
+      "light": "#693F9E",
+      "dark": "#C5A0FF"
+    },
+    "tag-pink": {
+      "light": "#A13669",
+      "dark": "#FF98C6"
+    },
+    "tag-teal": {
+      "light": "#176C68",
+      "dark": "#6FD4CA"
+    }
+  },
+  "tagPalette": {
+    "red": {
+      "canonical": "#E55353",
+      "token": "tag-red"
+    },
+    "orange": {
+      "canonical": "#E58A3A",
+      "token": "tag-orange"
+    },
+    "yellow": {
+      "canonical": "#D6B33D",
+      "token": "tag-yellow"
+    },
+    "green": {
+      "canonical": "#58A66C",
+      "token": "tag-green"
+    },
+    "blue": {
+      "canonical": "#5689CC",
+      "token": "tag-blue"
+    },
+    "purple": {
+      "canonical": "#9270C7",
+      "token": "tag-purple"
+    },
+    "pink": {
+      "canonical": "#D86D9B",
+      "token": "tag-pink"
+    },
+    "teal": {
+      "canonical": "#42A79F",
+      "token": "tag-teal"
     }
   },
   "space": {

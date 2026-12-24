@@ -6,8 +6,14 @@ import {
   encodeFullState,
   NoteNotFoundError,
   NoteStore,
+  TagOperationError,
 } from '@chernovik/core';
-import type { NoteFlags, NoteListQuery, SearchOptions } from '@chernovik/core';
+import type {
+  NoteFlags,
+  NoteListQuery,
+  SearchOptions,
+  TagOperation,
+} from '@chernovik/core';
 import { z } from 'zod';
 
 import { strings } from '../shared/strings.js';
@@ -250,6 +256,36 @@ function performOperation(
     case 'tags:tree':
       ipcContracts[channel].request.parse(untrustedRequest);
       return noteStore.getTagTree();
+    case 'tags:preview': {
+      const { operation } =
+        ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.previewTagOperation(operation as TagOperation);
+    }
+    case 'tags:assign': {
+      const { noteIds, tag } =
+        ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.assignTag(noteIds, tag);
+    }
+    case 'tags:rename': {
+      const { from, to } =
+        ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.renameTag(from, to);
+    }
+    case 'tags:move': {
+      const { from, newParent } =
+        ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.moveTag(from, newParent);
+    }
+    case 'tags:delete': {
+      const { tag } = ipcContracts[channel].request.parse(untrustedRequest);
+      return noteStore.deleteTag(tag);
+    }
+    case 'tags:setColor': {
+      const { key, color } =
+        ipcContracts[channel].request.parse(untrustedRequest);
+      noteStore.setTagColor(key, color);
+      return { key, color };
+    }
   }
 }
 
@@ -280,6 +316,15 @@ function getInitializationError(error: unknown): IpcError {
 }
 
 function getOperationError(error: unknown): IpcError {
+  if (error instanceof TagOperationError) {
+    return {
+      code: error.code,
+      message:
+        error.code === 'INVALID_TAG_NAME'
+          ? strings.tagInvalidName
+          : strings.tagCycle,
+    };
+  }
   if (error instanceof NoteNotFoundError) {
     return { code: 'NOTE_NOT_FOUND', message: strings.noteNotFound };
   }

@@ -102,6 +102,12 @@ function createApi(
     getTagTree: vi
       .fn<DesktopApi['getTagTree']>()
       .mockResolvedValue({ ok: true, data: [] }),
+    previewTagOperation: vi.fn<DesktopApi['previewTagOperation']>(),
+    assignTag: vi.fn<DesktopApi['assignTag']>(),
+    renameTag: vi.fn<DesktopApi['renameTag']>(),
+    moveTag: vi.fn<DesktopApi['moveTag']>(),
+    deleteTag: vi.fn<DesktopApi['deleteTag']>(),
+    setTagColor: vi.fn<DesktopApi['setTagColor']>(),
     onThemeChanged: vi.fn(() => () => undefined),
     onLayoutTogglePanel: vi.fn(() => () => undefined),
   };

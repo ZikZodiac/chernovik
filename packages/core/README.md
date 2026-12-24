@@ -79,6 +79,10 @@ savepoint-уровни. `NoteStore` синхронный. Асинхронная
 число текстовых правок и причины пропуска, не записывая изменений. Невозможное
 назначение перечисляется как `NOT_ADDABLE`; неверные имена и циклические пути
 отклоняются `TagOperationError` с кодами `INVALID_TAG_NAME` и `TAG_CYCLE`.
+`store.previewTagOperation(operation)` использует тот же план и возвращает
+количество затронутых и пропущенных заметок, наличие целевой коллизии и число
+вложенных тегов при удалении. Предпросмотр не записывает SQLite или Yjs.
+`moveTag(from, null)` переносит тег в корень, сохраняя сегменты его потомков.
 
 `resolveLink(targetKey)` выбирает заметку с таким `title_key`, исключая
 корзину; при совпадении нескольких заголовков сортирует по `created_at`, затем
@@ -191,6 +195,7 @@ BOM и заменяет `\r\n` на `\n`, оставляя одиночный `\
 | `store.assignTag(ids, tag)`                            | Атомарно назначает тег списку заметок.                                                | `store.assignTag([id], 'проект/работа');`                                                  |
 | `store.renameTag(from, to)`                            | Атомарно переименовывает тег и его потомков.                                          | `store.renameTag('проект', 'архив');`                                                      |
 | `store.moveTag(from, parent)` / `store.deleteTag(tag)` | Перемещает или удаляет тег и связанные текстовые маркеры.                             | `store.moveTag('проект/дом', 'личное');`                                                   |
+| `store.previewTagOperation(operation)`                 | Возвращает количество изменений, пропусков, коллизий и потомков без записи.           | `store.previewTagOperation({ type: 'delete', tag: 'проект' });`                            |
 | `store.findNoteIdsByTag(tag, options)`                 | Находит заметки по тегу с выбором потомков.                                           | `store.findNoteIdsByTag('проект', { includeDescendants: true });`                          |
 | `store.resolveLink(target)` / `store.resolveLinks(id)` | Разрешает wiki-ссылку на заметку или все ссылки заметки.                              | `const target = store.resolveLink('план');`                                                |
 | `store.getUnresolvedLinks()`                           | Перечисляет ссылки без существующей цели.                                             | `const missing = store.getUnresolvedLinks();`                                              |

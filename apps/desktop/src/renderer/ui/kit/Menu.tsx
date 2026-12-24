@@ -26,6 +26,7 @@ interface MenuProps {
   triggerTabIndex?: number;
   onClose?: () => void;
   triggerIcon?: LucideIcon;
+  showTrigger?: boolean;
 }
 
 export interface MenuHandle {
@@ -42,6 +43,7 @@ export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
     onSelect,
     triggerTabIndex,
     triggerIcon,
+    showTrigger = true,
   },
   ref,
 ) {
@@ -177,26 +179,28 @@ export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
       className={`kit-menu-anchor${className ? ` ${className}` : ''}`}
       style={anchorStyle}
     >
-      <Button
-        aria-expanded={open}
-        aria-haspopup="menu"
-        disabled={disabled}
-        onClick={() => (open ? close(false) : show())}
-        ref={trigger}
-        tabIndex={triggerTabIndex}
-        variant="secondary"
-        aria-label={label}
-        className={triggerIcon ? 'kit-menu-icon-trigger' : undefined}
-      >
-        {triggerIcon ? (
-          <Icon icon={triggerIcon} />
-        ) : (
-          <>
-            {label}
-            <Icon icon={ChevronDown} size="small" />
-          </>
-        )}
-      </Button>
+      {showTrigger ? (
+        <Button
+          aria-expanded={open}
+          aria-haspopup="menu"
+          disabled={disabled}
+          onClick={() => (open ? close(false) : show())}
+          ref={trigger}
+          tabIndex={triggerTabIndex}
+          variant="secondary"
+          aria-label={label}
+          className={triggerIcon ? 'kit-menu-icon-trigger' : undefined}
+        >
+          {triggerIcon ? (
+            <Icon icon={triggerIcon} />
+          ) : (
+            <>
+              {label}
+              <Icon icon={ChevronDown} size="small" />
+            </>
+          )}
+        </Button>
+      ) : null}
       <div
         aria-label={label}
         className="kit-menu-surface"

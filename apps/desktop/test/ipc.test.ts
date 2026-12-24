@@ -312,6 +312,49 @@ describe('IPC schemas', () => {
     ).toBe(true);
   });
 
+  it('validates tag operation IPC payloads and explicit limits', () => {
+    const noteIds = Array.from(
+      { length: 200 },
+      (_, index) =>
+        `018f0000-0000-7000-8000-${index.toString().padStart(12, '0')}`,
+    );
+    const assign = ipcContracts['tags:assign'].request;
+    const move = ipcContracts['tags:move'].request;
+    const preview = ipcContracts['tags:preview'].request;
+    const setColor = ipcContracts['tags:setColor'].request;
+
+    expect(assign.safeParse({ noteIds, tag: 'work' }).success).toBe(true);
+    expect(
+      assign.safeParse({ noteIds: [...noteIds, noteIds[0]], tag: 'work' })
+        .success,
+    ).toBe(false);
+    expect(
+      assign.safeParse({ noteIds: [], tag: 'x'.repeat(513) }).success,
+    ).toBe(false);
+    expect(
+      move.safeParse({ from: 'work/notes', newParent: null }).success,
+    ).toBe(true);
+    expect(
+      move.safeParse({ from: 'work', newParent: null, extra: true }).success,
+    ).toBe(false);
+    expect(
+      preview.safeParse({
+        operation: { type: 'assign', noteIds, tag: 'work' },
+      }).success,
+    ).toBe(true);
+    expect(
+      preview.safeParse({
+        operation: { type: 'delete', tag: 'work', extra: true },
+      }).success,
+    ).toBe(false);
+    expect(setColor.safeParse({ key: 'work', color: '#AABBCC' }).success).toBe(
+      true,
+    );
+    expect(setColor.safeParse({ key: 'work', color: 'red' }).success).toBe(
+      false,
+    );
+  });
+
   it('falls back to the system theme for unknown preload arguments', () => {
     expect(
       resolveInitialThemeArguments(

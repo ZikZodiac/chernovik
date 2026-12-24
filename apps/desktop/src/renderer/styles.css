@@ -82,6 +82,18 @@ samp {
   background: var(--chernovik-bg-editor);
 }
 
+.tag-operation-blocker {
+  position: fixed;
+  z-index: var(--chernovik-layer-overlay);
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--chernovik-space-3);
+  background: var(--chernovik-bg-surface);
+  color: var(--chernovik-text-primary);
+}
+
 .skip-link {
   position: absolute;
   z-index: var(--chernovik-layer-overlay);
@@ -237,6 +249,15 @@ samp {
   background: var(--chernovik-accent-muted);
 }
 
+.navigation-treeitem.is-drop-target
+  > .kit-tooltip-anchor
+  > .navigation-tree-row {
+  outline: var(--chernovik-icon-stroke-min) solid
+    var(--chernovik-accent-primary-text);
+  outline-offset: calc(-1 * var(--chernovik-icon-stroke-min));
+  background: var(--chernovik-accent-muted);
+}
+
 .navigation-treeitem[aria-selected='true']
   > .kit-tooltip-anchor
   > .navigation-tree-row {
@@ -321,6 +342,30 @@ samp {
   align-items: center;
   justify-content: center;
   color: var(--chernovik-text-secondary-strong);
+}
+
+.navigation-tag-color-dot {
+  display: inline-flex;
+  width: var(--chernovik-space-4);
+  height: var(--chernovik-space-4);
+  flex: 0 0 var(--chernovik-space-4);
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.navigation-tag-color-dot::before {
+  width: var(--chernovik-space-2);
+  height: var(--chernovik-space-2);
+  border-radius: var(--chernovik-radius-full);
+  background: currentColor;
+  content: '';
+}
+
+.navigation-context-menu {
+  position: absolute;
+  width: 0;
+  height: 0;
 }
 
 .navigation-row-label {

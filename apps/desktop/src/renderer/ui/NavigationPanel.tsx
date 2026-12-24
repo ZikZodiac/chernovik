@@ -34,7 +34,9 @@ import { strings } from '../../shared/strings.js';
 import { Icon } from './Icon.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
 import { Tooltip } from './kit/Tooltip.js';
+import { Menu, type MenuHandle, type MenuItem } from './kit/Menu.js';
 import { getWindowRange } from './window-range.js';
+import { getTagColorStyle } from './tag-colors.js';
 
 interface NavigationPanelProps {
   navigation: NavigationSettings;
@@ -48,7 +50,14 @@ interface NavigationPanelProps {
   onSelect: (view: NavigationView) => void;
   onToggleNotesGroup: () => void;
   onToggleTag: (key: string) => void;
+  onTagAction: (key: string, action: TagRowAction) => void;
+  onDropNote?: ((noteId: string, tagKey: string) => void) | undefined;
+  onDropTag?:
+    | ((sourceDisplayName: string, targetDisplayName: string) => void)
+    | undefined;
 }
+
+export type TagRowAction = 'rename' | 'move' | 'color' | 'delete';
 
 interface TreeRow {
   id: string;
@@ -62,6 +71,7 @@ interface TreeRow {
   tagKey?: string;
   count?: number;
   pending?: boolean;
+  color?: string | null;
   parentId?: string;
   children: TreeRow[];
 }
@@ -119,6 +129,9 @@ export function NavigationPanel({
   onSelect,
   onToggleNotesGroup,
   onToggleTag,
+  onTagAction,
+  onDropNote,
+  onDropTag,
 }: NavigationPanelProps) {
   const tagRows = useMemo(() => buildTagRows(tagTree), [tagTree]);
   const rows = useMemo(
@@ -432,6 +445,9 @@ export function NavigationPanel({
                 focusRow,
                 onSelect,
                 toggleRow,
+                onTagAction,
+                onDropNote,
+                onDropTag,
               })}
             </div>
           );
@@ -496,6 +512,9 @@ function renderNavigationEntry({
   focusRow,
   onSelect,
   toggleRow,
+  onTagAction,
+  onDropNote,
+  onDropTag,
 }: {
   entry: NavigationEntry;
   focusedId: string;
@@ -506,6 +525,11 @@ function renderNavigationEntry({
   focusRow: (id: string) => void;
   onSelect: (view: NavigationView) => void;
   toggleRow: (row: TreeRow) => void;
+  onTagAction: (key: string, action: TagRowAction) => void;
+  onDropNote?: ((noteId: string, tagKey: string) => void) | undefined;
+  onDropTag?:
+    | ((sourceDisplayName: string, targetDisplayName: string) => void)
+    | undefined;
 }) {
   if (entry.kind === 'heading') {
     return (
@@ -538,6 +562,9 @@ function renderNavigationEntry({
       onFocusRow={focusRow}
       onSelect={onSelect}
       onToggle={toggleRow}
+      onTagAction={onTagAction}
+      onDropNote={onDropNote}
+      onDropTag={onDropTag}
       refMap={rowRefs}
       row={entry.row}
       selected={
@@ -558,6 +585,9 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
   onFocusRow,
   onSelect,
   onToggle,
+  onTagAction,
+  onDropNote,
+  onDropTag,
 }: {
   row: TreeRow;
   focused: boolean;
@@ -568,7 +598,14 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
   onFocusRow: (id: string) => void;
   onSelect: (view: NavigationView) => void;
   onToggle: (row: TreeRow) => void;
+  onTagAction: (key: string, action: TagRowAction) => void;
+  onDropNote?: ((noteId: string, tagKey: string) => void) | undefined;
+  onDropTag?:
+    | ((sourceDisplayName: string, targetDisplayName: string) => void)
+    | undefined;
 }) {
+  const menuRef = useRef<MenuHandle>(null);
+  const dragExpandTimer = useRef<number | undefined>(undefined);
   const countLabel =
     row.pending && derivedMetadataPending ? undefined : getCountLabel(row);
   const ariaLabel =
@@ -586,7 +623,96 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
       aria-setsize={row.setSize}
       className="navigation-treeitem"
       data-navigation-id={row.id}
+      draggable={row.tagKey !== undefined}
+      onDragStart={(event) => {
+        if (row.tagKey !== undefined) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('application/x-chernovik-tag', row.label);
+        }
+      }}
+      onDragEnter={(event) => {
+        if (
+          row.tagKey === undefined ||
+          !isTagDropType(event.dataTransfer.types)
+        ) {
+          return;
+        }
+        event.currentTarget.classList.add('is-drop-target');
+        if (
+          !expanded &&
+          row.children.length > 0 &&
+          dragExpandTimer.current === undefined
+        ) {
+          dragExpandTimer.current = window.setTimeout(() => {
+            dragExpandTimer.current = undefined;
+            onToggle(row);
+          }, 600);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          event.currentTarget.classList.remove('is-drop-target');
+          window.clearTimeout(dragExpandTimer.current);
+          dragExpandTimer.current = undefined;
+        }
+      }}
+      onDragOver={(event) => {
+        if (
+          row.tagKey !== undefined &&
+          isTagDropType(event.dataTransfer.types)
+        ) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = event.dataTransfer.types.includes(
+            'application/x-chernovik-tag',
+          )
+            ? 'move'
+            : 'copy';
+        }
+      }}
+      onDrop={(event) => {
+        if (row.tagKey === undefined) {
+          return;
+        }
+        event.preventDefault();
+        event.currentTarget.classList.remove('is-drop-target');
+        window.clearTimeout(dragExpandTimer.current);
+        dragExpandTimer.current = undefined;
+        const sourceDisplayName = event.dataTransfer.getData(
+          'application/x-chernovik-tag',
+        );
+        if (sourceDisplayName) {
+          onDropTag?.(sourceDisplayName, row.label);
+          return;
+        }
+        const noteId = event.dataTransfer.getData(
+          'application/x-chernovik-note-id',
+        );
+        if (noteId) {
+          onDropNote?.(noteId, row.tagKey);
+        }
+      }}
+      onContextMenu={(event) => {
+        if (row.tagKey === undefined) {
+          return;
+        }
+        event.preventDefault();
+        menuRef.current?.open();
+      }}
       onFocus={() => onFocusRow(row.id)}
+      onKeyDown={(event) => {
+        if (
+          row.tagKey !== undefined &&
+          (event.key === 'ContextMenu' ||
+            (event.shiftKey && event.key === 'F10'))
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          menuRef.current?.open();
+        }
+      }}
       ref={(element) => {
         if (element) {
           refMap.set(row.id, element);
@@ -633,9 +759,17 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
           ) : (
             <span aria-hidden="true" className="navigation-disclosure-slot" />
           )}
-          <span className="navigation-row-icon">
-            <Icon icon={row.icon} size="small" />
-          </span>
+          {row.tagKey !== undefined && row.color ? (
+            <span
+              aria-hidden="true"
+              className="navigation-tag-color-dot"
+              style={{ color: getTagColorStyle(row.color) }}
+            />
+          ) : (
+            <span className="navigation-row-icon">
+              <Icon icon={row.icon} size="small" />
+            </span>
+          )}
           <span className="navigation-row-label">
             {row.displayLabel ?? row.label}
           </span>
@@ -652,9 +786,43 @@ const NavigationTreeItem = memo(function NavigationTreeItem({
           ) : null}
         </div>
       </Tooltip>
+      {row.tagKey === undefined ? null : (
+        <Menu
+          className="navigation-context-menu"
+          items={tagMenuItems}
+          label={strings.navigationTagActions(row.label)}
+          onClose={() => refMap.get(row.id)?.focus()}
+          onSelect={(action) => {
+            if (
+              action === 'rename' ||
+              action === 'move' ||
+              action === 'color' ||
+              action === 'delete'
+            ) {
+              onTagAction(row.tagKey ?? '', action);
+            }
+          }}
+          ref={menuRef}
+          showTrigger={false}
+        />
+      )}
     </div>
   );
 });
+
+const tagMenuItems: MenuItem[] = [
+  { id: 'rename', label: strings.tagRename },
+  { id: 'move', label: strings.tagMove },
+  { id: 'color', label: strings.tagColor },
+  { id: 'delete', label: strings.tagDelete },
+];
+
+function isTagDropType(types: readonly string[]): boolean {
+  return (
+    types.includes('application/x-chernovik-note-id') ||
+    types.includes('application/x-chernovik-tag')
+  );
+}
 
 function buildNavigationRows(
   counts: DesktopNavigationCounts | null,
@@ -731,6 +899,7 @@ function buildTagRows(nodes: readonly TagTreeNode[]): TreeRow[] {
       setSize: isRoot ? currentNodes.length + 3 : currentNodes.length,
       view: { tag: node.key },
       tagKey: node.key,
+      color: node.color,
       count: node.count,
       ...(parentId === undefined ? {} : { parentId }),
       children: build(node.children, `tag:${node.key}`, level + 1),

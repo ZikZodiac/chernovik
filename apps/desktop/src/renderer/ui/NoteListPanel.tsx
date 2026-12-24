@@ -96,6 +96,7 @@ interface NoteListPanelProps {
     refreshWorkspace: () => Promise<void>,
     fallbackNote?: DesktopListNote,
   ) => Promise<boolean>;
+  onAddTag?: (noteId: string) => void;
   renderExcerpt?: (note: DesktopListNote) => ReactNode;
 }
 
@@ -127,6 +128,7 @@ export function NoteListPanel({
   onSearchOpenChange,
   onSearchTextChange,
   onAction,
+  onAddTag,
   renderExcerpt,
 }: NoteListPanelProps) {
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
@@ -760,6 +762,7 @@ export function NoteListPanel({
                       );
                     }
                   }}
+                  onAddTag={() => onAddTag?.(note.id)}
                   onFocus={() => setFocusedNoteId(note.id)}
                   onSelect={() => onSelectNote(note.id)}
                   onOpen={() => onOpenNote(note.id)}
@@ -847,6 +850,7 @@ const NoteListRow = memo(function NoteListRow({
   onFocus,
   onFocusRow,
   onAction,
+  onAddTag,
   refMap,
 }: {
   note: NoteListItem;
@@ -863,6 +867,7 @@ const NoteListRow = memo(function NoteListRow({
   onFocus: () => void;
   onFocusRow: () => void;
   onAction: (action: NoteAction) => void;
+  onAddTag: () => void;
   refMap: Map<string, HTMLDivElement>;
 }) {
   const menuRef = useRef<MenuHandle>(null);
@@ -891,6 +896,7 @@ const NoteListRow = memo(function NoteListRow({
               view === 'archive' ? strings.noteUnarchive : strings.noteArchive,
           },
           { id: 'trash', label: strings.noteTrash },
+          { id: 'addTag', label: strings.tagAssignTitle },
         ];
 
   return (
@@ -902,6 +908,18 @@ const NoteListRow = memo(function NoteListRow({
         aria-setsize={ariaSetSize}
         className={`note-list-option${selected ? ' is-selected' : ''}${note.trashedAt !== null ? ' is-trashed' : ''}`}
         data-note-id={note.id}
+        draggable={view !== 'trash' && note.trashedAt === null}
+        onDragStart={(event) => {
+          if (view === 'trash' || note.trashedAt !== null) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.effectAllowed = 'copy';
+          event.dataTransfer.setData(
+            'application/x-chernovik-note-id',
+            note.id,
+          );
+        }}
         onClick={onSelect}
         onDoubleClick={onOpen}
         onContextMenu={(event) => {
@@ -969,7 +987,9 @@ const NoteListRow = memo(function NoteListRow({
         label={strings.noteListActions(title)}
         onClose={onFocusRow}
         onSelect={(id) => {
-          if (
+          if (id === 'addTag') {
+            onAddTag();
+          } else if (
             id === 'pin' ||
             id === 'favorite' ||
             id === 'archive' ||

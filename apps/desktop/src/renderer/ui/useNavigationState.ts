@@ -26,6 +26,7 @@ interface UseNavigationStateResult extends NavigationCountsState {
   selectView: (view: NavigationView) => void;
   toggleNotesGroup: () => void;
   toggleTag: (key: string) => void;
+  rewriteTagKeys: (from: string, to: string | null) => void;
 }
 
 export function useNavigationState(
@@ -244,6 +245,32 @@ export function useNavigationState(
     });
   }, []);
 
+  const rewriteTagKeys = useCallback(
+    (from: string, to: string | null): void => {
+      const rewrite = (key: string): string | null => {
+        if (key !== from && !key.startsWith(`${from}/`)) {
+          return key;
+        }
+        return to === null ? null : `${to}${key.slice(from.length)}`;
+      };
+      changedFields.current.add('selected');
+      changedFields.current.add('expandedTags');
+      setNavigation((current) => {
+        let selected: NavigationView = current.selected;
+        if (typeof current.selected !== 'string') {
+          const nextKey = rewrite(current.selected.tag);
+          selected = nextKey === null ? 'all' : { tag: nextKey };
+        }
+        const expandedTags = current.expandedTags.flatMap((key) => {
+          const nextKey = rewrite(key);
+          return nextKey === null ? [] : [nextKey];
+        });
+        return { ...current, selected, expandedTags };
+      });
+    },
+    [],
+  );
+
   return {
     navigation,
     counts,
@@ -254,6 +281,7 @@ export function useNavigationState(
     selectView,
     toggleNotesGroup,
     toggleTag,
+    rewriteTagKeys,
   };
 }
 

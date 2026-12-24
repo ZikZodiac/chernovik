@@ -22,8 +22,13 @@ import {
   getTagOperationSource,
   normalizeTag,
   normalizeTagOperation,
+  previewTagOperation as createTagOperationPreview,
 } from './tag-operations.js';
-import type { TagOperation, TagOperationResult } from './tag-operations.js';
+import type {
+  TagOperation,
+  TagOperationPreview,
+  TagOperationResult,
+} from './tag-operations.js';
 import { buildTitleChangeEdits, getBacklinkContext } from './wiki-links.js';
 import type {
   BacklinkRecord,
@@ -944,11 +949,15 @@ export class NoteStore {
     return this.runTagOperation({ type: 'assign', noteIds, tag });
   }
 
+  previewTagOperation(operation: TagOperation): TagOperationPreview {
+    return createTagOperationPreview(this, operation);
+  }
+
   renameTag(from: string, to: string): TagOperationResult {
     return this.runTagOperation({ type: 'rename', from, to });
   }
 
-  moveTag(from: string, newParent: string): TagOperationResult {
+  moveTag(from: string, newParent: string | null): TagOperationResult {
     return this.runTagOperation({ type: 'move', from, newParent });
   }
 
