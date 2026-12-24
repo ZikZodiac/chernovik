@@ -2,9 +2,8 @@
 
 ## Итог
 
-Статус: **частично**. Причина флака подтверждена и исправлена в `Menu`;
-локальные повторные прогоны после исправления прошли. Три полных CI-прогона
-`desktop-e2e` и итоговый `ci-ok` ещё предстоит выполнить после публикации PR.
+Статус: **готово**. Причина флака подтверждена и исправлена в `Menu`.
+Три последовательных полных CI-прогона завершились успешно, включая `ci-ok`.
 
 ## Что сделано
 
@@ -29,6 +28,7 @@
 - Изолированный benchmark Desktop завершился на проверке `EDITOR_SEARCH_OPEN`,
   P95 484,2 мс при жёстком пороге 400 мс. До проверки P95 открытия заметки
   размером 130 000 символов выполнение не дошло. Пороги benchmark не менялись.
+- PR: [#44](https://github.com/ZikZodiac/chernovik/pull/44).
 
 ## Изменённые файлы
 
@@ -37,6 +37,7 @@
 - `docs/adr/0011-desktop-components-and-accessibility.md` — задокументирован
   порядок фокусировки Menu.
 - `CHANGELOG.md` — добавлена запись об исправлении.
+- `docs/stages/4/report-fix-menu-focus-flake.md` — этот отчёт.
 
 ## Как проверить
 
@@ -48,6 +49,7 @@ pnpm --filter @chernovik/desktop typecheck
 pnpm --filter @chernovik/desktop lint
 pnpm --filter @chernovik/desktop run format:check
 pnpm --filter @chernovik/desktop test
+xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop e2e
 ```
 
 ## Результаты проверок
@@ -63,8 +65,13 @@ pnpm --filter @chernovik/desktop test
   `xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts e2e/shell.spec.ts --grep "benchmarks storage IPC with 10,000 indexed notes" --workers=1 --retries=0`
   завершилась ошибкой: `EDITOR_SEARCH_OPEN_BENCHMARK` P95 484,2 мс; остановлена
   на пороге 400 мс до метрики открытия 130k заметки.
-- CI пока не запускался: PR ещё не создан. Сюда будут добавлены ссылки на три
-  последовательных запуска `desktop-e2e` и результат `ci-ok`.
+- Полные CI workflow прошли три раза подряд; в каждом `desktop-e2e` и `ci-ok`
+  имеют результат success:
+  - [попытка 1](https://github.com/ZikZodiac/chernovik/actions/runs/51582843112/attempt/1)
+  - [попытка 2](https://github.com/ZikZodiac/chernovik/actions/runs/51582843112/attempt/2)
+  - [попытка 3](https://github.com/ZikZodiac/chernovik/actions/runs/51582843112/attempt/3)
+- Эти три workflow были запущены для коммита `7c2669b`. После отправки
+  отчётного обновления PR автоматически запускает CI для нового HEAD.
 
 ## Отклонения и принятые решения
 
@@ -75,8 +82,6 @@ pnpm --filter @chernovik/desktop test
 
 ## Не сделано
 
-- Публикация PR и три полных CI-прогона `desktop-e2e` с зелёным `ci-ok` — ожидают
-  отправки ветки.
 - Benchmark открытия 130k заметки не выдал свою метрику: более ранняя проверка
   search-open завершилась на 484,2 мс.
 
@@ -88,3 +93,22 @@ pnpm --filter @chernovik/desktop test
 
 - Изолированный benchmark дал 484,2 мс для search-open; причина превышения
   порога в этой задаче не исследовалась, пороги оставлены без изменений.
+
+## Ветка и diff
+
+Реализация относительно `origin/main`:
+
+```text
+7c2669b fix(desktop): prevent menu focus race
+```
+
+`git diff --stat origin/main` приведён для текущей ветки после включения отчёта.
+
+```text
+ CHANGELOG.md                                       |   2 +
+ apps/desktop/src/renderer/ui/kit/Menu.tsx          |   9 --
+ apps/desktop/test/ui-kit.test.tsx                  |  63 +++++++++++++
+ .../0011-desktop-components-and-accessibility.md   |   2 +-
+ docs/stages/4/report-fix-menu-focus-flake.md       | 114 +++++++++++++++++++++
+ 5 files changed, 180 insertions(+), 10 deletions(-)
+```
