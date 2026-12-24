@@ -96,9 +96,10 @@ xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop e2e
 
 ## Ветка и diff
 
-Реализация относительно `origin/main`:
+`git log --oneline origin/main..HEAD` перед финальным коммитом отчёта:
 
 ```text
+a0bfb08 docs(stage-4): record menu focus CI results
 7c2669b fix(desktop): prevent menu focus race
 ```
 
@@ -109,6 +110,6 @@ xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop e2e
  apps/desktop/src/renderer/ui/kit/Menu.tsx          |   9 --
  apps/desktop/test/ui-kit.test.tsx                  |  63 +++++++++++++
  .../0011-desktop-components-and-accessibility.md   |   2 +-
- docs/stages/4/report-fix-menu-focus-flake.md       | 114 +++++++++++++++++++++
- 5 files changed, 180 insertions(+), 10 deletions(-)
+ docs/stages/4/report-fix-menu-focus-flake.md       | 115 +++++++++++++++++++++
+ 5 files changed, 181 insertions(+), 10 deletions(-)
 ```
