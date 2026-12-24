@@ -1778,11 +1778,16 @@ test('debounces editor writes, exposes save states, and retries without losing t
   });
   await expect(editor).toContainText('Text retained during failure');
 
+  await page.keyboard.press('Control+n');
+  await expect(editor).toBeFocused();
+  const savedNote = page.getByRole('option', { name: /Save status/u });
+  await expect(savedNote).toBeVisible();
+
   await setTheme(page, 'Тёмная');
   await configureWrites(true, 0, true);
   await editor.fill('# Save status\n\nPermanent failure remains in memory');
   await expect(errorStatus).toBeVisible();
-  await page.keyboard.press('Control+n');
+  await savedNote.click();
   const switchDialog = page.getByRole('dialog', {
     name: 'Не сохранённые изменения будут потеряны. Перейти?',
   });
@@ -1809,7 +1814,7 @@ test('debounces editor writes, exposes save states, and retries without losing t
   await expect(switchDialog).toBeHidden();
   await expect(editor).toContainText('Permanent failure remains in memory');
 
-  await page.keyboard.press('Control+n');
+  await savedNote.click();
   await expect(switchDialog).toBeVisible();
   await switchDialog
     .getByRole('button', { name: 'Перейти без сохранения' })

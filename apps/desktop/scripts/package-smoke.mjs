@@ -451,18 +451,24 @@ function assertNoE2eWriteHook(archivePath, entries) {
     'testConfigureWrites',
     'testGetWriteCount',
   ];
-  const bundledCode = entries
-    .filter((entry) => entry.startsWith('out/') && entry.endsWith('.js'))
-    .map((entry) => asar.extractFile(archivePath, entry).toString('utf8'));
-  const hooksFound = hookNames.filter((hookName) =>
-    bundledCode.some((source) => source.includes(hookName)),
-  );
-  if (hooksFound.length > 0) {
-    throw new Error(
-      `End-to-end write hooks found in app.asar: ${hooksFound.join(', ')}`,
+  const extractedPath = mkdtempSync(join(tmpdir(), 'chernovik-asar-smoke-'));
+  try {
+    asar.extractAll(archivePath, extractedPath);
+    const bundledCode = entries
+      .filter((entry) => entry.startsWith('out/') && entry.endsWith('.js'))
+      .map((entry) => readFileSync(join(extractedPath, entry), 'utf8'));
+    const hooksFound = hookNames.filter((hookName) =>
+      bundledCode.some((source) => source.includes(hookName)),
     );
+    if (hooksFound.length > 0) {
+      throw new Error(
+        `End-to-end write hooks found in app.asar: ${hooksFound.join(', ')}`,
+      );
+    }
+    console.log('PACKAGED_E2E_WRITE_HOOK=absent');
+  } finally {
+    rmSync(extractedPath, { recursive: true, force: true });
   }
-  console.log('PACKAGED_E2E_WRITE_HOOK=absent');
 }
 
 function directorySize(directory) {
