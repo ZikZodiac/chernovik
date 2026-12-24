@@ -64,6 +64,8 @@ export {
 export type {
   EditNoteTextOptions,
   EditNoteTextResult,
+  EditNoteTextMeasure,
+  EditNoteTextPhase,
 } from './store/edit-note-text.js';
 export type {
   SkippedTagNote,

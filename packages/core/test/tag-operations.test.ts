@@ -294,6 +294,31 @@ describe('NoteStore tag operations', () => {
     expect(getText(store.loadDoc(id))).toBe('текст\n');
   });
 
+  it('measures each tag edit phase around the real operation', () => {
+    const { driver, store, clock } = createStore();
+    const id = store.createNote('#old');
+    const phases: string[] = [];
+    const measuredStore = new NoteStore(
+      driver,
+      () => 'unused',
+      clock,
+      (phase, operation) => {
+        phases.push(phase);
+        return operation();
+      },
+    );
+
+    measuredStore.renameTag('old', 'new');
+
+    expect(phases).toEqual([
+      'yjs-load',
+      'parse-and-plan',
+      'apply-edits',
+      'persist',
+    ]);
+    expect(getText(store.loadDoc(id))).toBe('#new');
+  });
+
   it('rolls back all five notes, journals, tags, and FTS on the third update failure', () => {
     const { driver, store, clock } = createStore();
     const ids = Array.from({ length: 5 }, (_, index) =>
