@@ -254,6 +254,69 @@ describe('desktop UI kit', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('does not let deferred initial focus override menu navigation', async () => {
+    const user = userEvent.setup();
+    const pendingFrames: FrameRequestCallback[] = [];
+    const requestAnimationFrame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        pendingFrames.push(callback);
+        return pendingFrames.length;
+      });
+    const focusEvents: { index: string; open: boolean }[] = [];
+
+    try {
+      render(
+        <Menu
+          label="Действия"
+          items={[
+            { id: 'open', label: 'Открыть' },
+            { id: 'save', label: 'Сохранить' },
+          ]}
+          onSelect={() => undefined}
+        />,
+      );
+      const trigger = screen.getByRole('button', { name: 'Действия' });
+      const menu = screen.getByRole('menu', { hidden: true });
+      menu.addEventListener('focusin', (event) => {
+        const target = event.target;
+        if (target instanceof HTMLButtonElement) {
+          focusEvents.push({
+            index: target.dataset.menuIndex ?? '',
+            open: menu.hasAttribute('data-test-open'),
+          });
+        }
+      });
+
+      await user.click(trigger);
+      const firstItem = screen.getByRole('menuitem', {
+        name: 'Открыть',
+        hidden: true,
+      });
+      expect(menu.hasAttribute('data-test-open')).toBe(true);
+      expect(document.activeElement).toBe(firstItem);
+
+      await user.keyboard('{ArrowDown}');
+      const secondItem = screen.getByRole('menuitem', {
+        name: 'Сохранить',
+        hidden: true,
+      });
+      expect(document.activeElement).toBe(secondItem);
+
+      while (pendingFrames.length > 0) {
+        pendingFrames.shift()?.(0);
+      }
+
+      expect(focusEvents).toEqual([
+        { index: '0', open: true },
+        { index: '1', open: true },
+      ]);
+      expect(document.activeElement).toBe(secondItem);
+    } finally {
+      requestAnimationFrame.mockRestore();
+    }
+  });
+
   it('closes Popover on Escape and restores focus to its trigger', async () => {
     const user = userEvent.setup();
     render(
