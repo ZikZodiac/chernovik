@@ -83,6 +83,9 @@
   новых исключений нет.
 - Desktop E2E: 24/24 существующих сценария прошли. В этом suite нет
   самостоятельных E2E сценариев диалогов операций с тегами.
+- GitHub Actions для commit `98bafe1` прошёл полностью: `android`, `ci-ok`,
+  `desktop-e2e`, `editor-e2e`, `package-linux`, `package-windows`,
+  `schema-compat-3.27` и `ts` — все checks зелёные.
 - Android assemble и unit tests для flavors RuStore/Google Play прошли;
   скрипт проверки вывел `No Google dependencies found in
 rustoreReleaseRuntimeClasspath`.
@@ -119,8 +122,10 @@ rustoreReleaseRuntimeClasspath`.
 
 - Ветка: `stage-4/4.5-tag-operations`, основана на `bd8caaa` (PR #39 уже влит).
 - `git log --oneline origin/main..HEAD` перед отдельной фиксацией этого отчёта:
+  `98bafe1 docs(stage-4): finalize tag operations report`,
   `0f91eb8 feat(desktop): add tag operation workflows`.
 - `git diff --stat origin/main...HEAD`: 43 файла, 2 493 добавления, 75 удалений.
+- Draft PR #40: https://github.com/ZikZodiac/chernovik/pull/40.
 - Изменения IPC аддитивны; SQLite-схема и формат Yjs не изменялись.
 
 ## Новые зависимости
