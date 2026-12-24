@@ -128,8 +128,6 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   } | null>(null);
   const listFocusRef = useRef<(() => void) | null>(null);
   const searchInputFocusRef = useRef<(() => void) | null>(null);
-  const focusAfterOpen = useRef(false);
-  const focusPendingNoteId = useRef<string | null>(null);
   const pendingCreatedNoteId = useRef<string | null>(null);
   const workspaceRefreshTimer = useRef<number | undefined>(undefined);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -448,14 +446,14 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
 
   const openNote = useCallback(
     (id: string): void => {
-      focusAfterOpen.current = true;
-      noteListState.setSelectedNoteId(id);
-      if (noteSession.currentNoteId === id) {
-        focusAfterOpen.current = false;
+      if (activeNoteId === id) {
         noteSession.focus();
+      } else {
+        noteSession.requestFocus(id);
       }
+      noteListState.setSelectedNoteId(id);
     },
-    [noteListState.setSelectedNoteId, noteSession],
+    [activeNoteId, noteListState.setSelectedNoteId, noteSession],
   );
 
   const createNote = useCallback(async (): Promise<void> => {
@@ -539,9 +537,6 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     if (!parent) {
       return;
     }
-    const shouldFocus = focusAfterOpen.current;
-    focusAfterOpen.current = false;
-    focusPendingNoteId.current = shouldFocus ? selectedId : null;
     const readOnly =
       navigationState.navigation.selected === 'trash' &&
       restoredNoteId !== selectedId;
@@ -555,9 +550,6 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
           if (viewState.restoreFocus) {
             noteSession.focus();
           }
-        }
-        if (!opened && focusPendingNoteId.current === selectedId) {
-          focusPendingNoteId.current = null;
         }
         if (
           !opened &&
@@ -578,9 +570,8 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   ]);
 
   useEffect(() => {
-    if (activeNoteId !== null && focusPendingNoteId.current === activeNoteId) {
-      focusPendingNoteId.current = null;
-      noteSession.focus();
+    if (activeNoteId !== null) {
+      noteSession.focusPending(activeNoteId);
     }
   }, [activeNoteId, noteSession]);
 

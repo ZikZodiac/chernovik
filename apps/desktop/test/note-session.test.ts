@@ -132,6 +132,7 @@ describe('NoteSessionController', () => {
         id === 'old' ? oldResponse.promise : newResponse.promise,
       );
     const opened: string[] = [];
+    const editors: ReturnType<typeof fakeEditor>[] = [];
     let liveEditors = 0;
     const controller = new NoteSessionController({
       api: {
@@ -141,8 +142,10 @@ describe('NoteSessionController', () => {
       ensureEditorAssets: async () => undefined,
       createEditor: () => {
         liveEditors += 1;
+        const editor = fakeEditor();
+        editors.push(editor);
         return {
-          ...fakeEditor(),
+          ...editor,
           destroy: vi.fn(() => {
             liveEditors -= 1;
           }),
@@ -165,24 +168,113 @@ describe('NoteSessionController', () => {
       false,
     );
     await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('old'));
+    controller.requestFocus('old');
     const second = controller.open(
       'new',
       document.createElement('div'),
       'dark',
       false,
     );
+    controller.requestFocus('new');
     oldResponse.resolve(openedNote('old'));
 
     await expect(first).resolves.toBe(false);
     await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('new'));
     newResponse.resolve(openedNote('new'));
     await expect(second).resolves.toBe(true);
+    controller.focusPending('new');
 
     expect(controller.currentNoteId).toBe('new');
     expect(opened).toEqual(['new']);
     expect(liveEditors).toBe(1);
+    expect(editors).toHaveLength(1);
+    expect(editors[0]?.focus).toHaveBeenCalledOnce();
     await controller.close();
     expect(liveEditors).toBe(0);
+  });
+
+  it('applies focus requested while the selected note is still opening', async () => {
+    const response = deferred<
+      IpcResult<{
+        id: string;
+        state: Uint8Array;
+        flags: { pinned: boolean; favorite: boolean; archived: boolean };
+      }>
+    >();
+    const openNote = vi
+      .fn<NoteSessionApi['openNote']>()
+      .mockReturnValue(response.promise);
+    const editor = fakeEditor();
+    const controller = new NoteSessionController({
+      api: {
+        openNote,
+        appendNoteUpdate: vi.fn().mockResolvedValue(saved()),
+      },
+      ensureEditorAssets: async () => undefined,
+      createEditor: () => editor,
+      onSessionChange: () => undefined,
+      onSaved: () => undefined,
+      onSaveError: () => undefined,
+      onOpenError: () => undefined,
+    });
+
+    const opening = controller.open(
+      'selected',
+      document.createElement('div'),
+      'light',
+      false,
+    );
+    await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('selected'));
+    controller.requestFocus('selected');
+    response.resolve(openedNote('selected'));
+
+    await expect(opening).resolves.toBe(true);
+    expect(editor.focus).not.toHaveBeenCalled();
+    controller.focusPending('selected');
+    expect(editor.focus).toHaveBeenCalledOnce();
+    await controller.close();
+  });
+
+  it('does not apply an obsolete focus request after a newer target is requested', async () => {
+    const response = deferred<
+      IpcResult<{
+        id: string;
+        state: Uint8Array;
+        flags: { pinned: boolean; favorite: boolean; archived: boolean };
+      }>
+    >();
+    const openNote = vi
+      .fn<NoteSessionApi['openNote']>()
+      .mockReturnValue(response.promise);
+    const editor = fakeEditor();
+    const controller = new NoteSessionController({
+      api: {
+        openNote,
+        appendNoteUpdate: vi.fn().mockResolvedValue(saved()),
+      },
+      ensureEditorAssets: async () => undefined,
+      createEditor: () => editor,
+      onSessionChange: () => undefined,
+      onSaved: () => undefined,
+      onSaveError: () => undefined,
+      onOpenError: () => undefined,
+    });
+
+    const opening = controller.open(
+      'opening',
+      document.createElement('div'),
+      'light',
+      false,
+      true,
+    );
+    await vi.waitFor(() => expect(openNote).toHaveBeenCalledWith('opening'));
+    controller.requestFocus('newer');
+    response.resolve(openedNote('opening'));
+
+    await expect(opening).resolves.toBe(true);
+    controller.focusPending('opening');
+    expect(editor.focus).not.toHaveBeenCalled();
+    await controller.close();
   });
 
   it('destroys each old document/editor pair during 200 consecutive switches', async () => {

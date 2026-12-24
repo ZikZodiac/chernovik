@@ -1621,6 +1621,7 @@ test('opens, edits, saves, and restores notes through the integrated editor', as
   await noteRow.click();
   await expect(editor).toContainText('проверить сохранение');
   await noteRow.focus();
+  await expect(noteRow).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(editor).toBeFocused();
   await page.keyboard.press('Escape');
@@ -1986,6 +1987,10 @@ test('searches sections and the library, highlights matches, and keeps queries p
 
   const matchingRow = resultRows.filter({ hasText: 'Ёж Café' }).first();
   await matchingRow.click();
+  await expect(page.locator('.editor-content-column')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
   const editorHighlights = page.locator('.cm-chernovik-search-highlight');
   await expect(editorHighlights.first()).toBeVisible();
   expect(
@@ -2035,6 +2040,7 @@ test('searches sections and the library, highlights matches, and keeps queries p
   await expect(page.getByText('Найдено: 2')).toBeVisible();
   await matchingRow.click();
   await search.focus();
+  await expect(search).toBeFocused();
   await search.press('Enter');
   const editor = page.locator('.cm-content');
   await expect(editor).toBeFocused();

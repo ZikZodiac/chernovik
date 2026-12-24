@@ -259,6 +259,8 @@ export class NoteSessionController {
   private session: NoteSession | null = null;
   private transition: Promise<void> = Promise.resolve();
   private requestId = 0;
+  private focusRequestId = 0;
+  private pendingFocusNoteId: string | null = null;
 
   constructor(options: NoteSessionControllerOptions) {
     this.options = options;
@@ -276,6 +278,14 @@ export class NoteSessionController {
     focus = false,
   ): Promise<boolean> {
     const requestId = ++this.requestId;
+    if (focus) {
+      this.focusRequestId += 1;
+      this.pendingFocusNoteId = id;
+    } else if (this.pendingFocusNoteId !== id) {
+      this.focusRequestId += 1;
+      this.pendingFocusNoteId = null;
+    }
+    const focusRequestId = this.focusRequestId;
     const result = this.transition.then(async () => {
       if (requestId !== this.requestId) {
         return false;
@@ -283,8 +293,14 @@ export class NoteSessionController {
       if (this.session?.id === id) {
         this.session.setTheme(theme);
         this.session.setReadOnly(readOnly);
-        if (focus) {
+        if (
+          focus &&
+          focusRequestId === this.focusRequestId &&
+          this.pendingFocusNoteId === id
+        ) {
           this.session.focus();
+          this.pendingFocusNoteId = null;
+          this.focusRequestId += 1;
         }
         return true;
       }
@@ -294,6 +310,10 @@ export class NoteSessionController {
         try {
           await previous.close();
         } catch (error) {
+          if (this.pendingFocusNoteId === id) {
+            this.pendingFocusNoteId = null;
+            this.focusRequestId += 1;
+          }
           this.options.onSaveError(previous.id, toError(error));
           return false;
         }
@@ -330,8 +350,14 @@ export class NoteSessionController {
       this.session = session;
       this.options.onSessionChange(id);
       this.options.onStateChange?.(session.snapshot);
-      if (focus) {
+      if (
+        focus &&
+        focusRequestId === this.focusRequestId &&
+        this.pendingFocusNoteId === id
+      ) {
         session.focus();
+        this.pendingFocusNoteId = null;
+        this.focusRequestId += 1;
       }
       return true;
     });
@@ -341,6 +367,10 @@ export class NoteSessionController {
     );
     return result.catch((error: unknown) => {
       if (requestId === this.requestId) {
+        if (this.pendingFocusNoteId === id) {
+          this.pendingFocusNoteId = null;
+          this.focusRequestId += 1;
+        }
         this.options.onOpenError(id, toError(error));
       }
       return false;
@@ -349,6 +379,8 @@ export class NoteSessionController {
 
   close(): Promise<boolean> {
     const requestId = ++this.requestId;
+    this.focusRequestId += 1;
+    this.pendingFocusNoteId = null;
     const result = this.transition.then(async () => {
       if (requestId !== this.requestId || !this.session) {
         return true;
@@ -391,7 +423,22 @@ export class NoteSessionController {
   }
 
   focus(): void {
+    this.focusRequestId += 1;
+    this.pendingFocusNoteId = null;
     this.session?.focus();
+  }
+
+  requestFocus(id: string): void {
+    this.focusRequestId += 1;
+    this.pendingFocusNoteId = id;
+  }
+
+  focusPending(id: string): void {
+    if (this.pendingFocusNoteId === id && this.session?.id === id) {
+      this.session.focus();
+      this.focusRequestId += 1;
+      this.pendingFocusNoteId = null;
+    }
   }
 
   getViewState(): NoteSessionViewState | null {
