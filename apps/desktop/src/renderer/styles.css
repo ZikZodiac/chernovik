@@ -890,9 +890,63 @@ samp {
   min-height: var(--chernovik-header-height);
   flex: 0 0 var(--chernovik-header-height);
   align-items: center;
+  justify-content: space-between;
+  gap: var(--chernovik-space-2);
   padding-block: var(--chernovik-header-padding-top);
   padding-inline: var(--chernovik-space-4);
   background: var(--chernovik-bg-editor);
+}
+
+.save-status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--chernovik-space-2);
+  color: var(--chernovik-text-secondary-strong);
+  font-size: var(--chernovik-type-body-small-size);
+  line-height: var(--chernovik-type-body-small-line-height);
+}
+
+.save-status--saved {
+  color: var(--chernovik-success);
+}
+
+.save-status--error {
+  color: var(--chernovik-error);
+}
+
+.save-status--error .kit-button {
+  flex: 0 0 auto;
+}
+
+.save-status--error .kit-tooltip-anchor {
+  flex: 0 0 auto;
+}
+
+.save-status--error .kit-tooltip-anchor > span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.save-status--error .kit-tooltip-anchor > span:focus-visible {
+  outline: var(--chernovik-icon-stroke-max) solid var(--chernovik-focus-ring);
+  outline-offset: var(--chernovik-space-1);
+}
+
+.save-status-action-required {
+  font-weight: var(--chernovik-type-h3-weight);
+}
+
+.save-status.is-fading {
+  animation: save-status-fade var(--chernovik-motion-hover)
+    var(--chernovik-motion-easing) forwards;
+}
+
+@keyframes save-status-fade {
+  to {
+    opacity: var(--chernovik-opacity-fade-end);
+    visibility: hidden;
+  }
 }
 
 .editor-panel-controls {
@@ -1167,6 +1221,10 @@ samp {
   .navigation-tree-row,
   .navigation-disclosure svg {
     transition: none;
+  }
+
+  .save-status.is-fading {
+    animation: none;
   }
 
   *,

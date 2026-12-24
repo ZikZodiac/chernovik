@@ -300,6 +300,68 @@ describe('desktop UI kit', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('ignores a stale close event after a controlled Dialog is reopened', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <Dialog
+        cancelLabel="Отмена"
+        description="Сохранить изменения?"
+        onConfirm={vi.fn()}
+        onOpenChange={onOpenChange}
+        open
+        showTrigger={false}
+        title="Сохранить"
+        triggerLabel="Сохранить"
+        confirmLabel="Сохранить"
+      />,
+    );
+    const dialog = screen.getByRole('dialog', {
+      name: 'Сохранить',
+    }) as HTMLDialogElement;
+    let dispatchClose: (() => void) | undefined;
+    vi.spyOn(dialog, 'close').mockImplementation(() => {
+      dialog.open = false;
+      dispatchClose = () => dialog.dispatchEvent(new Event('close'));
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    rerender(
+      <Dialog
+        cancelLabel="Отмена"
+        description="Сохранить изменения?"
+        onConfirm={vi.fn()}
+        onOpenChange={onOpenChange}
+        open={false}
+        showTrigger={false}
+        title="Сохранить"
+        triggerLabel="Сохранить"
+        confirmLabel="Сохранить"
+      />,
+    );
+    rerender(
+      <Dialog
+        cancelLabel="Отмена"
+        description="Сохранить изменения?"
+        onConfirm={vi.fn()}
+        onOpenChange={onOpenChange}
+        open
+        showTrigger={false}
+        title="Сохранить"
+        triggerLabel="Сохранить"
+        confirmLabel="Сохранить"
+      />,
+    );
+    act(() => dispatchClose?.());
+
+    expect(dialog.open).toBe(true);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(document.documentElement.style.overflow).toBe('hidden');
+  });
+
   it('renders selected and removable Chips without nesting controls', async () => {
     const user = userEvent.setup();
     const onSelectedChange = vi.fn();

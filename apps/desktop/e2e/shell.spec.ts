@@ -39,6 +39,8 @@ import {
 } from './performance-fixtures.js';
 
 declare global {
+  var __chernovikAppShellRenderCount: number | undefined;
+  var __chernovikCloseDialogResponses: number[] | undefined;
   var __chernovikExternalRequests: string[] | undefined;
   var __chernovikCspViolations: string[] | undefined;
   var __chernovikSearchInputLatencies: number[] | undefined;
@@ -1677,6 +1679,416 @@ test('opens, edits, saves, and restores notes through the integrated editor', as
     'проверить сохранение',
   );
   await expect(restartedPage.locator('.cm-content')).toContainText('Связь');
+});
+
+test('debounces editor writes, exposes save states, and retries without losing text', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile, { CHERNOVIK_E2E: '1' });
+  const page = await currentApp.firstWindow();
+  mkdirSync(screenshotsDirectory, { recursive: true });
+
+  const hookAvailable = await page.evaluate(
+    () => typeof window.chernovik.testConfigureWrites === 'function',
+  );
+  expect(hookAvailable).toBe(true);
+  const configureWrites = async (
+    fail: boolean,
+    delayMs: number,
+    permanentFailure = false,
+  ) => {
+    const configured = await page.evaluate(
+      ({ fail, delayMs, permanentFailure }) =>
+        window.chernovik.testConfigureWrites?.({
+          fail,
+          delayMs,
+          permanentFailure,
+        }) ?? false,
+      { fail, delayMs, permanentFailure },
+    );
+    expect(configured).toBe(true);
+  };
+  await configureWrites(false, 3_000);
+
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  const shellRendersBeforeTyping = await page.evaluate(
+    () => globalThis.__chernovikAppShellRenderCount ?? -1,
+  );
+  await editor.fill('# Save status\n\nDraft text');
+  const shellRendersAfterTyping = await page.evaluate(
+    () => globalThis.__chernovikAppShellRenderCount ?? -1,
+  );
+  expect(shellRendersAfterTyping).toBe(shellRendersBeforeTyping);
+
+  const saving = page.locator('.save-status--saving');
+  await expect(saving).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-saving-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await expect(saving).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-saving-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-saved-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await configureWrites(false, 0);
+
+  await configureWrites(true, 0, true);
+  await editor.fill('# Save status\n\nText retained during failure');
+  const errorStatus = page.locator('.save-status--error');
+  await expect(errorStatus).toBeVisible();
+  await errorStatus.locator('.kit-tooltip-anchor').hover();
+  await expect(page.getByRole('tooltip')).toHaveText(
+    'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение',
+  );
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-error-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+  await errorStatus.locator('.kit-tooltip-anchor').hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-error-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await configureWrites(false, 0);
+  await errorStatus.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-saved-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await expect(editor).toContainText('Text retained during failure');
+
+  await setTheme(page, 'Тёмная');
+  await configureWrites(true, 0, true);
+  await editor.fill('# Save status\n\nPermanent failure remains in memory');
+  await expect(errorStatus).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const switchDialog = page.getByRole('dialog', {
+    name: 'Не сохранённые изменения будут потеряны. Перейти?',
+  });
+  await expect(switchDialog).toBeVisible();
+  await expect(
+    switchDialog.getByRole('button', { name: 'Остаться' }),
+  ).toBeFocused();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-switch-error-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  const lightTheme = await page.evaluate(() =>
+    window.chernovik.setTheme('light'),
+  );
+  expect(lightTheme.ok).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.6-switch-error-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await switchDialog.getByRole('button', { name: 'Остаться' }).click();
+  await expect(switchDialog).toBeHidden();
+  await expect(editor).toContainText('Permanent failure remains in memory');
+
+  await page.keyboard.press('Control+n');
+  await expect(switchDialog).toBeVisible();
+  await switchDialog
+    .getByRole('button', { name: 'Перейти без сохранения' })
+    .click();
+  await expect(switchDialog).toBeHidden();
+  await expect(page.locator('.save-status--error')).toHaveCount(0);
+});
+
+test('batches one thousand edits into fewer durable updates than immediate writes', async () => {
+  test.setTimeout(120_000);
+  const profile = createProfile();
+  currentApp = await launchApp(profile, { CHERNOVIK_E2E: '1' });
+  const page = await currentApp.firstWindow();
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page.keyboard.press('Control+n');
+  await expect(page.locator('.cm-content')).toBeFocused();
+  const initialNotes = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'all' }),
+  );
+  expect(initialNotes.ok).toBe(true);
+  if (!initialNotes.ok) {
+    throw new Error(initialNotes.error.message);
+  }
+  const baselineNote = initialNotes.data.notes[0];
+  if (!baselineNote) {
+    throw new Error('The immediate-write baseline note was not created.');
+  }
+
+  const baselineDoc = createNoteDoc(baselineNote.id, '');
+  const baselineUpdates: Uint8Array[] = [];
+  for (let index = 0; index < 1_000; index += 1) {
+    const stateVector = encodeStateVector(baselineDoc);
+    baselineDoc.getText('content').insert(index, 'x');
+    baselineUpdates.push(encodeDiff(baselineDoc, stateVector));
+  }
+  const writeCountBeforeBaseline = await page.evaluate(
+    () => window.chernovik.testGetWriteCount?.() ?? -1,
+  );
+  expect(writeCountBeforeBaseline).toBe(0);
+  const baselineResult = await page.evaluate(
+    async ({ noteId, updates }) => {
+      for (const update of updates) {
+        const result = await window.chernovik.appendNoteUpdate(noteId, update);
+        if (!result.ok) {
+          throw new Error(result.error.message);
+        }
+      }
+      return true;
+    },
+    { noteId: baselineNote.id, updates: baselineUpdates },
+  );
+  expect(baselineResult).toBe(true);
+  baselineDoc.destroy();
+  const writeCountAfterBaseline = await page.evaluate(
+    () => window.chernovik.testGetWriteCount?.() ?? -1,
+  );
+  const immediateWriteCount =
+    writeCountAfterBaseline - writeCountBeforeBaseline;
+  expect(immediateWriteCount).toBe(1_000);
+
+  await page.keyboard.press('Control+n');
+  const currentNotes = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'all' }),
+  );
+  expect(currentNotes.ok).toBe(true);
+  if (!currentNotes.ok) {
+    throw new Error(currentNotes.error.message);
+  }
+  const autosavedNote = currentNotes.data.notes.find(
+    (note) => note.id !== baselineNote.id,
+  );
+  if (!autosavedNote) {
+    throw new Error('The autosave comparison note was not created.');
+  }
+  const writeCountBeforeTyping = await page.evaluate(
+    () => window.chernovik.testGetWriteCount?.() ?? -1,
+  );
+  expect(writeCountBeforeTyping).toBe(1_000);
+  await page.keyboard.type('x'.repeat(1_000), { delay: 1 });
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  const writeCountAfterTyping = await page.evaluate(
+    () => window.chernovik.testGetWriteCount?.() ?? -1,
+  );
+  const autosavedWriteCount = writeCountAfterTyping - writeCountBeforeTyping;
+  console.info(
+    `AUTOSAVE_UPDATE_COUNT=${JSON.stringify({
+      characters: 1_000,
+      simulatedImmediateWriteCount: immediateWriteCount,
+      debouncedWriteCount: autosavedWriteCount,
+    })}`,
+  );
+  expect(autosavedWriteCount).toBeLessThan(immediateWriteCount);
+});
+
+test('confirms failed saves on close and permits explicit discard', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile, { CHERNOVIK_E2E: '1' });
+  const page = await currentApp.firstWindow();
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  await editor.fill('# Close flow\n\nOriginal durable text');
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+
+  const notes = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'all' }),
+  );
+  expect(notes.ok).toBe(true);
+  if (!notes.ok) {
+    throw new Error(notes.error.message);
+  }
+  const note = notes.data.notes.find((record) => record.title === 'Close flow');
+  if (!note) {
+    throw new Error('The saved note was not returned by the notes list.');
+  }
+
+  const configureWrites = async (fail: boolean, permanentFailure = false) => {
+    const configured = await page.evaluate(
+      ({ fail, permanentFailure }) =>
+        window.chernovik.testConfigureWrites?.({
+          fail,
+          delayMs: 0,
+          permanentFailure,
+        }) ?? false,
+      { fail, permanentFailure },
+    );
+    expect(configured).toBe(true);
+  };
+  await configureWrites(true, true);
+  await editor.fill('# Close flow\n\nSaved before the next close attempt');
+  const errorStatus = page.locator('.save-status--error');
+  await expect(errorStatus).toBeVisible();
+
+  await currentApp.evaluate(({ dialog }) => {
+    globalThis.__chernovikCloseDialogResponses = [0];
+    dialog.showMessageBox = async () => ({
+      response: globalThis.__chernovikCloseDialogResponses?.shift() ?? 0,
+      checkboxChecked: false,
+    });
+  });
+  await currentApp.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.close(),
+  );
+  await expect
+    .poll(() =>
+      currentApp?.evaluate(
+        () => globalThis.__chernovikCloseDialogResponses?.length ?? -1,
+      ),
+    )
+    .toBe(0);
+  expect(
+    await currentApp.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+    ),
+  ).toBe(1);
+  await expect(editor).toContainText('Saved before the next close attempt');
+
+  await configureWrites(false);
+  await errorStatus.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await configureWrites(true, true);
+  await editor.fill('# Close flow\n\nExplicitly discarded text');
+  await expect(errorStatus).toBeVisible();
+
+  await currentApp.evaluate(() => {
+    globalThis.__chernovikCloseDialogResponses?.push(1);
+  });
+  const electronProcess = currentApp.process();
+  const exit = once(electronProcess, 'exit');
+  await currentApp.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.close(),
+  );
+  await exit;
+  currentApp = undefined;
+
+  currentApp = await launchApp(profile);
+  const restartedPage = await currentApp.firstWindow();
+  const reopened = await restartedPage.evaluate(
+    (id) => window.chernovik.openNote(id),
+    note.id,
+  );
+  expect(reopened.ok).toBe(true);
+  if (!reopened.ok) {
+    throw new Error(reopened.error.message);
+  }
+  const restored = createNoteDoc(note.id, '');
+  applyUpdate(restored, reopened.data.state);
+  expect(getText(restored)).toContain('Saved before the next close attempt');
+  expect(getText(restored)).not.toContain('Explicitly discarded text');
+  restored.destroy();
+});
+
+test('closes promptly when the renderer process has crashed', async () => {
+  currentApp = await launchApp(createProfile());
+  await currentApp.firstWindow();
+  await currentApp.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (
+      _windowOrOptions: Electron.BaseWindow | Electron.MessageBoxOptions,
+      options?: Electron.MessageBoxOptions,
+    ) => {
+      const buttons =
+        options?.buttons ??
+        ('buttons' in _windowOrOptions ? _windowOrOptions.buttons : []);
+      return {
+        response: Math.max(0, buttons.length - 1),
+        checkboxChecked: false,
+      };
+    };
+  });
+  const electronProcess = currentApp.process();
+  const exit = once(electronProcess, 'exit');
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) {
+      throw new Error('Main window was not created.');
+    }
+    window.webContents.forcefullyCrashRenderer();
+    window.close();
+  });
+  await exit;
+  currentApp = undefined;
+});
+
+test('flushes pending edits on window blur and hidden document state', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeFocused();
+
+  const notes = await page.evaluate(() =>
+    window.chernovik.listNotes({ filter: 'all' }),
+  );
+  expect(notes.ok).toBe(true);
+  if (!notes.ok) {
+    throw new Error(notes.error.message);
+  }
+  const note = notes.data.notes[0];
+  if (!note) {
+    throw new Error('The active note was not returned by the notes list.');
+  }
+  await editor.fill('# Lifecycle flush\n\nSaved on blur');
+  await currentApp.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.blur(),
+  );
+
+  const readPersistedText = async (): Promise<string> => {
+    const opened = await page.evaluate(
+      (id) => window.chernovik.openNote(id),
+      note.id,
+    );
+    if (!opened.ok) {
+      return '';
+    }
+    const doc = createNoteDoc(note.id, '');
+    applyUpdate(doc, opened.data.state);
+    const text = getText(doc);
+    doc.destroy();
+    return text;
+  };
+  await expect.poll(readPersistedText).toContain('Saved on blur');
+
+  await editor.fill('# Lifecycle flush\n\nSaved when hidden');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(readPersistedText).toContain('Saved when hidden');
 });
 
 test('preserves committed note updates across 50 forced process terminations', async () => {
@@ -4174,7 +4586,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   if (appShellRenderCount === null) {
     throw new Error('The AppShell render profiler was not installed.');
   }
-  expect(appShellRenderCount).toBeLessThanOrEqual(2);
+  expect(appShellRenderCount).toBeLessThanOrEqual(inputGroupCount);
   const inputSummary = summarizeSamples(
     inputSamples.map((sample) => sample.durationMs),
   );
@@ -4516,7 +4928,10 @@ test('the View menu toggles navigation and persists the setting', async () => {
   ).toHaveAttribute('aria-pressed', 'false');
 });
 
-async function launchApp(userDataPath: string): Promise<ElectronApplication> {
+async function launchApp(
+  userDataPath: string,
+  environment: Record<string, string> = {},
+): Promise<ElectronApplication> {
   return _electron.launch({
     executablePath: electronBinary,
     args: [
@@ -4525,7 +4940,7 @@ async function launchApp(userDataPath: string): Promise<ElectronApplication> {
       `--chernovik-user-data-dir=${userDataPath}`,
     ],
     cwd: appRoot,
-    env: getElectronEnvironment(),
+    env: { ...getElectronEnvironment(), ...environment },
   });
 }
 

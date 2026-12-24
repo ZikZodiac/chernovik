@@ -3,6 +3,7 @@ import { resolve, join } from 'node:path';
 import {
   app,
   BrowserWindow,
+  dialog,
   nativeTheme,
   protocol,
   screen,
@@ -34,6 +35,7 @@ import {
   WindowStateStore,
   type WindowDisplay,
 } from './window-state.js';
+import { decideClose, type FlushResult } from './safe-close.js';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -65,10 +67,12 @@ let settingsStore: SettingsStore | null = null;
 let storageWorker: StorageWorkerClient | null = null;
 let flushWindowState: (() => void) | null = null;
 let effectiveTheme: EffectiveTheme = 'light';
-let storageCloseStarted = false;
-let allowQuitAfterStorageClose = false;
+let allowAppQuit = false;
 let allowWindowClose = false;
-let windowFlushStarted = false;
+let closeFlowStarted = false;
+let shutdownFlowStarted = false;
+let rendererFailureDialogOpen = false;
+let storageShutdownPromise: Promise<void> | null = null;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -95,49 +99,22 @@ if (!hasSingleInstanceLock) {
 
   app.on('before-quit', (event) => {
     flushWindowState?.();
-    if (allowQuitAfterStorageClose || !storageWorker) {
+    if (allowAppQuit || !storageWorker) {
       return;
     }
     event.preventDefault();
-    if (storageCloseStarted) {
+    if (shutdownFlowStarted) {
       return;
     }
-    storageCloseStarted = true;
+    shutdownFlowStarted = true;
     const window = mainWindow;
-    void (async () => {
-      if (window && !window.isDestroyed()) {
-        let flushed = false;
-        try {
-          flushed = await requestRendererFlush(window, 3000);
-        } catch (error) {
-          console.error('Failed to request a renderer note flush.', error);
-        }
-        if (!flushed) {
-          storageCloseStarted = false;
-          return;
-        }
-        allowWindowClose = true;
-        window.close();
-      }
-
-      const timeout = setTimeout(() => {
-        console.error('Timed out while closing the note storage worker.');
-        allowQuitAfterStorageClose = true;
-        allowWindowClose = true;
-        app.quit();
-      }, 3_000);
-      timeout.unref();
-      void storageWorker
-        .close()
-        .catch(() => {
-          console.error('Failed to close the note storage worker cleanly.');
-        })
-        .finally(() => {
-          clearTimeout(timeout);
-          allowQuitAfterStorageClose = true;
-          app.quit();
-        });
-    })();
+    void (
+      window && !window.isDestroyed()
+        ? runWindowCloseFlow(window, true)
+        : closeStorageWorkerAndQuit()
+    ).finally(() => {
+      shutdownFlowStarted = false;
+    });
   });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -246,7 +223,8 @@ function createMainWindow(): void {
   });
 
   allowWindowClose = false;
-  windowFlushStarted = false;
+  closeFlowStarted = false;
+  rendererFailureDialogOpen = false;
   mainWindow = window;
   store.write(initialState);
   const stateWriter = createWindowStateWriter(window, store);
@@ -257,23 +235,11 @@ function createMainWindow(): void {
   window.on('unmaximize', stateWriter.schedule);
   window.on('close', (event) => {
     stateWriter.flush();
-    if (allowWindowClose || windowFlushStarted) {
+    if (allowWindowClose) {
       return;
     }
     event.preventDefault();
-    windowFlushStarted = true;
-    void requestRendererFlush(window, 3000)
-      .then((flushed) => {
-        windowFlushStarted = false;
-        if (flushed && !window.isDestroyed()) {
-          allowWindowClose = true;
-          window.close();
-        }
-      })
-      .catch((error: unknown) => {
-        windowFlushStarted = false;
-        console.error('Failed to request a renderer note flush.', error);
-      });
+    void runWindowCloseFlow(window, false);
   });
   window.on('closed', () => {
     if (mainWindow === window) {
@@ -292,6 +258,14 @@ function createMainWindow(): void {
     if (!isTrustedUrl(url)) {
       event.preventDefault();
     }
+  });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') {
+      void showRendererFailureDialog(window, 'crashed');
+    }
+  });
+  window.webContents.on('unresponsive', () => {
+    void showRendererFailureDialog(window, 'unresponsive');
   });
   window.webContents.on('before-input-event', (event, input) => {
     if (
@@ -316,6 +290,180 @@ function createMainWindow(): void {
   } else {
     void window.loadURL(`${appOrigin}/index.html`);
   }
+}
+
+async function runWindowCloseFlow(
+  window: BrowserWindow,
+  quitRequested: boolean,
+): Promise<void> {
+  if (closeFlowStarted) {
+    return;
+  }
+  closeFlowStarted = true;
+  try {
+    while (!window.isDestroyed()) {
+      let flush: FlushResult = { success: false, reason: 'busy' };
+      if (isRendererAlive(window)) {
+        try {
+          flush = await requestRendererFlush(window, 3000);
+        } catch {
+          console.error('Failed to request a renderer note flush.');
+        }
+      }
+
+      const decision = decideClose({
+        flush,
+        rendererAlive: isRendererAlive(window),
+        closing: false,
+        quitRequested,
+      });
+      if (decision === 'confirm-save-failed') {
+        const result = await dialog.showMessageBox(window, {
+          type: 'warning',
+          title: strings.appTitle,
+          message: strings.closeSaveFailedTitle,
+          detail: strings.closeSaveFailedDescription,
+          buttons: [strings.closeStay, strings.closeWithoutSaving],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (result.response === 0) {
+          return;
+        }
+        console.warn('User chose to close without saving.');
+        closeWindow(window, quitRequested);
+        return;
+      }
+      if (decision === 'confirm-busy') {
+        const result = await dialog.showMessageBox(window, {
+          type: 'warning',
+          title: strings.appTitle,
+          message: strings.closeBusyTitle,
+          detail: strings.closeBusyDescription,
+          buttons: [strings.closeWait, strings.closeWithoutSaving],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (result.response === 0) {
+          await new Promise<void>((resolveDelay) =>
+            setTimeout(resolveDelay, 5000),
+          );
+          continue;
+        }
+        console.warn('User chose to close without saving.');
+        closeWindow(window, quitRequested);
+        return;
+      }
+
+      closeWindow(window, decision === 'quit');
+      return;
+    }
+
+    if (quitRequested) {
+      await closeStorageWorkerAndQuit();
+    }
+  } catch {
+    console.error('Unable to complete the application close flow.');
+  } finally {
+    closeFlowStarted = false;
+  }
+}
+
+function closeWindow(window: BrowserWindow, quitRequested: boolean): void {
+  allowWindowClose = true;
+  if (!window.isDestroyed()) {
+    window.close();
+  }
+  if (quitRequested) {
+    void closeStorageWorkerAndQuit();
+  }
+}
+
+function closeStorageWorkerAndQuit(): Promise<void> {
+  if (storageShutdownPromise) {
+    return storageShutdownPromise;
+  }
+  storageShutdownPromise = (async () => {
+    const worker = storageWorker;
+    if (worker) {
+      let timeoutId: NodeJS.Timeout | undefined;
+      const timeout = new Promise<void>((resolveTimeout) => {
+        timeoutId = setTimeout(() => {
+          console.error('Timed out while closing the note storage worker.');
+          resolveTimeout();
+        }, 3000);
+      });
+      timeoutId?.unref();
+      try {
+        await Promise.race([
+          worker.close().catch(() => {
+            console.error('Failed to close the note storage worker cleanly.');
+          }),
+          timeout,
+        ]);
+      } finally {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+      }
+    }
+    allowAppQuit = true;
+    app.quit();
+  })();
+  return storageShutdownPromise;
+}
+
+async function showRendererFailureDialog(
+  window: BrowserWindow,
+  failure: 'crashed' | 'unresponsive',
+): Promise<void> {
+  if (rendererFailureDialogOpen || window.isDestroyed()) {
+    return;
+  }
+  rendererFailureDialogOpen = true;
+  try {
+    const crashed = failure === 'crashed';
+    const result = await dialog.showMessageBox(window, {
+      type: 'warning',
+      title: strings.appTitle,
+      message: crashed
+        ? strings.rendererCrashedTitle
+        : strings.rendererUnresponsiveTitle,
+      detail: crashed
+        ? strings.rendererCrashedDescription
+        : strings.rendererUnresponsiveDescription,
+      buttons: crashed
+        ? [strings.rendererReload, strings.rendererExit]
+        : [strings.closeWait, strings.rendererExit],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (result.response === 1) {
+      forceQuitWithoutRenderer(window);
+    } else if (crashed && !window.isDestroyed()) {
+      window.webContents.reload();
+    }
+  } catch {
+    console.error('Unable to show the renderer failure dialog.');
+  } finally {
+    rendererFailureDialogOpen = false;
+  }
+}
+
+function forceQuitWithoutRenderer(window: BrowserWindow): void {
+  allowWindowClose = true;
+  if (!window.isDestroyed()) {
+    window.close();
+  }
+  void closeStorageWorkerAndQuit();
+}
+
+function isRendererAlive(window: BrowserWindow): boolean {
+  return (
+    !window.isDestroyed() &&
+    !window.webContents.isDestroyed() &&
+    !window.webContents.isCrashed()
+  );
 }
 
 function createWindowStateWriter(

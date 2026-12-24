@@ -211,6 +211,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
   expect(parsed.stroke).toEqual({ hairline: 1, 'selection-indicator': 3 });
   expect(parsed.opacity).toEqual({
     'dialog-backdrop': 0.32,
+    'fade-end': 0.01,
   });
   expect(parsed.layer).toEqual({
     'retained-content': 1,

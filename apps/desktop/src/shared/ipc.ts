@@ -488,8 +488,13 @@ export const ipcContracts = {
           type: z.literal('ack'),
           requestId: z.number().int().positive(),
           success: z.boolean(),
+          reason: z.enum(['save-failed', 'busy']).optional(),
         })
-        .strict(),
+        .strict()
+        .refine(
+          (acknowledgement) =>
+            !acknowledgement.success || !acknowledgement.reason,
+        ),
     ]),
   },
 } as const;
@@ -621,7 +626,17 @@ export interface DesktopApi {
     listener: (panel: 'navigation' | 'list') => void,
   ): () => void;
   onFlushRequested(listener: (requestId: number) => void): () => void;
-  acknowledgeFlush(requestId: number, success: boolean): void;
+  acknowledgeFlush(
+    requestId: number,
+    success: boolean,
+    reason?: 'save-failed' | 'busy',
+  ): void;
+  testConfigureWrites?(settings: {
+    fail: boolean;
+    delayMs: number;
+    permanentFailure?: boolean;
+  }): Promise<boolean>;
+  testGetWriteCount?(): Promise<number>;
 }
 
 export function ipcFailure(

@@ -41,7 +41,18 @@ type RequestChannel = Exclude<
   'theme:changed' | 'layout:toggle-panel' | 'notes:flush-request'
 >;
 let nextFlushRequestId = 0;
-const pendingFlushRequests = new Map<number, (success: boolean) => void>();
+let e2eWriteFailureEnabled = false;
+let e2eWriteFailureIsPermanent = false;
+let e2eWriteDelayMs = 0;
+let e2eAppendUpdateCount = 0;
+interface FlushAcknowledgement {
+  success: boolean;
+  reason?: 'save-failed' | 'busy';
+}
+const pendingFlushRequests = new Map<
+  number,
+  (acknowledgement: FlushAcknowledgement) => void
+>();
 
 export function registerIpcHandlers(
   settingsStore: SettingsStore,
@@ -50,6 +61,44 @@ export function registerIpcHandlers(
   storageWorker: StorageWorkerClient,
 ): void {
   ipcMain.on('notes:flush-request', handleFlushAcknowledgement);
+  if (import.meta.env.MODE === 'e2e' && process.env.CHERNOVIK_E2E === '1') {
+    ipcMain.handle(
+      '__e2e:configure-writes',
+      (event: IpcMainInvokeEvent, untrustedSettings: unknown) => {
+        if (!isTrustedFrame(event)) {
+          return false;
+        }
+        if (
+          typeof untrustedSettings !== 'object' ||
+          untrustedSettings === null ||
+          !('fail' in untrustedSettings) ||
+          typeof untrustedSettings.fail !== 'boolean' ||
+          !('delayMs' in untrustedSettings) ||
+          typeof untrustedSettings.delayMs !== 'number' ||
+          !Number.isInteger(untrustedSettings.delayMs) ||
+          untrustedSettings.delayMs < 0 ||
+          untrustedSettings.delayMs > 5000 ||
+          ('permanentFailure' in untrustedSettings &&
+            typeof untrustedSettings.permanentFailure !== 'boolean') ||
+          Object.keys(untrustedSettings).some(
+            (key) =>
+              key !== 'fail' && key !== 'delayMs' && key !== 'permanentFailure',
+          )
+        ) {
+          return false;
+        }
+        e2eWriteFailureEnabled = untrustedSettings.fail;
+        e2eWriteDelayMs = untrustedSettings.delayMs;
+        e2eWriteFailureIsPermanent =
+          'permanentFailure' in untrustedSettings &&
+          untrustedSettings.permanentFailure === true;
+        return true;
+      },
+    );
+    ipcMain.handle('__e2e:get-write-count', (event: IpcMainInvokeEvent) =>
+      isTrustedFrame(event) ? e2eAppendUpdateCount : -1,
+    );
+  }
   registerHandler(
     'app:getInfo',
     ipcContracts['app:getInfo'].request,
@@ -184,20 +233,20 @@ export function registerIpcHandlers(
 export function requestRendererFlush(
   window: BrowserWindow,
   timeoutMs = 3000,
-): Promise<boolean> {
+): Promise<FlushAcknowledgement> {
   if (window.isDestroyed() || !isTrustedWindow(window)) {
-    return Promise.resolve(false);
+    return Promise.resolve({ success: false, reason: 'busy' });
   }
   const requestId = ++nextFlushRequestId;
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       pendingFlushRequests.delete(requestId);
-      resolve(false);
+      resolve({ success: false, reason: 'busy' });
     }, timeoutMs);
     timeout.unref();
-    pendingFlushRequests.set(requestId, (success) => {
+    pendingFlushRequests.set(requestId, (acknowledgement) => {
       clearTimeout(timeout);
-      resolve(success);
+      resolve(acknowledgement);
     });
     try {
       window.webContents.send('notes:flush-request', {
@@ -233,7 +282,12 @@ function handleFlushAcknowledgement(
     return;
   }
   pendingFlushRequests.delete(message.data.requestId);
-  resolveRequest(message.data.success);
+  resolveRequest({
+    success: message.data.success,
+    ...(message.data.reason === undefined
+      ? {}
+      : { reason: message.data.reason }),
+  });
 }
 
 export function emitThemeChanged(theme: EffectiveTheme): void {
@@ -305,10 +359,36 @@ function registerStorageHandler(
     channel,
     contract.request,
     contract.response,
-    async (request) => ({
-      ok: true,
-      data: await storageWorker.request(channel, request),
-    }),
+    async (request) => {
+      if (channel === 'notes:appendUpdate') {
+        if (
+          import.meta.env.MODE === 'e2e' &&
+          process.env.CHERNOVIK_E2E === '1'
+        ) {
+          e2eAppendUpdateCount += 1;
+        }
+        if (e2eWriteFailureEnabled) {
+          return {
+            ok: false,
+            error: {
+              code: e2eWriteFailureIsPermanent
+                ? 'NOTE_NOT_FOUND'
+                : 'STORAGE_ERROR',
+              message: strings.storageError,
+            },
+          };
+        }
+        if (e2eWriteDelayMs > 0) {
+          await new Promise<void>((resolveDelay) =>
+            setTimeout(resolveDelay, e2eWriteDelayMs),
+          );
+        }
+      }
+      return {
+        ok: true,
+        data: await storageWorker.request(channel, request),
+      };
+    },
   );
 }
 

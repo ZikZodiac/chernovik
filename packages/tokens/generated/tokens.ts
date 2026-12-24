@@ -285,7 +285,8 @@ export const tokens = {
     "selection-indicator": 3
   },
   "opacity": {
-    "dialog-backdrop": 0.32
+    "dialog-backdrop": 0.32,
+    "fade-end": 0.01
   },
   "layer": {
     "retained-content": 1,
