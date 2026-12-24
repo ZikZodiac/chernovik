@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  buildTagEdits,
   createNoteDoc,
   createSqlMigration,
   encodeFullState,
   extractMetadata,
+  getText,
   NoteStore,
+  normalizeTagOperation,
   openDatabase,
 } from '../dist/index.js';
 
@@ -160,6 +163,11 @@ try {
     );
   }
 
+  const renameProfile = profileRename(store, taggedIds);
+  console.log(
+    `renameTag profile: load Yjs=${renameProfile.load.toFixed(2)} ms, parse=${renameProfile.parse.toFixed(2)} ms, apply=${renameProfile.apply.toFixed(2)} ms, db/write=${renameProfile.write.toFixed(2)} ms, total=${renameProfile.total.toFixed(2)} ms`,
+  );
+
   for (const [operation, durations] of timings) {
     const worst = Math.max(...durations);
     console.log(
@@ -187,4 +195,43 @@ function measure(operation, run, restore) {
   }
   timings.get(operation)?.push(elapsedMilliseconds);
   restore();
+}
+
+function profileRename(store, taggedIds) {
+  store.renameTag('old', 'new');
+
+  const texts = [];
+  let start = performance.now();
+  for (const id of taggedIds) {
+    const doc = store.loadDoc(id);
+    texts.push(getText(doc));
+    doc.destroy();
+  }
+  const load = performance.now() - start;
+
+  const metadata = [];
+  start = performance.now();
+  for (const text of texts) {
+    metadata.push(extractMetadata(text));
+  }
+  const parse = performance.now() - start;
+
+  const normalized = normalizeTagOperation({
+    type: 'rename',
+    from: 'new',
+    to: 'renamed',
+  });
+  start = performance.now();
+  for (let index = 0; index < texts.length; index += 1) {
+    buildTagEdits(texts[index], metadata[index], normalized);
+  }
+  const apply = performance.now() - start;
+
+  start = performance.now();
+  store.renameTag('new', 'renamed');
+  const total = performance.now() - start;
+
+  store.renameTag('renamed', 'old');
+  const write = Math.max(0, total - load - parse - apply);
+  return { load, parse, apply, write, total };
 }

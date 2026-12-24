@@ -6,6 +6,7 @@ import type { NoteStore } from './note-store.js';
 
 export interface EditNoteTextOptions {
   touch: boolean;
+  deferOrphanCleanup?: boolean;
 }
 
 export interface EditNoteTextResult {
@@ -20,7 +21,7 @@ export function editNoteText(
     text: string,
     metadata: ReturnType<typeof extractMetadata>,
   ) => TextEdit[],
-  { touch }: EditNoteTextOptions,
+  { touch, deferOrphanCleanup }: EditNoteTextOptions,
 ): EditNoteTextResult {
   const doc = store.loadDoc(noteId);
   const text = getText(doc);
@@ -31,6 +32,9 @@ export function editNoteText(
   }
 
   const update = replaceRanges(doc, edits);
-  const result = store.appendUpdate(noteId, update, { touch });
+  const result = store.appendUpdate(noteId, update, {
+    touch,
+    ...(deferOrphanCleanup === true ? { deferOrphanCleanup: true } : {}),
+  });
   return { changed: result.changed, update };
 }

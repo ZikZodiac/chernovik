@@ -92,6 +92,15 @@ export const Menu = forwardRef<MenuHandle, MenuProps>(function Menu(
     const firstIndex = enabledIndexes[0];
     if (firstIndex !== undefined) {
       focusItem(firstIndex);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          menu.current
+            ?.querySelector<HTMLButtonElement>(
+              `[data-menu-index="${firstIndex}"]`,
+            )
+            ?.focus();
+        });
+      });
     }
   }, [enabledIndexes, open]);
 

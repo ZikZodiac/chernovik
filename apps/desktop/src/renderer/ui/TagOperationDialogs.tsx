@@ -189,7 +189,7 @@ export function TagOperationDialogs({
           )}
         </p>
         <div className="kit-dialog-actions">
-          <Button onClick={close} variant="secondary">
+          <Button autoFocus onClick={close} variant="secondary">
             {strings.cancel}
           </Button>
           <Button
@@ -225,7 +225,7 @@ export function TagOperationDialogs({
           )}
         </p>
         <div className="kit-dialog-actions">
-          <Button onClick={close} variant="secondary">
+          <Button autoFocus onClick={close} variant="secondary">
             {strings.cancel}
           </Button>
           <Button

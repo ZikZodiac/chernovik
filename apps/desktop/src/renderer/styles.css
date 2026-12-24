@@ -196,6 +196,13 @@ samp {
   line-height: var(--chernovik-type-body-small-line-height);
 }
 
+.navigation-tree .navigation-section-title.is-drop-target {
+  outline: var(--chernovik-icon-stroke-min) solid
+    var(--chernovik-accent-primary-text);
+  outline-offset: calc(-1 * var(--chernovik-icon-stroke-min));
+  background: var(--chernovik-accent-muted);
+}
+
 .navigation-empty-tags {
   display: flex;
   height: var(--chernovik-space-8);

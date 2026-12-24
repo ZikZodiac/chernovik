@@ -440,7 +440,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   );
 
   const dropTagOnTag = useCallback(
-    (from: string, target: string): void => {
+    (from: string, target: string | null): void => {
       void runTagOperation({ type: 'move', from, newParent: target });
     },
     [runTagOperation],

@@ -54,8 +54,10 @@ export type {
 } from './store/import-export.js';
 export { editNoteText } from './store/edit-note-text.js';
 export {
+  buildTagEdits,
   planTagOperation,
   normalizeTag,
+  normalizeTagOperation,
   previewTagOperation,
   TagOperationError,
 } from './store/tag-operations.js';
