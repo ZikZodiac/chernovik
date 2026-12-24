@@ -20,6 +20,7 @@ type TypeStyle = {
 };
 type Tokens = {
   color: Record<string, ColorPair>;
+  tagPalette: Record<string, { canonical: string; token: string }>;
   space: Record<string, number>;
   radius: Record<string, number>;
   font: Record<string, string>;
@@ -67,6 +68,7 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     'layer',
     'motion',
     'shadow',
+    'tagPalette',
   ]) {
     if (!isRecord(value[section])) {
       throw new Error(`tokens.json section "${section}" must be an object`);
@@ -86,6 +88,31 @@ export function validateTokens(value: unknown): asserts value is Tokens {
       throw new Error(
         `Color "${name}" must have light and dark values in #RRGGBB format`,
       );
+    }
+    const tagPalette = value.tagPalette;
+    if (!isRecord(tagPalette)) {
+      throw new Error('tokens.json tagPalette section must be an object');
+    }
+    const canonicalColors = new Set<string>();
+    for (const [name, entry] of Object.entries(tagPalette)) {
+      if (
+        !isRecord(entry) ||
+        typeof entry.canonical !== 'string' ||
+        !colorPattern.test(entry.canonical) ||
+        typeof entry.token !== 'string' ||
+        !isRecord(colors[entry.token])
+      ) {
+        throw new Error(
+          `Tag palette entry "${name}" must define a canonical color and color token`,
+        );
+      }
+      const canonical = entry.canonical.toUpperCase();
+      if (canonicalColors.has(canonical)) {
+        throw new Error(
+          `Tag palette canonical color "${canonical}" is repeated`,
+        );
+      }
+      canonicalColors.add(canonical);
     }
   }
 
@@ -376,6 +403,19 @@ ${colors('light')}
 ${colors('dark')}
 }
 
+object ChernovikTagColorPalette {
+    data class Entry(val canonical: String, val light: Color, val dark: Color)
+
+    val entries = listOf(
+${Object.values(tokens.tagPalette)
+  .map(
+    ({ canonical, token }) =>
+      `        Entry("${canonical}", ${kotlinColor(tokens.color[token]!.light)}, ${kotlinColor(tokens.color[token]!.dark)}),`,
+  )
+  .join('\n')}
+    )
+}
+
 object ChernovikSpacing {
 ${spacing}
 }
@@ -592,6 +632,27 @@ export function contrastRows(tokens: Tokens): ContrastRow[] {
             tokens.color[background]![theme],
           ),
           threshold: 4.5,
+          interfaceThreshold: 3,
+        });
+      }
+    }
+    for (const { token: foreground } of Object.values(tokens.tagPalette)) {
+      for (const background of [
+        'bg-navigation',
+        'bg-list',
+        'nav-item-selected',
+        'card-hover',
+        'card-pressed',
+      ]) {
+        rows.push({
+          theme,
+          foreground,
+          background,
+          ratio: contrastRatio(
+            tokens.color[foreground]![theme],
+            tokens.color[background]![theme],
+          ),
+          threshold: 3,
           interfaceThreshold: 3,
         });
       }

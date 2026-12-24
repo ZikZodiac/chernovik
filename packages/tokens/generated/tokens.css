@@ -32,6 +32,14 @@
   --chernovik-error-muted: #FCE8E7;
   --chernovik-info: #2D6C92;
   --chernovik-info-muted: #E7F2F8;
+  --chernovik-tag-red: #9E3030;
+  --chernovik-tag-orange: #9A4A00;
+  --chernovik-tag-yellow: #805D00;
+  --chernovik-tag-green: #267442;
+  --chernovik-tag-blue: #285D9B;
+  --chernovik-tag-purple: #693F9E;
+  --chernovik-tag-pink: #A13669;
+  --chernovik-tag-teal: #176C68;
   --chernovik-space-1: 4px;
   --chernovik-space-2: 8px;
   --chernovik-space-3: 12px;
@@ -141,6 +149,14 @@
   --chernovik-error-muted: #4A2929;
   --chernovik-info: #69A8D1;
   --chernovik-info-muted: #263B49;
+  --chernovik-tag-red: #FF8A80;
+  --chernovik-tag-orange: #FFB66D;
+  --chernovik-tag-yellow: #FFE17A;
+  --chernovik-tag-green: #77D88B;
+  --chernovik-tag-blue: #83B5FF;
+  --chernovik-tag-purple: #C5A0FF;
+  --chernovik-tag-pink: #FF98C6;
+  --chernovik-tag-teal: #6FD4CA;
   --chernovik-shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.32);
 }
 
@@ -179,6 +195,14 @@
     --chernovik-error-muted: #4A2929;
     --chernovik-info: #69A8D1;
     --chernovik-info-muted: #263B49;
+    --chernovik-tag-red: #FF8A80;
+    --chernovik-tag-orange: #FFB66D;
+    --chernovik-tag-yellow: #FFE17A;
+    --chernovik-tag-green: #77D88B;
+    --chernovik-tag-blue: #83B5FF;
+    --chernovik-tag-purple: #C5A0FF;
+    --chernovik-tag-pink: #FF98C6;
+    --chernovik-tag-teal: #6FD4CA;
     --chernovik-shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.32);
   }
 }

@@ -22,8 +22,13 @@ import {
   getTagOperationSource,
   normalizeTag,
   normalizeTagOperation,
+  previewTagOperation as createTagOperationPreview,
 } from './tag-operations.js';
-import type { TagOperation, TagOperationResult } from './tag-operations.js';
+import type {
+  TagOperation,
+  TagOperationPreview,
+  TagOperationResult,
+} from './tag-operations.js';
 import { buildTitleChangeEdits, getBacklinkContext } from './wiki-links.js';
 import type {
   BacklinkRecord,
@@ -53,6 +58,7 @@ export interface NoteRecord {
 
 export interface AppendUpdateOptions {
   touch?: boolean;
+  deferOrphanCleanup?: boolean;
 }
 
 export interface CreateNoteOptions {
@@ -336,7 +342,7 @@ export class NoteStore {
       if (textChanged) {
         const metadata = extractMetadata(nextText);
         this.saveMetadata(id, metadata, options.touch !== false);
-        this.replaceTags(id, metadata);
+        this.replaceTags(id, metadata, options.deferOrphanCleanup === true);
         this.replaceLinks(id, metadata);
       } else if (this.isDerivedMetadataPending(id)) {
         this.saveOpenTaskCount(id, extractMetadata(nextText).openTaskCount);
@@ -944,11 +950,15 @@ export class NoteStore {
     return this.runTagOperation({ type: 'assign', noteIds, tag });
   }
 
+  previewTagOperation(operation: TagOperation): TagOperationPreview {
+    return createTagOperationPreview(this, operation);
+  }
+
   renameTag(from: string, to: string): TagOperationResult {
     return this.runTagOperation({ type: 'rename', from, to });
   }
 
-  moveTag(from: string, newParent: string): TagOperationResult {
+  moveTag(from: string, newParent: string | null): TagOperationResult {
     return this.runTagOperation({ type: 'move', from, newParent });
   }
 
@@ -1069,7 +1079,10 @@ export class NoteStore {
             notAddable = built.skipped;
             return built.edits;
           },
-          { touch: normalized.type === 'assign' },
+          {
+            touch: normalized.type === 'assign',
+            deferOrphanCleanup: true,
+          },
         );
         if (result.changed) {
           affectedNoteIds.push(noteId);
@@ -1083,6 +1096,7 @@ export class NoteStore {
       } else if (normalized.type === 'delete') {
         this.deleteTagRowsByPrefix(normalized.tag.key);
       }
+      this.deleteOrphanTags();
 
       return { affectedNoteIds, skipped };
     });
@@ -1125,7 +1139,6 @@ export class NoteStore {
     }
 
     this.deleteTagRowsByPrefix(from.key);
-    this.deleteOrphanTags();
   }
 
   private deleteTagRowsByPrefix(key: string): void {
@@ -1136,7 +1149,6 @@ export class NoteStore {
             OR (tag_key >= ? AND tag_key < ?)`,
       )
       .run(key, `${key}/`, `${key}0`);
-    this.deleteOrphanTags();
   }
 
   private saveMetadata(
@@ -1190,7 +1202,11 @@ export class NoteStore {
     );
   }
 
-  private replaceTags(id: string, metadata: NoteMetadata): void {
+  private replaceTags(
+    id: string,
+    metadata: NoteMetadata,
+    deferOrphanCleanup = false,
+  ): void {
     const tagByKey = new Map<string, string>();
     for (const tag of metadata.tags) {
       if (!tagByKey.has(tag.key)) {
@@ -1210,7 +1226,9 @@ export class NoteStore {
       insertTag.run(key, display);
       insertNoteTag.run(id, key);
     }
-    this.deleteOrphanTags();
+    if (!deferOrphanCleanup) {
+      this.deleteOrphanTags();
+    }
   }
 
   private replaceLinks(id: string, metadata: NoteMetadata): void {

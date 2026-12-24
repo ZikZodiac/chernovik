@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  buildTagEdits,
   createNoteDoc,
   createSqlMigration,
   encodeFullState,
   extractMetadata,
+  getText,
   NoteStore,
+  normalizeTagOperation,
   openDatabase,
 } from '../dist/index.js';
 
@@ -72,14 +75,20 @@ class BenchSqliteDriver {
   }
 }
 
-const noteCount = 10_000;
-const taggedCount = 1_000;
+const noteCount = 5_000;
+const taggedCount = 5_000;
+const runCount = 3;
 const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
 const schemaV2Migration = createSqlMigration(
   2,
   readFileSync(new URL('../schema-v2.sql', import.meta.url), 'utf8'),
 );
 const driver = new BenchSqliteDriver(':memory:');
+const timings = new Map([
+  ['renameTag', []],
+  ['moveTag', []],
+  ['deleteTag', []],
+]);
 
 try {
   openDatabase(driver, schema, [schemaV2Migration]);
@@ -132,22 +141,97 @@ try {
   const store = new NoteStore(driver, () => 'unused', {
     now: () => 1_800_000_000_000,
   });
-  const start = performance.now();
-  const result = store.renameTag('old', 'new');
-  const elapsedMilliseconds = performance.now() - start;
-  if (result.affectedNoteIds.length !== taggedCount) {
-    throw new Error(
-      `Expected ${taggedCount} changed notes, got ${result.affectedNoteIds.length}.`,
+  const taggedIds = Array.from(
+    { length: taggedCount },
+    (_, index) => `benchmark-${index}`,
+  );
+  for (let run = 0; run < runCount; run += 1) {
+    measure(
+      'renameTag',
+      () => store.renameTag('old', 'new'),
+      () => store.renameTag('new', 'old'),
+    );
+    measure(
+      'moveTag',
+      () => store.moveTag('old', 'folder'),
+      () => store.moveTag('folder/old', null),
+    );
+    measure(
+      'deleteTag',
+      () => store.deleteTag('old'),
+      () => store.assignTag(taggedIds, 'old/topic'),
     );
   }
+
+  const renameProfile = profileRename(store, taggedIds);
   console.log(
-    `renameTag: ${noteCount} notes, ${taggedCount} tagged, ${elapsedMilliseconds.toFixed(2)} ms`,
+    `renameTag profile: load Yjs=${renameProfile.load.toFixed(2)} ms, parse=${renameProfile.parse.toFixed(2)} ms, apply=${renameProfile.apply.toFixed(2)} ms, db/write=${renameProfile.write.toFixed(2)} ms, total=${renameProfile.total.toFixed(2)} ms`,
   );
-  if (elapsedMilliseconds >= 10_000) {
-    throw new Error(
-      'renameTag exceeded the 10-second limit; profile the operation before optimizing.',
+
+  for (const [operation, durations] of timings) {
+    const worst = Math.max(...durations);
+    console.log(
+      `${operation}: ${noteCount} notes, ${taggedCount} tagged, runs=${durations.map((value) => value.toFixed(2)).join(', ')} ms, worst=${worst.toFixed(2)} ms`,
     );
+    if (worst > 3_000) {
+      console.warn(`${operation} exceeded the 3-second target.`);
+    }
+    if (worst >= 10_000) {
+      throw new Error(`${operation} exceeded the 10-second refusal threshold.`);
+    }
   }
 } finally {
   driver.close();
+}
+
+function measure(operation, run, restore) {
+  const start = performance.now();
+  const result = run();
+  const elapsedMilliseconds = performance.now() - start;
+  if (result.affectedNoteIds.length !== taggedCount) {
+    throw new Error(
+      `${operation} expected ${taggedCount} changed notes, got ${result.affectedNoteIds.length}.`,
+    );
+  }
+  timings.get(operation)?.push(elapsedMilliseconds);
+  restore();
+}
+
+function profileRename(store, taggedIds) {
+  store.renameTag('old', 'new');
+
+  const texts = [];
+  let start = performance.now();
+  for (const id of taggedIds) {
+    const doc = store.loadDoc(id);
+    texts.push(getText(doc));
+    doc.destroy();
+  }
+  const load = performance.now() - start;
+
+  const metadata = [];
+  start = performance.now();
+  for (const text of texts) {
+    metadata.push(extractMetadata(text));
+  }
+  const parse = performance.now() - start;
+
+  const normalized = normalizeTagOperation({
+    type: 'rename',
+    from: 'new',
+    to: 'renamed',
+  });
+  start = performance.now();
+  for (let index = 0; index < texts.length; index += 1) {
+    buildTagEdits(texts[index], metadata[index], normalized);
+  }
+  const apply = performance.now() - start;
+
+  start = performance.now();
+  store.renameTag('new', 'renamed');
+  const total = performance.now() - start;
+
+  store.renameTag('renamed', 'old');
+  const write = Math.max(0, total - load - parse - apply);
+  return { load, parse, apply, write, total };
 }

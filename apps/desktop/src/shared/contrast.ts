@@ -39,8 +39,31 @@ const textTokens = [
   'text-secondary',
   'text-secondary-strong',
 ] as const;
+const tagColorTokens = [
+  'tag-red',
+  'tag-orange',
+  'tag-yellow',
+  'tag-green',
+  'tag-blue',
+  'tag-purple',
+  'tag-pink',
+  'tag-teal',
+] as const;
 
 const pairSpecs: PairSpec[] = [
+  ...tagColorTokens.flatMap((foreground) =>
+    [
+      'bg-navigation',
+      'bg-list',
+      'nav-item-selected',
+      'card-hover',
+      'card-pressed',
+    ].map((background) => ({
+      foreground,
+      background,
+      threshold: 3,
+    })),
+  ),
   ...textTokens.flatMap((foreground) =>
     backgroundTokens.map((background) => ({
       foreground,

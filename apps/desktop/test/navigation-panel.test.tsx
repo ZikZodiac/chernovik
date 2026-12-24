@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   afterAll,
@@ -96,6 +102,7 @@ function renderPanel(
   const onSelect = vi.fn();
   const onToggleNotesGroup = vi.fn();
   const onToggleTag = vi.fn();
+  const onTagAction = vi.fn();
   const result = render(
     <NavigationPanel
       appInfo={null}
@@ -107,11 +114,12 @@ function renderPanel(
       onSelect={onSelect}
       onToggleNotesGroup={onToggleNotesGroup}
       onToggleTag={onToggleTag}
+      onTagAction={onTagAction}
       tagTree={overrides.tagNodes ?? tags}
       tagTreeLoaded
     />,
   );
-  return { ...result, onSelect, onToggleNotesGroup, onToggleTag };
+  return { ...result, onSelect, onToggleNotesGroup, onToggleTag, onTagAction };
 }
 
 describe('NavigationPanel', () => {
@@ -241,6 +249,33 @@ describe('NavigationPanel', () => {
     expect(
       container.querySelectorAll('[role="treeitem"][tabindex="0"]'),
     ).toHaveLength(1);
+  });
+
+  it('opens tag actions from the context menu', () => {
+    renderPanel();
+    const tag = screen.getByRole('treeitem', { name: 'Работа, 2 заметки' });
+
+    tag.focus();
+    expect(fireEvent.contextMenu(tag)).toBe(false);
+
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(
+      screen.getByRole('menuitem', { name: strings.tagRename }),
+    ).toBeTruthy();
+  });
+
+  it('renders token-mapped color dots in the tag tree', () => {
+    const coloredTags = tags.map((tag) => ({
+      ...tag,
+      color: '#E55353',
+    }));
+    const { container } = renderPanel({ tagNodes: coloredTags });
+
+    expect(
+      container
+        .querySelector('.navigation-tag-color-dot')
+        ?.getAttribute('style'),
+    ).toContain('var(--chernovik-tag-red)');
   });
 
   it('shows the task refresh indicator and always displays tag counts', () => {

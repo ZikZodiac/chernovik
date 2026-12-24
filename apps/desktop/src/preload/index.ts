@@ -1,6 +1,7 @@
 import '../shared/zod-csp-config.js';
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { TagOperation } from '@chernovik/core';
 import type { z } from 'zod';
 
 import {
@@ -220,6 +221,53 @@ const api: DesktopApi = Object.freeze({
       ipcContracts['tags:tree'].request,
       ipcContracts['tags:tree'].response,
       {},
+    ),
+  previewTagOperation: (operation: TagOperation) =>
+    invokeValidated(
+      'tags:preview',
+      ipcContracts['tags:preview'].request,
+      ipcContracts['tags:preview'].response,
+      {
+        operation:
+          operation.type === 'assign'
+            ? { ...operation, noteIds: [...operation.noteIds] }
+            : operation,
+      },
+    ),
+  assignTag: (noteIds: readonly string[], tag: string) =>
+    invokeValidated(
+      'tags:assign',
+      ipcContracts['tags:assign'].request,
+      ipcContracts['tags:assign'].response,
+      { noteIds: [...noteIds], tag },
+    ),
+  renameTag: (from: string, to: string) =>
+    invokeValidated(
+      'tags:rename',
+      ipcContracts['tags:rename'].request,
+      ipcContracts['tags:rename'].response,
+      { from, to },
+    ),
+  moveTag: (from: string, newParent: string | null) =>
+    invokeValidated(
+      'tags:move',
+      ipcContracts['tags:move'].request,
+      ipcContracts['tags:move'].response,
+      { from, newParent },
+    ),
+  deleteTag: (tag: string) =>
+    invokeValidated(
+      'tags:delete',
+      ipcContracts['tags:delete'].request,
+      ipcContracts['tags:delete'].response,
+      { tag },
+    ),
+  setTagColor: (key: string, color: string | null) =>
+    invokeValidated(
+      'tags:setColor',
+      ipcContracts['tags:setColor'].request,
+      ipcContracts['tags:setColor'].response,
+      { key, color },
     ),
   onThemeChanged: (listener: (theme: EffectiveTheme) => void) => {
     const handler = (_event: IpcRendererEvent, value: unknown) => {

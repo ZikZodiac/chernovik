@@ -371,7 +371,7 @@ it('checks text, icon and solid-button colors against WCAG thresholds', () => {
   expect(contrastRatio('#E54E50', '#1A1917')).toBe(4.63);
 
   const rows = contrastRows(tokens);
-  expect(rows).toHaveLength(108);
+  expect(rows).toHaveLength(188);
   expect(
     rows
       .filter((row) => row.foreground === 'text-on-accent')
@@ -397,5 +397,34 @@ it('checks text, icon and solid-button colors against WCAG thresholds', () => {
     expect(baseline[`${row.theme}|${row.foreground}|${row.background}`]).toBe(
       row.ratio,
     );
+  }
+});
+
+it('keeps every tag palette color visible on tree, list and interaction surfaces', () => {
+  const parsed = tokens as {
+    color: Record<string, { light: string; dark: string }>;
+    tagPalette: Record<string, { canonical: string; token: string }>;
+  };
+  const backgrounds = [
+    'bg-navigation',
+    'bg-list',
+    'nav-item-selected',
+    'card-hover',
+    'card-pressed',
+  ];
+
+  expect(Object.keys(parsed.tagPalette)).toHaveLength(8);
+  for (const entry of Object.values(parsed.tagPalette)) {
+    expect(entry.canonical).toMatch(/^#[\da-f]{6}$/iu);
+    for (const theme of ['light', 'dark'] as const) {
+      for (const background of backgrounds) {
+        expect(
+          contrastRatioPrecise(
+            parsed.color[entry.token]![theme],
+            parsed.color[background]![theme],
+          ),
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
   }
 });

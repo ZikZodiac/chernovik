@@ -40,7 +40,15 @@ object ChernovikColors {
         val error: Color,
         val errorMuted: Color,
         val info: Color,
-        val infoMuted: Color
+        val infoMuted: Color,
+        val tagRed: Color,
+        val tagOrange: Color,
+        val tagYellow: Color,
+        val tagGreen: Color,
+        val tagBlue: Color,
+        val tagPurple: Color,
+        val tagPink: Color,
+        val tagTeal: Color
     )
 
     val light = Palette(
@@ -77,6 +85,14 @@ object ChernovikColors {
         errorMuted = Color(0xFFFCE8E7),
         info = Color(0xFF2D6C92),
         infoMuted = Color(0xFFE7F2F8),
+        tagRed = Color(0xFF9E3030),
+        tagOrange = Color(0xFF9A4A00),
+        tagYellow = Color(0xFF805D00),
+        tagGreen = Color(0xFF267442),
+        tagBlue = Color(0xFF285D9B),
+        tagPurple = Color(0xFF693F9E),
+        tagPink = Color(0xFFA13669),
+        tagTeal = Color(0xFF176C68),
     )
 
     val dark = Palette(
@@ -113,6 +129,29 @@ object ChernovikColors {
         errorMuted = Color(0xFF4A2929),
         info = Color(0xFF69A8D1),
         infoMuted = Color(0xFF263B49),
+        tagRed = Color(0xFFFF8A80),
+        tagOrange = Color(0xFFFFB66D),
+        tagYellow = Color(0xFFFFE17A),
+        tagGreen = Color(0xFF77D88B),
+        tagBlue = Color(0xFF83B5FF),
+        tagPurple = Color(0xFFC5A0FF),
+        tagPink = Color(0xFFFF98C6),
+        tagTeal = Color(0xFF6FD4CA),
+    )
+}
+
+object ChernovikTagColorPalette {
+    data class Entry(val canonical: String, val light: Color, val dark: Color)
+
+    val entries = listOf(
+        Entry("#E55353", Color(0xFF9E3030), Color(0xFFFF8A80)),
+        Entry("#E58A3A", Color(0xFF9A4A00), Color(0xFFFFB66D)),
+        Entry("#D6B33D", Color(0xFF805D00), Color(0xFFFFE17A)),
+        Entry("#58A66C", Color(0xFF267442), Color(0xFF77D88B)),
+        Entry("#5689CC", Color(0xFF285D9B), Color(0xFF83B5FF)),
+        Entry("#9270C7", Color(0xFF693F9E), Color(0xFFC5A0FF)),
+        Entry("#D86D9B", Color(0xFFA13669), Color(0xFFFF98C6)),
+        Entry("#42A79F", Color(0xFF176C68), Color(0xFF6FD4CA)),
     )
 }
 

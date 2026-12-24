@@ -75,6 +75,8 @@ const ipcErrorSchema = z
       'STORAGE_ERROR',
       'NOTE_NOT_FOUND',
       'NOTE_NOT_TRASHED',
+      'INVALID_TAG_NAME',
+      'TAG_CYCLE',
     ]),
     message: z.string(),
   })
@@ -212,6 +214,55 @@ const tagTreeNodeSchema: z.ZodType<TagTreeNode> = z.lazy(() =>
     })
     .strict(),
 );
+const tagNameSchema = z.string().min(1).max(512);
+const tagOperationSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('assign'),
+      noteIds: z.array(noteIdSchema).max(200),
+      tag: tagNameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('rename'),
+      from: tagNameSchema,
+      to: tagNameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('move'),
+      from: tagNameSchema,
+      newParent: tagNameSchema.nullable(),
+    })
+    .strict(),
+  z.object({ type: z.literal('delete'), tag: tagNameSchema }).strict(),
+]);
+const tagOperationResultSchema = z
+  .object({
+    affectedNoteIds: z.array(noteIdSchema),
+    skipped: z
+      .array(
+        z
+          .object({ noteId: noteIdSchema, reason: z.literal('NOT_ADDABLE') })
+          .strict(),
+      )
+      .max(200),
+  })
+  .strict();
+const tagOperationPreviewSchema = z
+  .object({
+    affectedNoteCount: z.number().int().nonnegative(),
+    skippedCount: z.number().int().nonnegative(),
+    collision: z.boolean(),
+    collisionTarget: z
+      .object({ key: tagNameSchema, displayName: tagNameSchema })
+      .strict()
+      .optional(),
+    descendantCount: z.number().int().nonnegative(),
+  })
+  .strict();
 
 export const appInfoSchema = z
   .object({
@@ -380,6 +431,44 @@ export const ipcContracts = {
     request: z.object({}).strict(),
     response: resultSchema(z.array(tagTreeNodeSchema)),
   },
+  'tags:preview': {
+    request: z.object({ operation: tagOperationSchema }).strict(),
+    response: resultSchema(tagOperationPreviewSchema),
+  },
+  'tags:assign': {
+    request: z
+      .object({ noteIds: z.array(noteIdSchema).max(200), tag: tagNameSchema })
+      .strict(),
+    response: resultSchema(tagOperationResultSchema),
+  },
+  'tags:rename': {
+    request: z.object({ from: tagNameSchema, to: tagNameSchema }).strict(),
+    response: resultSchema(tagOperationResultSchema),
+  },
+  'tags:move': {
+    request: z
+      .object({ from: tagNameSchema, newParent: tagNameSchema.nullable() })
+      .strict(),
+    response: resultSchema(tagOperationResultSchema),
+  },
+  'tags:delete': {
+    request: z.object({ tag: tagNameSchema }).strict(),
+    response: resultSchema(tagOperationResultSchema),
+  },
+  'tags:setColor': {
+    request: z
+      .object({
+        key: tagNameSchema,
+        color: z
+          .string()
+          .regex(/^#[\da-f]{6}$/iu)
+          .nullable(),
+      })
+      .strict(),
+    response: resultSchema(
+      z.object({ key: tagNameSchema, color: z.string().nullable() }).strict(),
+    ),
+  },
   'theme:changed': {
     event: effectiveThemeSchema,
   },
@@ -505,6 +594,28 @@ export interface DesktopApi {
   restoreNote(id: string): Promise<IpcResult<{ id: string }>>;
   deleteNoteForever(id: string): Promise<IpcResult<{ deleted: true }>>;
   getTagTree(): Promise<IpcResult<TagTreeNode[]>>;
+  previewTagOperation(
+    operation: z.infer<typeof tagOperationSchema>,
+  ): Promise<IpcResult<z.infer<typeof tagOperationPreviewSchema>>>;
+  assignTag(
+    noteIds: readonly string[],
+    tag: string,
+  ): Promise<IpcResult<z.infer<typeof tagOperationResultSchema>>>;
+  renameTag(
+    from: string,
+    to: string,
+  ): Promise<IpcResult<z.infer<typeof tagOperationResultSchema>>>;
+  moveTag(
+    from: string,
+    newParent: string | null,
+  ): Promise<IpcResult<z.infer<typeof tagOperationResultSchema>>>;
+  deleteTag(
+    tag: string,
+  ): Promise<IpcResult<z.infer<typeof tagOperationResultSchema>>>;
+  setTagColor(
+    key: string,
+    color: string | null,
+  ): Promise<IpcResult<{ key: string; color: string | null }>>;
   onThemeChanged(listener: (theme: EffectiveTheme) => void): () => void;
   onLayoutTogglePanel(
     listener: (panel: 'navigation' | 'list') => void,

@@ -17,10 +17,20 @@ export interface NoteSessionSnapshot {
 export interface NoteSessionEditor {
   destroy(): void;
   focus(): void;
+  getSelection(): { anchor: number; head: number };
+  getScrollPosition(): number;
+  setSelection(anchor: number, head?: number): void;
+  setScrollPosition(position: number): void;
   setReadOnly(readOnly: boolean): void;
   setSearchHighlights(terms: readonly string[] | null): void;
   setTheme(theme: EffectiveTheme): void;
   scrollToPosition(offset: number): void;
+}
+
+export interface NoteSessionViewState {
+  anchor: number;
+  head: number;
+  scrollPosition: number;
 }
 
 export interface NoteSessionApi {
@@ -127,6 +137,19 @@ export class NoteSession {
 
   focus(): void {
     this.editor.focus();
+  }
+
+  getViewState(): NoteSessionViewState {
+    const selection = this.editor.getSelection();
+    return {
+      ...selection,
+      scrollPosition: this.editor.getScrollPosition(),
+    };
+  }
+
+  restoreViewState(state: NoteSessionViewState): void {
+    this.editor.setSelection(state.anchor, state.head);
+    this.editor.setScrollPosition(state.scrollPosition);
   }
 
   flush(): Promise<void> {
@@ -369,6 +392,14 @@ export class NoteSessionController {
 
   focus(): void {
     this.session?.focus();
+  }
+
+  getViewState(): NoteSessionViewState | null {
+    return this.session?.getViewState() ?? null;
+  }
+
+  restoreViewState(state: NoteSessionViewState): void {
+    this.session?.restoreViewState(state);
   }
 
   flush(): Promise<void> {

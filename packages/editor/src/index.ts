@@ -37,6 +37,8 @@ export interface EditorHandle {
   setTheme(theme: 'light' | 'dark'): void;
   setReadOnly(readOnly: boolean): void;
   scrollToPosition(offset: number): void;
+  getScrollPosition(): number;
+  setScrollPosition(position: number): void;
   setSearchHighlights(terms: readonly string[] | null): void;
   destroy(): void;
 }
@@ -179,6 +181,14 @@ export function createEditor(
           },
         ),
       });
+    },
+    getScrollPosition() {
+      return view.scrollDOM.scrollTop;
+    },
+    setScrollPosition(position) {
+      if (!destroyed && Number.isFinite(position)) {
+        view.scrollDOM.scrollTop = Math.max(0, position);
+      }
     },
     setSearchHighlights(terms) {
       if (destroyed) {

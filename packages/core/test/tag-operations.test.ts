@@ -110,6 +110,43 @@ describe('NoteStore tag operations', () => {
     expect(store.getNote(second)?.id).toBe(second);
   });
 
+  it('previews tag operations without database or Yjs side effects', () => {
+    const { driver, store } = createStore();
+    const source = store.createNote('#old #old/child');
+    store.createNote('#target');
+    const unaddable = store.createNote('```md\nnot addable');
+    const before = snapshotDatabase(driver);
+
+    expect(
+      store.previewTagOperation({
+        type: 'rename',
+        from: 'old',
+        to: 'target',
+      }),
+    ).toEqual({
+      affectedNoteCount: 1,
+      skippedCount: 0,
+      collision: true,
+      collisionTarget: { key: 'target', displayName: 'target' },
+      descendantCount: 0,
+    });
+    expect(
+      store.previewTagOperation({
+        type: 'assign',
+        noteIds: [source, unaddable],
+        tag: 'new',
+      }),
+    ).toMatchObject({ affectedNoteCount: 1, skippedCount: 1 });
+    expect(
+      store.previewTagOperation({ type: 'delete', tag: 'old' }),
+    ).toMatchObject({
+      affectedNoteCount: 1,
+      collision: false,
+      descendantCount: 1,
+    });
+    expect(snapshotDatabase(driver)).toEqual(before);
+  });
+
   it('renames every parsed occurrence and preserves nested suffix spelling', () => {
     const { store } = createStore();
     const id = store.createNote(
@@ -184,6 +221,14 @@ describe('NoteStore tag operations', () => {
       key: 'folder',
       children: [{ key: 'folder/a', color: '#654321' }],
     });
+  });
+
+  it('moves a nested tag to the root while preserving its leaf name', () => {
+    const { store } = createStore();
+    const id = store.createNote('#parent/child #parent/child/grandchild');
+
+    expect(store.moveTag('parent/child', null).affectedNoteIds).toEqual([id]);
+    expect(getText(store.loadDoc(id))).toBe('#child #child/grandchild');
   });
 
   it('deletes tokens without extra spaces or blank lines and preserves protected text', () => {

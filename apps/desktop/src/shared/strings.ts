@@ -20,6 +20,8 @@ export const strings = {
   storageError: 'Не удалось выполнить операцию с хранилищем заметок.',
   noteNotFound: 'Заметка не найдена.',
   noteNotTrashed: 'Окончательно удалить можно только заметку из корзины.',
+  tagInvalidName: 'Имя тега не соответствует допустимому формату.',
+  tagCycle: 'Нельзя переместить тег внутрь самого себя или его потомка.',
   menuFile: 'Файл',
   menuEdit: 'Правка',
   menuView: 'Вид',
@@ -49,6 +51,68 @@ export const strings = {
   navigationCollapseTag(key: string): string {
     return `Свернуть тег ${key}`;
   },
+  navigationTagActions(key: string): string {
+    return `Действия с тегом ${key}`;
+  },
+  tagRename: 'Переименовать…',
+  tagMove: 'Переместить в…',
+  tagColor: 'Цвет',
+  tagDelete: 'Удалить…',
+  tagPalette: {
+    red: 'Красный',
+    orange: 'Оранжевый',
+    yellow: 'Жёлтый',
+    green: 'Зелёный',
+    blue: 'Синий',
+    purple: 'Фиолетовый',
+    pink: 'Розовый',
+    teal: 'Бирюзовый',
+  },
+  tagNoColor: 'Без цвета',
+  tagNameLabel: 'Имя тега',
+  tagParentLabel: 'Новый родитель',
+  tagParentPath(path: string): string {
+    return path ? `Родитель: ${path}` : 'Тег будет находиться в корне.';
+  },
+  tagRoot: 'Корень',
+  tagMoveDescription(name: string): string {
+    return `Выберите новое расположение для «${name}».`;
+  },
+  tagDeleteTitle: 'Удалить тег?',
+  tagDeleteDescription(
+    name: string,
+    notes: number,
+    descendants: number,
+  ): string {
+    return `Тег «${name}» будет убран из текста ${formatCount(notes)} ${formatNoteNoun(notes)} (вместе с ${formatCount(descendants)} ${formatTagNoun(descendants)}). Сами заметки не удаляются.`;
+  },
+  tagMergeTitle: 'Объединить теги?',
+  tagMergeDescription(name: string, count: number): string {
+    return `Тег «${name}» уже существует. Заметки будут объединены. Затронуто ${formatCount(count)} ${formatNoteNoun(count)}.`;
+  },
+  tagMerge: 'Объединить',
+  tagAssignTitle: 'Добавить тег…',
+  tagAssign: 'Добавить тег',
+  tagExistingList: 'Существующие теги',
+  tagOperationApplying: 'Применяем изменения…',
+  tagPreviewError: 'Не удалось подготовить операцию с тегом.',
+  tagOperationError: 'Не удалось выполнить операцию с тегом.',
+  tagFlushError: 'Не удалось сохранить заметку. Операция с тегом не выполнена.',
+  tagAlreadyAssigned: 'Тег уже есть в заметке',
+  tagAssignSkipped: 'Не удалось добавить тег в эту заметку',
+  tagRenamed(count: number): string {
+    return `Тег переименован. Затронуто ${formatCount(count)} ${formatNoteNoun(count)}.`;
+  },
+  tagMoved(count: number): string {
+    return `Тег перемещён. Затронуто ${formatCount(count)} ${formatNoteNoun(count)}.`;
+  },
+  tagDeleted(count: number): string {
+    return `Тег удалён. Затронуто ${formatCount(count)} ${formatNoteNoun(count)}.`;
+  },
+  tagAssigned(count: number): string {
+    return `Тег добавлен. Затронуто ${formatCount(count)} ${formatNoteNoun(count)}.`;
+  },
+  tagColorChanged: 'Цвет тега изменён.',
   navigationUpdated: 'Обновляется',
   navigationCount(count: number): string {
     return `${formatCount(count)} ${formatNoteNoun(count)}`;
@@ -236,4 +300,15 @@ function formatNoteNoun(count: number): string {
     return 'заметки';
   }
   return 'заметок';
+}
+
+function formatTagNoun(count: number): string {
+  const plural = new Intl.PluralRules('ru').select(count);
+  if (plural === 'one') {
+    return 'вложенный тег';
+  }
+  if (plural === 'few') {
+    return 'вложенных тега';
+  }
+  return 'вложенных тегов';
 }

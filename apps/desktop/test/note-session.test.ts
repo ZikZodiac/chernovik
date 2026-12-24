@@ -20,6 +20,20 @@ afterEach(() => {
 });
 
 describe('NoteSession', () => {
+  it('captures and restores editor selection and scroll state', () => {
+    const editor = fakeEditor();
+    editor.getSelection.mockReturnValue({ anchor: 7, head: 9 });
+    editor.getScrollPosition.mockReturnValue(120);
+    const session = createSession(vi.fn().mockResolvedValue(saved()), editor);
+
+    const viewState = session.getViewState();
+    expect(viewState).toEqual({ anchor: 7, head: 9, scrollPosition: 120 });
+    session.restoreViewState(viewState);
+
+    expect(editor.setSelection).toHaveBeenCalledWith(7, 9);
+    expect(editor.setScrollPosition).toHaveBeenCalledWith(120);
+  });
+
   it('serializes updates and resolves flush only after every write is acknowledged', async () => {
     const firstWrite = deferred<IpcResult<{ updatedAt: number }>>();
     let inFlight = 0;
@@ -190,6 +204,10 @@ describe('NoteSessionController', () => {
             liveEditors -= 1;
           },
           focus: () => undefined,
+          getSelection: () => ({ anchor: 0, head: 0 }),
+          getScrollPosition: () => 0,
+          setSelection: () => undefined,
+          setScrollPosition: () => undefined,
           setReadOnly: () => undefined,
           setSearchHighlights: () => undefined,
           setTheme: () => undefined,
@@ -242,6 +260,14 @@ function createSession(
 function fakeEditor(): NoteSessionEditor & {
   destroy: ReturnType<typeof vi.fn<() => void>>;
   focus: ReturnType<typeof vi.fn<() => void>>;
+  getSelection: ReturnType<
+    typeof vi.fn<() => { anchor: number; head: number }>
+  >;
+  getScrollPosition: ReturnType<typeof vi.fn<() => number>>;
+  setSelection: ReturnType<
+    typeof vi.fn<(anchor: number, head?: number) => void>
+  >;
+  setScrollPosition: ReturnType<typeof vi.fn<(position: number) => void>>;
   setReadOnly: ReturnType<typeof vi.fn<(readOnly: boolean) => void>>;
   setSearchHighlights: ReturnType<
     typeof vi.fn<(terms: readonly string[] | null) => void>
@@ -252,6 +278,13 @@ function fakeEditor(): NoteSessionEditor & {
   return {
     destroy: vi.fn<() => void>(),
     focus: vi.fn<() => void>(),
+    getSelection: vi.fn<() => { anchor: number; head: number }>(() => ({
+      anchor: 0,
+      head: 0,
+    })),
+    getScrollPosition: vi.fn<() => number>(() => 0),
+    setSelection: vi.fn<(anchor: number, head?: number) => void>(),
+    setScrollPosition: vi.fn<(position: number) => void>(),
     setReadOnly: vi.fn<(readOnly: boolean) => void>(),
     setSearchHighlights: vi.fn<(terms: readonly string[] | null) => void>(),
     setTheme: vi.fn<(theme: 'light' | 'dark') => void>(),

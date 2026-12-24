@@ -14,6 +14,12 @@ export const storageChannels = [
   'notes:restore',
   'notes:deleteForever',
   'tags:tree',
+  'tags:preview',
+  'tags:assign',
+  'tags:rename',
+  'tags:move',
+  'tags:delete',
+  'tags:setColor',
 ] as const;
 
 export type StorageChannel = (typeof storageChannels)[number];
@@ -87,6 +93,8 @@ export const storageResponseSchema = z.union([
             'STORAGE_ERROR',
             'NOTE_NOT_FOUND',
             'NOTE_NOT_TRASHED',
+            'INVALID_TAG_NAME',
+            'TAG_CYCLE',
           ]),
           message: z.string(),
         })

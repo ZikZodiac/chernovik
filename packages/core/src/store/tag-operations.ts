@@ -2,12 +2,12 @@ import { extractMetadata, normalizeKey } from '../markdown/metadata.js';
 import { getText } from '../note-doc.js';
 import type { TextEdit } from '../text-edit.js';
 import type { NoteMetadata } from '../markdown/metadata.js';
-import type { NoteStore } from './note-store.js';
+import type { NoteStore, TagTreeNode } from './note-store.js';
 
 export type TagOperation =
   | { type: 'assign'; noteIds: readonly string[]; tag: string }
   | { type: 'rename'; from: string; to: string }
-  | { type: 'move'; from: string; newParent: string }
+  | { type: 'move'; from: string; newParent: string | null }
   | { type: 'delete'; tag: string };
 
 export interface SkippedTagNote {
@@ -22,6 +22,14 @@ export interface TagOperationResult {
 
 export interface TagOperationPlan extends TagOperationResult {
   editCount: number;
+}
+
+export interface TagOperationPreview {
+  affectedNoteCount: number;
+  skippedCount: number;
+  collision: boolean;
+  collisionTarget?: { key: string; displayName: string } | undefined;
+  descendantCount: number;
 }
 
 export class TagOperationError extends Error {
@@ -60,6 +68,17 @@ export function normalizeTagOperation(
     }
     case 'move': {
       const from = normalizeTag(operation.from);
+      if (operation.newParent === null) {
+        const leaf = from.display.split('/').at(-1);
+        if (leaf === undefined) {
+          throw new TagOperationError('INVALID_TAG_NAME');
+        }
+        return normalizeTagOperation({
+          type: 'rename',
+          from: from.display,
+          to: leaf,
+        });
+      }
       const parent = normalizeTag(operation.newParent);
       if (
         isPathPrefix(from.key, parent.key) ||
@@ -97,18 +116,77 @@ export function planTagOperation(
   let editCount = 0;
 
   for (const noteId of noteIds) {
-    const text = getText(store.loadDoc(noteId));
-    const metadata = extractMetadata(text);
-    const result = buildTagEdits(text, metadata, normalized);
-    if (result.skipped) {
-      skipped.push({ noteId, reason: 'NOT_ADDABLE' });
-    } else if (result.edits.length > 0) {
-      affectedNoteIds.push(noteId);
-      editCount += result.edits.length;
+    const doc = store.loadDoc(noteId);
+    try {
+      const text = getText(doc);
+      const metadata = extractMetadata(text);
+      const result = buildTagEdits(text, metadata, normalized);
+      if (result.skipped) {
+        skipped.push({ noteId, reason: 'NOT_ADDABLE' });
+      } else if (result.edits.length > 0) {
+        affectedNoteIds.push(noteId);
+        editCount += result.edits.length;
+      }
+    } finally {
+      doc.destroy();
     }
   }
 
   return { affectedNoteIds, editCount, skipped };
+}
+
+export function previewTagOperation(
+  store: NoteStore,
+  operation: TagOperation,
+): TagOperationPreview {
+  const normalized = normalizeTagOperation(operation);
+  const plan = planTagOperation(store, operation);
+  const nodes = flattenTagTree(store.getTagTree());
+  const target =
+    normalized.type === 'rename' || normalized.type === 'move'
+      ? nodes.get(normalized.to.key)
+      : undefined;
+  const source =
+    normalized.type === 'delete' ? nodes.get(normalized.tag.key) : undefined;
+  const descendants = source ? countTagDescendants(source) : 0;
+  const collision =
+    (normalized.type === 'rename' || normalized.type === 'move') &&
+    target !== undefined &&
+    normalized.from.key !== normalized.to.key;
+
+  return {
+    affectedNoteCount: plan.affectedNoteIds.length,
+    skippedCount: plan.skipped.length,
+    collision,
+    ...(target === undefined
+      ? {}
+      : {
+          collisionTarget: {
+            key: target.key,
+            displayName: target.displayName,
+          },
+        }),
+    descendantCount: descendants,
+  };
+}
+
+function flattenTagTree(
+  nodes: readonly TagTreeNode[],
+): Map<string, TagTreeNode> {
+  const flattened = new Map<string, TagTreeNode>();
+  const visit = (node: TagTreeNode): void => {
+    flattened.set(node.key, node);
+    node.children.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return flattened;
+}
+
+function countTagDescendants(node: TagTreeNode): number {
+  return node.children.reduce(
+    (count, child) => count + 1 + countTagDescendants(child),
+    0,
+  );
 }
 
 export function buildTagEdits(

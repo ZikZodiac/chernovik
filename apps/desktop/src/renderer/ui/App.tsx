@@ -6,6 +6,11 @@ import {
   type CSSProperties,
 } from 'react';
 import { List, PanelLeft } from 'lucide-react';
+import {
+  normalizeTag,
+  type TagOperation,
+  type TagTreeNode,
+} from '@chernovik/core';
 
 import type { EffectiveTheme, ThemePreference } from '../../shared/ipc.js';
 import { layoutLimits } from '../../shared/layout.js';
@@ -22,7 +27,15 @@ import { useNoteSearchState } from './useNoteSearchState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 import { Button } from './kit/Button.js';
-import { NoteSessionController } from '../note-session.js';
+import {
+  NoteSessionController,
+  type NoteSessionViewState,
+} from '../note-session.js';
+import {
+  TagOperationDialogs,
+  type TagDialogState,
+} from './TagOperationDialogs.js';
+import type { TagRowAction } from './NavigationPanel.js';
 
 type WorkspaceStyle = CSSProperties & {
   '--layout-navigation-track': string;
@@ -107,6 +120,12 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     showToast,
   );
   const editorHostRef = useRef<HTMLDivElement>(null);
+  const tagOperationBlockerRef = useRef<HTMLDivElement>(null);
+  const pendingEditorView = useRef<{
+    noteId: string;
+    state: NoteSessionViewState;
+    restoreFocus: boolean;
+  } | null>(null);
   const listFocusRef = useRef<(() => void) | null>(null);
   const searchInputFocusRef = useRef<(() => void) | null>(null);
   const focusAfterOpen = useRef(false);
@@ -115,6 +134,9 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const workspaceRefreshTimer = useRef<number | undefined>(undefined);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [restoredNoteId, setRestoredNoteId] = useState<string | null>(null);
+  const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
+  const [tagOperationBusy, setTagOperationBusy] = useState(false);
+  const [sessionReloadVersion, setSessionReloadVersion] = useState(0);
   const refreshFunctions = useRef({
     refreshList: noteListState.refreshList,
     refreshNavigation: navigationState.refreshNavigation,
@@ -125,6 +147,11 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     refreshNavigation: navigationState.refreshNavigation,
     refreshSearch: () => setSearchRefreshVersion((version) => version + 1),
   };
+  useEffect(() => {
+    if (tagOperationBusy) {
+      tagOperationBlockerRef.current?.focus();
+    }
+  }, [tagOperationBusy]);
   const refreshAfterSave = useRef<() => void>(() => undefined);
   refreshAfterSave.current = () => {
     if (workspaceRefreshTimer.current !== undefined) {
@@ -190,6 +217,234 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     ]);
     setSearchRefreshVersion((version) => version + 1);
   }, [navigationState.refreshNavigation, noteListState.refreshList]);
+
+  const runTagOperation = useCallback(
+    async (
+      operation: TagOperation,
+      confirmCollision = false,
+    ): Promise<void> => {
+      if (!confirmCollision) {
+        const ipcOperation =
+          operation.type === 'assign'
+            ? { ...operation, noteIds: [...operation.noteIds] }
+            : operation;
+        const preview =
+          await window.chernovik.previewTagOperation(ipcOperation);
+        if (!preview.ok) {
+          showToast(preview.error.message || strings.tagPreviewError, 'alert');
+          return;
+        }
+        if (preview.data.collision) {
+          if (!preview.data.collisionTarget) {
+            showToast(strings.tagPreviewError, 'alert');
+            return;
+          }
+          setTagDialog({
+            type: 'merge',
+            operation,
+            preview: preview.data,
+          });
+          return;
+        }
+      }
+
+      const focusedEditor =
+        editorHostRef.current?.contains(document.activeElement) ?? false;
+      const currentEditorView = noteSession.getViewState();
+      setTagDialog(null);
+      setTagOperationBusy(true);
+      try {
+        await noteSession.flush();
+      } catch {
+        setTagOperationBusy(false);
+        showToast(strings.tagFlushError, 'alert');
+        return;
+      }
+      noteSession.setReadOnly(true);
+      try {
+        let response:
+          | Awaited<ReturnType<typeof window.chernovik.assignTag>>
+          | Awaited<ReturnType<typeof window.chernovik.renameTag>>
+          | Awaited<ReturnType<typeof window.chernovik.moveTag>>
+          | Awaited<ReturnType<typeof window.chernovik.deleteTag>>;
+        switch (operation.type) {
+          case 'assign':
+            response = await window.chernovik.assignTag(
+              operation.noteIds,
+              operation.tag,
+            );
+            break;
+          case 'rename':
+            response = await window.chernovik.renameTag(
+              operation.from,
+              operation.to,
+            );
+            break;
+          case 'move':
+            response = await window.chernovik.moveTag(
+              operation.from,
+              operation.newParent,
+            );
+            break;
+          case 'delete':
+            response = await window.chernovik.deleteTag(operation.tag);
+            break;
+        }
+        if (!response.ok) {
+          showToast(
+            response.error.message || strings.tagOperationError,
+            'alert',
+          );
+          return;
+        }
+        const result = response.data;
+        if (operation.type === 'rename' || operation.type === 'move') {
+          const target = getTagOperationTarget(operation);
+          navigationState.rewriteTagKeys(
+            normalizeTag(operation.from).key,
+            target,
+          );
+        } else if (operation.type === 'delete') {
+          navigationState.rewriteTagKeys(normalizeTag(operation.tag).key, null);
+        }
+        if (result.affectedNoteIds.includes(activeNoteId ?? '')) {
+          if (currentEditorView && activeNoteId) {
+            pendingEditorView.current = {
+              noteId: activeNoteId,
+              state: currentEditorView,
+              restoreFocus: focusedEditor,
+            };
+          }
+          await noteSession.close();
+          setSessionReloadVersion((version) => version + 1);
+        }
+        await refreshWorkspace();
+        if (operation.type === 'assign') {
+          if (result.skipped.length > 0) {
+            showToast(strings.tagAssignSkipped, 'alert');
+          } else if (result.affectedNoteIds.length === 0) {
+            showToast(strings.tagAlreadyAssigned);
+          } else {
+            showToast(strings.tagAssigned(result.affectedNoteIds.length));
+          }
+        } else if (operation.type === 'rename') {
+          showToast(strings.tagRenamed(result.affectedNoteIds.length));
+        } else if (operation.type === 'move') {
+          showToast(strings.tagMoved(result.affectedNoteIds.length));
+        } else {
+          showToast(strings.tagDeleted(result.affectedNoteIds.length));
+        }
+        if (
+          focusedEditor &&
+          !result.affectedNoteIds.includes(activeNoteId ?? '')
+        ) {
+          noteSession.focus();
+        }
+      } catch {
+        showToast(strings.tagOperationError, 'alert');
+      } finally {
+        noteSession.setReadOnly(false);
+        setTagOperationBusy(false);
+      }
+    },
+    [
+      activeNoteId,
+      navigationState.rewriteTagKeys,
+      noteSession,
+      refreshWorkspace,
+      showToast,
+    ],
+  );
+
+  const requestTagAction = useCallback(
+    async (key: string, action: TagRowAction): Promise<void> => {
+      const selectedTag = findTagNode(navigationState.tagTree, key);
+      if (!selectedTag) {
+        return;
+      }
+      if (action === 'color') {
+        setTagDialog({ type: 'color', key, color: selectedTag.color });
+      } else if (action === 'delete') {
+        const preview = await window.chernovik.previewTagOperation({
+          type: 'delete',
+          tag: key,
+        });
+        if (!preview.ok) {
+          showToast(preview.error.message || strings.tagPreviewError, 'alert');
+          return;
+        }
+        setTagDialog({ type: 'delete', key, preview: preview.data });
+      } else {
+        setTagDialog({
+          type: action,
+          key,
+          displayName: selectedTag.displayName,
+        });
+      }
+    },
+    [navigationState.tagTree, showToast],
+  );
+
+  const runTagColorChange = useCallback(
+    async (key: string, color: string | null): Promise<void> => {
+      setTagDialog(null);
+      setTagOperationBusy(true);
+      try {
+        await noteSession.flush();
+      } catch {
+        setTagOperationBusy(false);
+        showToast(strings.tagFlushError, 'alert');
+        return;
+      }
+      noteSession.setReadOnly(true);
+      try {
+        const response = await window.chernovik.setTagColor(key, color);
+        if (!response.ok) {
+          showToast(
+            response.error.message || strings.tagOperationError,
+            'alert',
+          );
+          return;
+        }
+        await navigationState.refreshNavigation();
+        showToast(strings.tagColorChanged);
+      } catch {
+        showToast(strings.tagOperationError, 'alert');
+      } finally {
+        noteSession.setReadOnly(false);
+        setTagOperationBusy(false);
+      }
+    },
+    [navigationState.refreshNavigation, noteSession, showToast],
+  );
+
+  const dropNoteOnTag = useCallback(
+    (noteId: string, key: string): void => {
+      if (navigationState.navigation.selected === 'trash') {
+        return;
+      }
+      const target = findTagNode(navigationState.tagTree, key);
+      if (target) {
+        void runTagOperation({
+          type: 'assign',
+          noteIds: [noteId],
+          tag: target.displayName,
+        });
+      }
+    },
+    [
+      navigationState.navigation.selected,
+      navigationState.tagTree,
+      runTagOperation,
+    ],
+  );
+
+  const dropTagOnTag = useCallback(
+    (from: string, target: string | null): void => {
+      void runTagOperation({ type: 'move', from, newParent: target });
+    },
+    [runTagOperation],
+  );
 
   const openNote = useCallback(
     (id: string): void => {
@@ -293,6 +548,14 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     void noteSession
       .open(selectedId, parent, effectiveTheme, readOnly)
       .then((opened) => {
+        const viewState = pendingEditorView.current;
+        if (opened && viewState?.noteId === selectedId) {
+          noteSession.restoreViewState(viewState.state);
+          pendingEditorView.current = null;
+          if (viewState.restoreFocus) {
+            noteSession.focus();
+          }
+        }
         if (!opened && focusPendingNoteId.current === selectedId) {
           focusPendingNoteId.current = null;
         }
@@ -311,6 +574,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     noteListState.setSelectedNoteId,
     noteSession,
     restoredNoteId,
+    sessionReloadVersion,
   ]);
 
   useEffect(() => {
@@ -533,6 +797,12 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     <div
       className={`app-shell${resizing ? ' is-resizing' : ''}`}
       data-effective-theme={effectiveTheme}
+      onKeyDownCapture={(event) => {
+        if (tagOperationBusy) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
     >
       <a className="skip-link" href="#main-content">
         {strings.skipToContent}
@@ -553,6 +823,9 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             navigation={navigationState.navigation}
             onSelect={selectNavigationView}
             onSettingsClick={showNextStageNotice}
+            onTagAction={(key, action) => void requestTagAction(key, action)}
+            onDropNote={dropNoteOnTag}
+            onDropTag={dropTagOnTag}
             onThemeChange={setTheme}
             onToggleNotesGroup={navigationState.toggleNotesGroup}
             onToggleTag={navigationState.toggleTag}
@@ -580,6 +853,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             dataSource={noteListState.dataSource}
             derivedMetadataPending={navigationState.derivedMetadataPending}
             onAction={performNoteAction}
+            onAddTag={(noteId) => setTagDialog({ type: 'assign', noteId })}
             onRefresh={refreshWorkspace}
             onNewNote={() => void createNote()}
             onSearchOpenChange={(open) => {
@@ -711,6 +985,28 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
         </section>
       </main>
 
+      <TagOperationDialogs
+        dialog={tagDialog}
+        onClose={() => setTagDialog(null)}
+        onSetTagColor={(key, color) => void runTagColorChange(key, color)}
+        onSubmit={(operation, confirmed) =>
+          void runTagOperation(operation, confirmed)
+        }
+        tagTree={navigationState.tagTree}
+      />
+      {tagOperationBusy ? (
+        <div
+          aria-modal="true"
+          className="tag-operation-blocker"
+          ref={tagOperationBlockerRef}
+          role="alertdialog"
+          tabIndex={-1}
+        >
+          <span className="kit-spinner" />
+          <span>{strings.tagOperationApplying}</span>
+        </div>
+      ) : null}
+
       {layout.error || error ? (
         <p className="error-message app-error" role="alert">
           {layout.error || error}
@@ -718,6 +1014,38 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
       ) : null}
     </div>
   );
+}
+
+function findTagNode(
+  nodes: readonly TagTreeNode[],
+  key: string,
+): TagTreeNode | null {
+  for (const node of nodes) {
+    if (node.key === key) {
+      return node;
+    }
+    const child = findTagNode(node.children, key);
+    if (child) {
+      return child;
+    }
+  }
+  return null;
+}
+
+function getTagOperationTarget(operation: TagOperation): string | null {
+  if (operation.type === 'rename') {
+    return normalizeTag(operation.to).key;
+  }
+  if (operation.type !== 'move') {
+    return null;
+  }
+  const sourceLeaf = normalizeTag(operation.from).display.split('/').at(-1);
+  if (sourceLeaf === undefined) {
+    return null;
+  }
+  return normalizeTag(
+    operation.newParent ? `${operation.newParent}/${sourceLeaf}` : sourceLeaf,
+  ).key;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {

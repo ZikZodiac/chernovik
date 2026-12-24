@@ -53,7 +53,14 @@ export type {
   SkippedImport,
 } from './store/import-export.js';
 export { editNoteText } from './store/edit-note-text.js';
-export { planTagOperation, TagOperationError } from './store/tag-operations.js';
+export {
+  buildTagEdits,
+  planTagOperation,
+  normalizeTag,
+  normalizeTagOperation,
+  previewTagOperation,
+  TagOperationError,
+} from './store/tag-operations.js';
 export type {
   EditNoteTextOptions,
   EditNoteTextResult,
@@ -62,6 +69,7 @@ export type {
   SkippedTagNote,
   TagOperation,
   TagOperationPlan,
+  TagOperationPreview,
   TagOperationResult,
 } from './store/tag-operations.js';
 export type {
