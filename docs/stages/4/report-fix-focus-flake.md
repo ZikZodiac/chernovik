@@ -11,11 +11,11 @@
 3. **Похожие E2E-последовательности.** Проверяются фокус строки перед Enter, активность редактора после выбора результата поиска и фокус поля поиска перед Enter. Таймеры ожидания и retries не добавлялись.
 4. **CI.** Три последовательных запуска `desktop-e2e` на коммите `6e0ce9e` завершились успешно:
 
-   | Прогон | Результат |
-   | --- | --- |
-   | [1/3 — attempt 1](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159309575200) | pass |
-   | [2/3 — attempt 2](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159311521667) | pass |
-   | [3/3 — attempt 3](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159314222873) | pass |
+   | Прогон                                                                                              | Результат |
+   | --------------------------------------------------------------------------------------------------- | --------- |
+   | [1/3 — attempt 1](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159309575200) | pass      |
+   | [2/3 — attempt 2](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159311521667) | pass      |
+   | [3/3 — attempt 3](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159314222873) | pass      |
 
    `ci-ok` прошёл; последняя проверка: [ci-ok, attempt 3](https://github.com/ZikZodiac/chernovik/actions/runs/51547022909/job/159315790316).
 
