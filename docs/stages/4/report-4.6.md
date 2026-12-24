@@ -143,6 +143,9 @@ pnpm --filter @chernovik/desktop run package:dir
 - GitHub Actions run `51575650240` для `048db5b` — `ci-ok` и все проверки
   `android`, `desktop-e2e`, `editor-e2e`, `package-linux`, `package-windows`,
   `schema-compat-3.27`, `ts` прошли.
+- Run `51577013770` для report-only commit сначала упал на существующей E2E
+  проверке keyboard focus меню тегов; после rerun failed jobs все проверки,
+  включая `ci-ok`, прошли.
 - `cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest` — `BUILD SUCCESSFUL`; `apps/android/scripts/check-no-google-in-rustore.sh` — `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
 - `git clean -xfd` не запускался: команда удаляет неотслеживаемые и
   игнорируемые данные workspace. Манифесты/lockfile не менялись,
