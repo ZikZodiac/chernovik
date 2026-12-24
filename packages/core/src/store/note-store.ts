@@ -16,6 +16,7 @@ import { isValidWikiTarget } from '../markdown/parser.js';
 import type { NoteMetadata } from '../markdown/metadata.js';
 import type { SqlDriver } from '../db/sql-driver.js';
 import { editNoteText } from './edit-note-text.js';
+import type { EditNoteTextMeasure } from './edit-note-text.js';
 import {
   buildTagEdits,
   getOperationNoteIds,
@@ -204,6 +205,7 @@ export class NoteStore {
     private readonly driver: SqlDriver,
     private readonly generateId: () => string,
     private readonly clock: Clock,
+    private readonly measureTagOperationPhase?: EditNoteTextMeasure,
   ) {}
 
   /**
@@ -1082,6 +1084,7 @@ export class NoteStore {
           {
             touch: normalized.type === 'assign',
             deferOrphanCleanup: true,
+            measure: this.measureTagOperationPhase,
           },
         );
         if (result.changed) {

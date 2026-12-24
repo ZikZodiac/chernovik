@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  buildTagEdits,
   createNoteDoc,
   createSqlMigration,
   encodeFullState,
   extractMetadata,
-  getText,
   NoteStore,
-  normalizeTagOperation,
   openDatabase,
 } from '../dist/index.js';
+
+let sqlWriteTimingEnabled = false;
+let sqlWriteMilliseconds = 0;
 
 class BenchSqliteDriver {
   #database;
@@ -28,7 +28,16 @@ class BenchSqliteDriver {
   prepare(sql) {
     const statement = this.#database.prepare(sql);
     return {
-      run: (...parameters) => statement.run(...parameters),
+      run: (...parameters) => {
+        const start = sqlWriteTimingEnabled ? performance.now() : undefined;
+        try {
+          return statement.run(...parameters);
+        } finally {
+          if (start !== undefined) {
+            sqlWriteMilliseconds += performance.now() - start;
+          }
+        }
+      },
       get: (...parameters) => statement.get(...parameters),
       all: (...parameters) => statement.all(...parameters),
     };
@@ -89,6 +98,13 @@ const timings = new Map([
   ['moveTag', []],
   ['deleteTag', []],
 ]);
+const phaseTimings = new Map([
+  ['yjs-load', 0],
+  ['parse-and-plan', 0],
+  ['apply-edits', 0],
+  ['persist', 0],
+]);
+let profileEnabled = false;
 
 try {
   openDatabase(driver, schema, [schemaV2Migration]);
@@ -138,9 +154,32 @@ try {
     }
   });
 
-  const store = new NoteStore(driver, () => 'unused', {
-    now: () => 1_800_000_000_000,
-  });
+  const store = new NoteStore(
+    driver,
+    () => 'unused',
+    { now: () => 1_800_000_000_000 },
+    (phase, operation) => {
+      if (!profileEnabled) {
+        return operation();
+      }
+
+      const start = performance.now();
+      if (phase === 'persist') {
+        sqlWriteTimingEnabled = true;
+      }
+      try {
+        return operation();
+      } finally {
+        if (phase === 'persist') {
+          sqlWriteTimingEnabled = false;
+        }
+        phaseTimings.set(
+          phase,
+          (phaseTimings.get(phase) ?? 0) + performance.now() - start,
+        );
+      }
+    },
+  );
   const taggedIds = Array.from(
     { length: taggedCount },
     (_, index) => `benchmark-${index}`,
@@ -163,9 +202,9 @@ try {
     );
   }
 
-  const renameProfile = profileRename(store, taggedIds);
+  const renameProfile = profileRename(store, taggedCount);
   console.log(
-    `renameTag profile: load Yjs=${renameProfile.load.toFixed(2)} ms, parse=${renameProfile.parse.toFixed(2)} ms, apply=${renameProfile.apply.toFixed(2)} ms, db/write=${renameProfile.write.toFixed(2)} ms, total=${renameProfile.total.toFixed(2)} ms`,
+    `renameTag profile: Yjs load=${renameProfile['yjs-load'].toFixed(2)} ms, parse+plan=${renameProfile['parse-and-plan'].toFixed(2)} ms, apply=${renameProfile['apply-edits'].toFixed(2)} ms, SQLite writes=${renameProfile.databaseWrites.toFixed(2)} ms, persistence overhead=${renameProfile.persistenceOverhead.toFixed(2)} ms, orchestration=${renameProfile.orchestration.toFixed(2)} ms, total=${renameProfile.total.toFixed(2)} ms`,
   );
 
   for (const [operation, durations] of timings) {
@@ -197,41 +236,34 @@ function measure(operation, run, restore) {
   restore();
 }
 
-function profileRename(store, taggedIds) {
-  store.renameTag('old', 'new');
-
-  const texts = [];
-  let start = performance.now();
-  for (const id of taggedIds) {
-    const doc = store.loadDoc(id);
-    texts.push(getText(doc));
-    doc.destroy();
+function profileRename(store, expectedAffectedCount) {
+  const start = performance.now();
+  profileEnabled = true;
+  let result;
+  try {
+    result = store.renameTag('old', 'new');
+  } finally {
+    profileEnabled = false;
   }
-  const load = performance.now() - start;
-
-  const metadata = [];
-  start = performance.now();
-  for (const text of texts) {
-    metadata.push(extractMetadata(text));
-  }
-  const parse = performance.now() - start;
-
-  const normalized = normalizeTagOperation({
-    type: 'rename',
-    from: 'new',
-    to: 'renamed',
-  });
-  start = performance.now();
-  for (let index = 0; index < texts.length; index += 1) {
-    buildTagEdits(texts[index], metadata[index], normalized);
-  }
-  const apply = performance.now() - start;
-
-  start = performance.now();
-  store.renameTag('new', 'renamed');
   const total = performance.now() - start;
 
-  store.renameTag('renamed', 'old');
-  const write = Math.max(0, total - load - parse - apply);
-  return { load, parse, apply, write, total };
+  if (result.affectedNoteIds.length !== expectedAffectedCount) {
+    throw new Error(
+      `Profile rename expected ${expectedAffectedCount} changed notes, got ${result.affectedNoteIds.length}.`,
+    );
+  }
+
+  store.renameTag('new', 'old');
+  const phases = Object.fromEntries(phaseTimings);
+  const measured = Object.values(phases).reduce(
+    (sum, duration) => sum + duration,
+    0,
+  );
+  return {
+    ...phases,
+    databaseWrites: sqlWriteMilliseconds,
+    persistenceOverhead: Math.max(0, phases.persist - sqlWriteMilliseconds),
+    orchestration: Math.max(0, total - measured),
+    total,
+  };
 }
