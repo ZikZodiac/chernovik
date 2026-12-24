@@ -34,7 +34,7 @@
 
 ## Изменённые файлы
 
-Сводка diff относительно `origin/main`: 43 файла, 2 492 добавления,
+Сводка diff относительно `origin/main`: 43 файла, 2 493 добавления,
 75 удалений.
 
 - Core и editor: планирование/preview операций, перенос в корень, сохранение
@@ -118,8 +118,9 @@ rustoreReleaseRuntimeClasspath`.
 ## Ветка и коммиты
 
 - Ветка: `stage-4/4.5-tag-operations`, основана на `bd8caaa` (PR #39 уже влит).
-- `git log --oneline origin/main..HEAD` и итоговый `git diff --stat` будут
-  приведены после финальной фиксации.
+- `git log --oneline origin/main..HEAD` перед отдельной фиксацией этого отчёта:
+  `0f91eb8 feat(desktop): add tag operation workflows`.
+- `git diff --stat origin/main...HEAD`: 43 файла, 2 493 добавления, 75 удалений.
 - Изменения IPC аддитивны; SQLite-схема и формат Yjs не изменялись.
 
 ## Новые зависимости
