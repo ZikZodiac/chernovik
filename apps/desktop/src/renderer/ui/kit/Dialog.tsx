@@ -30,6 +30,7 @@ export function Dialog({
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const previousOverflow = useRef('');
+  const closeNotificationPending = useRef(false);
 
   const restoreScroll = (): void => {
     document.documentElement.style.overflow = previousOverflow.current;
@@ -38,6 +39,7 @@ export function Dialog({
   useEffect(
     () => () => {
       if (dialog.current?.open) {
+        closeNotificationPending.current = true;
         dialog.current.close();
       }
       restoreScroll();
@@ -54,6 +56,7 @@ export function Dialog({
       document.documentElement.style.overflow = 'hidden';
       dialog.current.showModal();
     } else if (!open && dialog.current.open) {
+      closeNotificationPending.current = true;
       dialog.current.close();
     }
   }, [open]);
@@ -82,14 +85,26 @@ export function Dialog({
         className="kit-dialog"
         onCancel={(event) => {
           event.preventDefault();
-          dialog.current?.close();
+          if (dialog.current?.open) {
+            closeNotificationPending.current = true;
+            dialog.current.close();
+            onOpenChange?.(false);
+          }
         }}
         onClose={() => {
+          if (dialog.current?.open) {
+            closeNotificationPending.current = false;
+            return;
+          }
           restoreScroll();
           if (showTrigger) {
             trigger.current?.focus();
           }
-          onOpenChange?.(false);
+          if (closeNotificationPending.current) {
+            closeNotificationPending.current = false;
+          } else {
+            onOpenChange?.(false);
+          }
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -102,7 +117,16 @@ export function Dialog({
         <h2 id={`${id}-title`}>{title}</h2>
         <p id={`${id}-description`}>{description}</p>
         <div className="kit-dialog-actions">
-          <Button onClick={() => dialog.current?.close()} variant="secondary">
+          <Button
+            onClick={() => {
+              if (dialog.current?.open) {
+                closeNotificationPending.current = true;
+                dialog.current.close();
+                onOpenChange?.(false);
+              }
+            }}
+            variant="secondary"
+          >
             {cancelLabel || strings.cancel}
           </Button>
           <Button
