@@ -6,7 +6,7 @@
 
 ## Решение
 
-Компоненты Button, IconButton, Input, Tooltip, Menu, Popover, Dialog, Chip, ListItem и Toast остаются презентационными. Для меню, подсказок и Popover используются нативный Popover API и CSS anchor positioning Electron 45; Dialog использует `<dialog>.showModal()`. Новых библиотек нет. Каталог открывается по `?catalog=1` в dev-режиме и тестовой сборке `e2e`; production-сборка не включает маршрут или ссылку на него. В production Electron создаёт окно с `devTools: false` и отменяет F12 и Ctrl+Shift+I; пункт меню DevTools не добавляется.
+Компоненты Button, IconButton, Input, Tooltip, Menu, Popover, Dialog, Chip, ListItem и Toast остаются презентационными. Для меню, подсказок и Popover используются нативный Popover API и CSS anchor positioning Electron 45; Dialog использует `<dialog>.showModal()`. Menu открывает popover до синхронного перевода фокуса на первый пункт; отложенный повторный фокус не используется, чтобы не перехватывать навигацию клавиатурой. Новых библиотек нет. Каталог открывается по `?catalog=1` в dev-режиме и тестовой сборке `e2e`; production-сборка не включает маршрут или ссылку на него. В production Electron создаёт окно с `devTools: false` и отменяет F12 и Ctrl+Shift+I; пункт меню DevTools не добавляется.
 
 Renderer получает начальную раскладку вместе с темой через `additionalArguments`: JSON раскладки кодируется base64url в main, preload декодирует его и проверяет `layoutSettingsSchema.safeParse`; ошибочное значение заменяется `defaultLayout`. Renderer начинает с `initialLayout`, а `layout:get` остаётся для последующей синхронизации.
 
