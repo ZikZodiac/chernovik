@@ -3,11 +3,11 @@
 ## Итог
 
 Статус: **частично**. Автосохранение, статусы, повторы, явное подтверждение
-потери изменений и закрытие аварийного renderer реализованы; функциональные
-E2E-сценарии повторены без ретраев. Приёмка производительности ввода выполнена,
-но P95 открытия длинной заметки заметно варьировался между прогонами, а
-полный Desktop E2E выявил два несвязанных нестабильных/перфомансных теста;
-результат CI ещё не получен.
+потери изменений и закрытие аварийного renderer реализованы. CI PR #43 полностью
+успешен на commit `048db5b`; ключевой E2E сценарий повторён 20 раз без retries.
+Приёмка производительности ввода выполнена, но P95 открытия длинной заметки
+заметно варьировался между локальными прогонами, а локальный полный Desktop E2E
+содержал нестабильный benchmark и существующий сбой keyboard-focus.
 
 ## Что сделано
 
@@ -73,8 +73,9 @@ debounce без переключения на старую ревизию код
 ## Изменённые файлы
 
 Основные группы: Desktop `NoteSession`, UI-индикатор, IPC/preload и
-main-процесс; unit/Electron E2E; generated tokens и token-тест; ADR-0014,
-ADR-0020, ADR-0024, план, CHANGELOG и скриншоты.
+main-процесс; безопасное повторное открытие controlled dialog; unit/Electron
+E2E; generated tokens и token-тест; ADR-0014, ADR-0020, ADR-0024, план,
+CHANGELOG и скриншоты.
 
 ## Как проверить
 
@@ -86,8 +87,9 @@ pnpm format:check
 pnpm tokens:check && pnpm tokens:lint
 pnpm contrast:check
 pnpm build
-xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts e2e/shell.spec.ts --grep "debounces editor writes" --workers=1 --repeat-each=20 --retries=0
 xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts e2e/shell.spec.ts --grep "confirms failed saves on close|closes promptly when the renderer process has crashed|flushes pending edits on window blur" --workers=1 --repeat-each=20 --retries=0
+pnpm --filter @chernovik/desktop exec vitest run --config ../../vitest.config.ts --project desktop test/ui-kit.test.tsx -t "Dialog"
+pnpm --filter @chernovik/desktop run build:e2e && xvfb-run -a -s "-screen 0 1600x1200x24" pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts e2e/shell.spec.ts --grep "debounces editor writes" --workers=1 --repeat-each=20 --retries=0
 pnpm --filter @chernovik/desktop run package:dir
 (cd apps/desktop && PACKAGED_APP_EXECUTABLE=release/linux-unpacked/chernovik pnpm run package:smoke)
 ```
@@ -96,12 +98,20 @@ pnpm --filter @chernovik/desktop run package:dir
 
 - `pnpm --filter @chernovik/desktop typecheck` — успешно после изменений.
 - `pnpm --filter @chernovik/desktop exec vitest run --config ../../vitest.config.ts --project desktop test/note-session.test.ts` — 22/22.
-- `pnpm test` — 627 тестов прошли: core 288, tokens 24, editor 135,
-  editor-host 4, desktop 176.
+- `pnpm test` — 628 тестов прошли: core 288, tokens 24, editor 135,
+  editor-host 4, desktop 177.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm tokens:check`,
   `pnpm tokens:lint`, `pnpm contrast:check`, `git diff --check` — успешно.
   Контраст проверил 266 пар; 13 существующих исключений, новых нет; token
   allowlist — 0.
+- `pnpm --filter @chernovik/desktop typecheck`, `pnpm --filter @chernovik/desktop lint`
+  и `pnpm --filter @chernovik/desktop run format:check` — успешно после CI-исправлений.
+- `pnpm --filter @chernovik/desktop exec vitest run --config ../../vitest.config.ts --project desktop test/ui-kit.test.tsx -t "Dialog"` — 2/2.
+- E2E `debounces editor writes` — 20/20 без retries после исправления повторного
+  открытия dialog и стабилизации проверки ручного retry.
+- В отдельном полном запуске `test/ui-kit.test.tsx` один раз упал существующий
+  keyboard-focus тест меню (13/14); последующий `pnpm test` прошёл 628/628.
+  Диалоговые тесты отдельно прошли.
 - Reliability E2E без retries: четыре сценария повторены по 20 раз. Сначала
   сохранение со штучной задержкой 800 мс прошло 14/20: UI успевал выйти из
   краткого состояния «Сохранение…» до второго снимка темы. Тестовая задержка
@@ -125,11 +135,18 @@ pnpm --filter @chernovik/desktop run package:dir
 - `pnpm build`, `pnpm --filter @chernovik/desktop run package:dir` и Linux
   `package:smoke` — успешно. Smoke открыл окно и базу приложения, проверил
   Electron fuses и вывел `PACKAGED_E2E_WRITE_HOOK=absent`.
+- Первая проверка PR CI выявила два сбоя: Windows package smoke не мог извлечь
+  отдельный chunk из `app.asar`, а Desktop E2E не показывал повторно открываемый
+  dialog после быстрого закрытия. Smoke переведён на извлечение архива во
+  временную папку с очисткой; controlled dialog теперь синхронно сообщает о
+  закрытии и игнорирует запоздалое событие предыдущего показа.
+- GitHub Actions run `51575650240` для `048db5b` — `ci-ok` и все проверки
+  `android`, `desktop-e2e`, `editor-e2e`, `package-linux`, `package-windows`,
+  `schema-compat-3.27`, `ts` прошли.
 - `cd apps/android && ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest` — `BUILD SUCCESSFUL`; `apps/android/scripts/check-no-google-in-rustore.sh` — `No Google dependencies found in rustoreReleaseRuntimeClasspath.`
 - `git clean -xfd` не запускался: команда удаляет неотслеживаемые и
   игнорируемые данные workspace. Манифесты/lockfile не менялись,
   `pnpm install --frozen-lockfile` не запускался.
-- PR и GitHub Actions CI пока не проверены.
 
 ## Отклонения и принятые решения
 
@@ -152,7 +169,7 @@ pnpm --filter @chernovik/desktop run package:dir
 - Не покрыт отдельным E2E сценарий `unresponsive`-диалога; проверены crash-close
   и чистые close decisions.
 - В полном Desktop E2E остаются два описанных выше провала; CI и PR-проверки
-  ещё не завершены.
+  на CI прошли, но локальный полный запуск нестабилен под нагрузкой.
 
 ## Новые зависимости
 
@@ -163,22 +180,25 @@ pnpm --filter @chernovik/desktop run package:dir
 - Несохранённые данные существуют только в памяти renderer: при штатной работе
   потенциальное окно потери ограничено max wait 2 с, но при сохранении в ошибке
   и при аварии renderer оно длится до последней записи, подтверждённой SQLite.
-- Полный Desktop E2E нестабилен в текущей нагруженной среде; необходим результат
-  CI на чистом runner и повтор performance benchmark на сопоставимом runner.
+- CI на чистом runner прошёл полностью; полный локальный Desktop E2E нестабилен
+  под нагрузкой. Требуется повтор performance benchmark на сопоставимом runner.
 
 ## Ветка и diff
 
-Снимок `origin/main..HEAD` после implementation-коммита, до добавления этого
-отчёта:
+Снимок `origin/main..048db5b` после implementation и CI-исправлений, до
+обновления этого отчёта:
 
 ```text
+048db5b fix(desktop): prevent stale dialog close events
+c597ffe fix(desktop): stabilize autosave CI checks
+e40dee7 docs(stage-4): report autosave and safe-close results
 f306cc9 feat(desktop): add resilient autosave and safe close
 ```
 
 ```text
  CHANGELOG.md                                       |   1 +
  apps/desktop/e2e/shell.spec.ts                     | 421 +++++++++++++++++++-
- apps/desktop/scripts/package-smoke.mjs             |  30 ++
+ apps/desktop/scripts/package-smoke.mjs             |  36 ++
  apps/desktop/src/main/index.ts                     | 258 ++++++++++---
  apps/desktop/src/main/ipc-handlers.ts              | 102 ++++-
  apps/desktop/src/main/safe-close.ts                |  29 ++
@@ -186,7 +206,8 @@ f306cc9 feat(desktop): add resilient autosave and safe close
  apps/desktop/src/renderer/note-session.ts          | 427 +++++++++++++++++----
  apps/desktop/src/renderer/styles.css               |  58 +++
  apps/desktop/src/renderer/ui/App.tsx               |  93 ++++-
- .../src/renderer/ui/SaveStatusIndicator.tsx        |  99 +++++
+ apps/desktop/src/renderer/ui/SaveStatusIndicator.tsx |  99 +++++
+ apps/desktop/src/renderer/ui/kit/Dialog.tsx        |  30 +-
  apps/desktop/src/renderer/ui/save-status.ts        |  39 ++
  apps/desktop/src/shared/electron-vite-env.d.ts     |   7 +
  apps/desktop/src/shared/ipc.ts                     |  19 +-
@@ -195,6 +216,7 @@ f306cc9 feat(desktop): add resilient autosave and safe close
  apps/desktop/test/note-session.test.ts             | 211 +++++++++-
  apps/desktop/test/safe-close.test.ts               |  71 ++++
  apps/desktop/test/save-status.test.tsx             | 104 +++++
+ apps/desktop/test/ui-kit.test.tsx                  |  62 +++
  docs/adr/0014-desktop-storage-worker-and-ipc.md    |   7 +-
  docs/adr/0020-desktop-codemirror-yjs-editor.md     |  34 +-
  docs/adr/0024-autosave-and-safe-close.md           |  77 ++++
@@ -212,5 +234,5 @@ f306cc9 feat(desktop): add resilient autosave and safe close
  packages/tokens/generated/tokens.ts                |   3 +-
  packages/tokens/test/tokens.test.ts                |   1 +
  packages/tokens/tokens.json                        |   3 +-
- 36 files changed, 2027 insertions(+), 178 deletions(-)
+ 39 files changed, 2338 insertions(+), 181 deletions(-)
 ```
