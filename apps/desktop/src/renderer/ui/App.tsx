@@ -19,6 +19,8 @@ import { ComponentCatalog } from './ComponentCatalog.js';
 import { createDesktopEditor, ensureEditorAssets } from '../editor-assets.js';
 import { Icon } from './Icon.js';
 import { ResizeSeparator } from './ResizeSeparator.js';
+import { SaveStatusIndicator } from './SaveStatusIndicator.js';
+import { NoteSaveStatusStore } from './save-status.js';
 import { NavigationPanel } from './NavigationPanel.js';
 import { NoteListPanel } from './NoteListPanel.js';
 import { useNavigationState } from './useNavigationState.js';
@@ -27,6 +29,7 @@ import { useNoteSearchState } from './useNoteSearchState.js';
 import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 import { Button } from './kit/Button.js';
+import { Dialog } from './kit/Dialog.js';
 import {
   NoteSessionController,
   type NoteSessionViewState,
@@ -62,7 +65,8 @@ export function App() {
     const unsubscribeFlush = window.chernovik.onFlushRequested((requestId) => {
       void flushHandlerRef.current().then(
         () => window.chernovik.acknowledgeFlush(requestId, true),
-        () => window.chernovik.acknowledgeFlush(requestId, false),
+        () =>
+          window.chernovik.acknowledgeFlush(requestId, false, 'save-failed'),
       );
     });
     return unsubscribeFlush;
@@ -135,6 +139,8 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
   const [tagOperationBusy, setTagOperationBusy] = useState(false);
   const [sessionReloadVersion, setSessionReloadVersion] = useState(0);
+  const [switchNoteTarget, setSwitchNoteTarget] = useState<string | null>(null);
+  const [saveStatusStore] = useState(() => new NoteSaveStatusStore());
   const refreshFunctions = useRef({
     refreshList: noteListState.refreshList,
     refreshNavigation: navigationState.refreshNavigation,
@@ -173,8 +179,15 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
           createDesktopEditor(parent, text, theme, readOnly),
         onSessionChange: setActiveNoteId,
         onSaved: () => refreshAfterSave.current(),
-        onSaveError: () => showToast(strings.noteSaveError, 'alert'),
+        onSaveError: () =>
+          showToast(strings.noteSaveError, 'alert', {
+            label: strings.noteSaveRetry,
+            onClick: () => {
+              void flushHandlerRef.current().catch(() => undefined);
+            },
+          }),
         onOpenError: () => showToast(strings.noteOpenError, 'alert'),
+        onStateChange: saveStatusStore.update.bind(saveStatusStore),
       }),
   );
   const keyboardPanelShortcut = useRef<PanelShortcut | null>(null);
@@ -354,6 +367,17 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     ],
   );
 
+  const confirmUnsavedNoteSwitch = useCallback((): void => {
+    const target = switchNoteTarget;
+    if (!target) {
+      return;
+    }
+    void noteSession.discardCurrentAndClose().then(() => {
+      setSwitchNoteTarget(null);
+      noteListState.setSelectedNoteId(target);
+    });
+  }, [noteListState.setSelectedNoteId, noteSession, switchNoteTarget]);
+
   const requestTagAction = useCallback(
     async (key: string, action: TagRowAction): Promise<void> => {
       const selectedTag = findTagNode(navigationState.tagTree, key);
@@ -444,16 +468,32 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     [runTagOperation],
   );
 
-  const openNote = useCallback(
-    (id: string): void => {
-      if (activeNoteId === id) {
-        noteSession.focus();
-      } else {
-        noteSession.requestFocus(id);
+  const selectNote = useCallback(
+    async (id: string, focus = false): Promise<void> => {
+      if (activeNoteId && activeNoteId !== id) {
+        try {
+          await noteSession.flush();
+        } catch {
+          setSwitchNoteTarget(id);
+          return;
+        }
+      }
+      if (focus) {
+        if (activeNoteId === id) {
+          noteSession.focus();
+        } else {
+          noteSession.requestFocus(id);
+        }
       }
       noteListState.setSelectedNoteId(id);
     },
     [activeNoteId, noteListState.setSelectedNoteId, noteSession],
+  );
+  const openNote = useCallback(
+    (id: string): void => {
+      void selectNote(id, true);
+    },
+    [activeNoteId, noteSession, selectNote],
   );
 
   const createNote = useCallback(async (): Promise<void> => {
@@ -637,23 +677,30 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
       void refreshWorkspace();
       scheduleMidnightRefresh();
     };
-    const refreshIfVisible = (): void => {
+    const handleVisibilityChange = (): void => {
       if (document.visibilityState === 'visible') {
         refreshOnFocus();
+      } else {
+        void noteSession.flush().catch(() => undefined);
       }
+    };
+    const handleWindowBlur = (): void => {
+      void noteSession.flush().catch(() => undefined);
     };
     scheduleMidnightRefresh();
     window.addEventListener('focus', refreshOnFocus);
-    document.addEventListener('visibilitychange', refreshIfVisible);
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       active = false;
       if (midnightTimer !== undefined) {
         window.clearTimeout(midnightTimer);
       }
       window.removeEventListener('focus', refreshOnFocus);
-      document.removeEventListener('visibilitychange', refreshIfVisible);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [refreshWorkspace]);
+  }, [noteSession, refreshWorkspace]);
 
   useEffect(() => {
     const updateViewportWidth = (): void => setViewportWidth(window.innerWidth);
@@ -852,7 +899,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
               setSearchAllLibrary(false);
             }}
             onSearchTextChange={setSearchText}
-            onSelectNote={noteListState.setSelectedNoteId}
+            onSelectNote={(id) => void selectNote(id)}
             onOpenNote={openNote}
             focusListRef={listFocusRef}
             onSortChange={noteListState.setSort}
@@ -917,6 +964,11 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
                 <Icon icon={List} />
               </button>
             </div>
+            <SaveStatusIndicator
+              onRetry={() => noteSession.flush()}
+              store={saveStatusStore}
+              visible={selectedSessionIsActive && !selectedNoteIsTrashed}
+            />
           </header>
           <div className="editor-body">
             {selectedSessionIsActive && selectedNoteIsTrashed ? (
@@ -984,6 +1036,21 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
           void runTagOperation(operation, confirmed)
         }
         tagTree={navigationState.tagTree}
+      />
+      <Dialog
+        cancelLabel={strings.noteSwitchStay}
+        confirmLabel={strings.noteSwitchDiscard}
+        description={strings.noteSwitchUnsavedDescription}
+        onConfirm={confirmUnsavedNoteSwitch}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSwitchNoteTarget(null);
+          }
+        }}
+        open={switchNoteTarget !== null}
+        showTrigger={false}
+        title={strings.noteSwitchUnsavedTitle}
+        triggerLabel={strings.noteSwitchUnsavedTitle}
       />
       {tagOperationBusy ? (
         <div

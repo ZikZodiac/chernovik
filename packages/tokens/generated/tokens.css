@@ -100,6 +100,7 @@
   --chernovik-stroke-hairline: 1px;
   --chernovik-stroke-selection-indicator: 3px;
   --chernovik-opacity-dialog-backdrop: 0.32;
+  --chernovik-opacity-fade-end: 0.01;
   --chernovik-layer-retained-content: 1;
   --chernovik-layer-overlay: 2;
   --chernovik-layer-notification: 3;

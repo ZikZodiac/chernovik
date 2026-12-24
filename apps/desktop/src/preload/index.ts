@@ -297,14 +297,52 @@ const api: DesktopApi = Object.freeze({
         }
       },
     ),
-  acknowledgeFlush: (requestId: number, success: boolean) => {
+  acknowledgeFlush: (
+    requestId: number,
+    success: boolean,
+    reason?: 'save-failed' | 'busy',
+  ) => {
     const message = ipcContracts['notes:flush-request'].event.parse({
       type: 'ack',
       requestId,
       success,
+      ...(reason === undefined ? {} : { reason }),
     });
     ipcRenderer.send('notes:flush-request', message);
   },
+  ...(import.meta.env.MODE === 'e2e' && process.env.CHERNOVIK_E2E === '1'
+    ? {
+        testConfigureWrites: async (settings: {
+          fail: boolean;
+          delayMs: number;
+          permanentFailure?: boolean;
+        }) => {
+          const response: unknown = await ipcRenderer.invoke(
+            '__e2e:configure-writes',
+            {
+              fail: settings.fail,
+              delayMs: settings.delayMs,
+              ...(settings.permanentFailure === undefined
+                ? {}
+                : { permanentFailure: settings.permanentFailure }),
+            },
+          );
+          if (typeof response !== 'boolean') {
+            throw new Error('Invalid end-to-end write configuration response.');
+          }
+          return response;
+        },
+        testGetWriteCount: async () => {
+          const response: unknown = await ipcRenderer.invoke(
+            '__e2e:get-write-count',
+          );
+          if (typeof response !== 'number' || response < 0) {
+            throw new Error('Invalid end-to-end write count response.');
+          }
+          return response;
+        },
+      }
+    : {}),
 });
 
 const ipcEventSource: EventSubscriptionPort = {

@@ -6,6 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NOTE_CONTENT_TYPE } from '@chernovik/core/markdown';
 import type { IpcResult } from '../src/shared/ipc.js';
 import {
+  NOTE_SAVE_DEBOUNCE_MS,
+  NOTE_SAVE_MAX_MERGE_BYTES,
+  NOTE_SAVE_MAX_UPDATE_BYTES,
+  NOTE_SAVE_MAX_WAIT_MS,
+  NOTE_SAVE_PENDING_DELAY_MS,
+  NOTE_SAVE_SUCCESS_DURATION_MS,
   NoteSession,
   NoteSessionController,
   type NoteSessionEditor,
@@ -16,6 +22,7 @@ const noteId = '018f0000-0000-7000-8000-000000000001';
 const emptyState = makeState();
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -35,6 +42,7 @@ describe('NoteSession', () => {
   });
 
   it('serializes updates and resolves flush only after every write is acknowledged', async () => {
+    vi.useFakeTimers();
     const firstWrite = deferred<IpcResult<{ updatedAt: number }>>();
     let inFlight = 0;
     let maxInFlight = 0;
@@ -54,9 +62,10 @@ describe('NoteSession', () => {
     const session = createSession(appendNoteUpdate);
 
     session.text.insert(0, 'a');
-    session.text.insert(1, 'b');
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_DEBOUNCE_MS);
     await Promise.resolve();
     expect(appendNoteUpdate).toHaveBeenCalledTimes(1);
+    session.text.insert(1, 'b');
 
     const flushing = session.flush();
     firstWrite.resolve(saved());
@@ -64,29 +73,206 @@ describe('NoteSession', () => {
 
     expect(appendNoteUpdate).toHaveBeenCalledTimes(2);
     expect(maxInFlight).toBe(1);
-    expect(session.snapshot).toEqual({ status: 'idle', pendingUpdates: 0 });
+    expect(session.snapshot).toEqual({
+      status: 'saved',
+      pendingUpdates: 0,
+      requiresAction: false,
+    });
     await session.close();
   });
 
-  it('retains a failed update and allows a later flush to retry it', async () => {
+  it('keeps retrying transient failures with exponential backoff capped at 30 seconds', async () => {
+    vi.useFakeTimers();
     const appendNoteUpdate = vi
       .fn<NoteSessionApi['appendNoteUpdate']>()
-      .mockResolvedValue({
-        ok: false,
-        error: { code: 'STORAGE_ERROR', message: 'write failed' },
-      });
+      .mockImplementation(async () =>
+        appendNoteUpdate.mock.calls.length < 8
+          ? {
+              ok: false,
+              error: { code: 'STORAGE_ERROR', message: 'write failed' },
+            }
+          : saved(),
+      );
     const session = createSession(appendNoteUpdate);
 
     session.text.insert(0, 'текст');
-    await expect(session.flush()).rejects.toThrow('write failed');
+    const flushing = session.flush();
+    for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    await flushing;
 
-    expect(appendNoteUpdate).toHaveBeenCalledTimes(5);
-    expect(session.snapshot).toEqual({ status: 'error', pendingUpdates: 1 });
-
-    appendNoteUpdate.mockResolvedValue(saved());
-    await session.flush();
-    expect(session.snapshot).toEqual({ status: 'idle', pendingUpdates: 0 });
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(8);
+    expect(session.snapshot).toMatchObject({
+      status: 'saved',
+      pendingUpdates: 0,
+    });
     await session.close();
+  });
+
+  it.each([
+    'INVALID_REQUEST',
+    'INVALID_RESPONSE',
+    'UNTRUSTED_ORIGIN',
+    'DATABASE_NEWER',
+    'NOTE_NOT_FOUND',
+    'NOTE_NOT_TRASHED',
+    'INVALID_TAG_NAME',
+    'TAG_CYCLE',
+  ] as const)(
+    'does not retry permanent IPC error %s and marks the queue as requiring action',
+    async (code) => {
+      const appendNoteUpdate = vi.fn<NoteSessionApi['appendNoteUpdate']>();
+      appendNoteUpdate.mockResolvedValue({
+        ok: false,
+        error: { code, message: 'permanent write failure' },
+      });
+      const session = createSession(appendNoteUpdate);
+      session.text.insert(0, 'text');
+
+      await expect(session.flush()).rejects.toThrow('permanent write failure');
+      expect(appendNoteUpdate).toHaveBeenCalledOnce();
+      expect(session.snapshot).toMatchObject({
+        status: 'error',
+        pendingUpdates: 1,
+        requiresAction: true,
+      });
+      await session.discardAndClose();
+    },
+  );
+
+  it('debounces local edits and flushes at the maximum wait', async () => {
+    vi.useFakeTimers();
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue(saved());
+    const session = createSession(appendNoteUpdate);
+
+    session.text.insert(0, 'a');
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_DEBOUNCE_MS - 1);
+    expect(appendNoteUpdate).not.toHaveBeenCalled();
+    session.text.insert(1, 'b');
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_DEBOUNCE_MS);
+    expect(appendNoteUpdate).toHaveBeenCalledOnce();
+
+    for (let index = 0; index < 8; index += 1) {
+      session.text.insert(session.text.length, 'c');
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(appendNoteUpdate.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await session.flush();
+    await session.close();
+  });
+
+  it('uses the 2-second maximum wait during continuous input', async () => {
+    vi.useFakeTimers();
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue(saved());
+    const session = createSession(appendNoteUpdate);
+
+    for (let elapsed = 0; elapsed < NOTE_SAVE_MAX_WAIT_MS; elapsed += 250) {
+      session.text.insert(session.text.length, 'x');
+      await vi.advanceTimersByTimeAsync(250);
+    }
+
+    expect(appendNoteUpdate).toHaveBeenCalled();
+    await session.flush();
+    await session.close();
+  });
+
+  it('flushes immediately and shows saving only after 400ms', async () => {
+    vi.useFakeTimers();
+    const response = deferred<IpcResult<{ updatedAt: number }>>();
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockReturnValue(response.promise);
+    const session = createSession(appendNoteUpdate);
+    session.text.insert(0, 'text');
+
+    const flushing = session.flush();
+    await Promise.resolve();
+    expect(appendNoteUpdate).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_PENDING_DELAY_MS - 1);
+    expect(session.snapshot.status).toBe('idle');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.snapshot.status).toBe('saving');
+
+    response.resolve(saved());
+    await flushing;
+    expect(session.snapshot.status).toBe('saved');
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_SUCCESS_DURATION_MS);
+    expect(session.snapshot.status).toBe('idle');
+    await session.close();
+  });
+
+  it('replays an update safely when the write applied but its response was lost', async () => {
+    const persisted = new Y.Doc({ guid: noteId, gc: true });
+    let firstAttempt = true;
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockImplementation(async (_id, update) => {
+        Y.applyUpdate(persisted, update);
+        if (firstAttempt) {
+          firstAttempt = false;
+          throw new Error('worker response timed out');
+        }
+        return saved();
+      });
+    vi.useFakeTimers();
+    const session = createSession(appendNoteUpdate);
+    session.text.insert(0, 'exactly once');
+    const flushing = session.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushing;
+
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(2);
+    expect(persisted.getText(NOTE_CONTENT_TYPE).toString()).toBe(
+      'exactly once',
+    );
+    await session.close();
+    persisted.destroy();
+  });
+
+  it('does not merge updates beyond the 1 MiB request target', async () => {
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue(saved());
+    const session = createSession(appendNoteUpdate);
+    session.text.insert(0, 'a'.repeat(NOTE_SAVE_MAX_MERGE_BYTES + 1024));
+    session.text.insert(
+      session.text.length,
+      'b'.repeat(NOTE_SAVE_MAX_MERGE_BYTES + 1024),
+    );
+
+    await session.flush();
+
+    expect(appendNoteUpdate).toHaveBeenCalledTimes(2);
+    expect(
+      appendNoteUpdate.mock.calls.every(
+        ([, update]) =>
+          update.byteLength > NOTE_SAVE_MAX_MERGE_BYTES &&
+          update.byteLength <= 8 * 1024 * 1024,
+      ),
+    ).toBe(true);
+    await session.close();
+  });
+
+  it('classifies a single update beyond the IPC limit as a permanent error', async () => {
+    const appendNoteUpdate = vi
+      .fn<NoteSessionApi['appendNoteUpdate']>()
+      .mockResolvedValue(saved());
+    const session = createSession(appendNoteUpdate);
+    session.text.insert(0, 'x'.repeat(NOTE_SAVE_MAX_UPDATE_BYTES + 1024));
+
+    await expect(session.flush()).rejects.toThrow('channel limit');
+    expect(appendNoteUpdate).not.toHaveBeenCalled();
+    expect(session.snapshot).toMatchObject({
+      status: 'error',
+      pendingUpdates: 1,
+      requiresAction: true,
+    });
+    await session.discardAndClose();
   });
 
   it('does not destroy a session when close cannot flush its queued updates', async () => {
@@ -94,7 +280,7 @@ describe('NoteSession', () => {
       .fn<NoteSessionApi['appendNoteUpdate']>()
       .mockResolvedValue({
         ok: false,
-        error: { code: 'STORAGE_ERROR', message: 'write failed' },
+        error: { code: 'NOTE_NOT_FOUND', message: 'write failed' },
       });
     const editor = fakeEditor();
     const session = createSession(appendNoteUpdate, editor);
@@ -345,7 +531,6 @@ function createSession(
     state: emptyState,
     api: { appendNoteUpdate },
     createEditor: () => editor,
-    wait: async () => undefined,
   });
 }
 

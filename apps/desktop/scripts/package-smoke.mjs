@@ -55,6 +55,7 @@ const packagedDevDependencies = archiveEntries.filter((entry) =>
 assertEmpty(appSourceMaps, 'Application source maps');
 assertEmpty(appSourceDirectories, 'Application source directories');
 assertEmpty(packagedDevDependencies, 'Development dependencies');
+assertNoE2eWriteHook(appAsarPath, archiveEntries);
 
 const topLevelEntries = [
   ...new Set(
@@ -433,6 +434,35 @@ function assertEmpty(values, description) {
   if (values.length > 0) {
     throw new Error(`${description} found in app.asar: ${values.join(', ')}`);
   }
+}
+
+function assertNoE2eWriteHook(archivePath, entries) {
+  const localRequire = createRequire(import.meta.url);
+  const builderRequire = createRequire(
+    localRequire.resolve('electron-builder'),
+  );
+  const appBuilderRequire = createRequire(
+    builderRequire.resolve('app-builder-lib'),
+  );
+  const asar = appBuilderRequire('@electron/asar');
+  const hookNames = [
+    '__e2e:configure-writes',
+    '__e2e:get-write-count',
+    'testConfigureWrites',
+    'testGetWriteCount',
+  ];
+  const bundledCode = entries
+    .filter((entry) => entry.startsWith('out/') && entry.endsWith('.js'))
+    .map((entry) => asar.extractFile(archivePath, entry).toString('utf8'));
+  const hooksFound = hookNames.filter((hookName) =>
+    bundledCode.some((source) => source.includes(hookName)),
+  );
+  if (hooksFound.length > 0) {
+    throw new Error(
+      `End-to-end write hooks found in app.asar: ${hooksFound.join(', ')}`,
+    );
+  }
+  console.log('PACKAGED_E2E_WRITE_HOOK=absent');
 }
 
 function directorySize(directory) {

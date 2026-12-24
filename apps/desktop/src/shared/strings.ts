@@ -206,6 +206,37 @@ export const strings = {
   editorEmptyState: 'Выберите заметку или создайте новую',
   noteSaveError:
     'Не удалось сохранить заметку. Изменения останутся в памяти до успешной записи.',
+  noteSaveErrorLabel(count: number, requiresAction: boolean): string {
+    const action = requiresAction ? ', требуется действие' : '';
+    return `Ошибка сохранения. Несохранённых обновлений: ${count}${action}`;
+  },
+  noteSaveErrorTooltip:
+    'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение',
+  noteSaveActionRequired: 'Требуется действие',
+  noteSaveRetry: 'Повторить',
+  noteSaved: 'Сохранено',
+  noteSaving: 'Сохранение…',
+  noteSwitchUnsavedTitle: 'Не сохранённые изменения будут потеряны. Перейти?',
+  noteSwitchUnsavedDescription:
+    'Изменения хранятся только в памяти. Если перейти к другой заметке, они будут потеряны.',
+  noteSwitchStay: 'Остаться',
+  noteSwitchDiscard: 'Перейти без сохранения',
+  closeSaveFailedTitle: 'Не удалось сохранить изменения в заметке',
+  closeSaveFailedDescription:
+    'Изменения хранятся только в памяти. Если закрыть приложение сейчас, они будут потеряны.',
+  closeStay: 'Остаться',
+  closeWithoutSaving: 'Закрыть без сохранения',
+  closeBusyTitle: 'Приложение сохраняет изменения дольше обычного',
+  closeBusyDescription:
+    'Можно подождать ещё или закрыть приложение без сохранения.',
+  closeWait: 'Подождать',
+  rendererCrashedTitle: 'Окно приложения аварийно завершилось',
+  rendererCrashedDescription:
+    'Сохранённые в базе данные не изменены. Перезагрузите окно или выйдите из приложения.',
+  rendererUnresponsiveTitle: 'Окно приложения не отвечает',
+  rendererUnresponsiveDescription: 'Можно подождать или выйти из приложения.',
+  rendererReload: 'Перезагрузить окно',
+  rendererExit: 'Выйти',
   noteCreateError: 'Не удалось создать заметку.',
   noteOpenError: 'Не удалось открыть заметку.',
   editorLoading: 'Загрузка заметки…',

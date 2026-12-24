@@ -186,6 +186,7 @@ object ChernovikStroke {
 
 object ChernovikOpacity {
     const val DialogBackdrop = 0.32f
+    const val FadeEnd = 0.01f
 }
 
 object ChernovikLayer {

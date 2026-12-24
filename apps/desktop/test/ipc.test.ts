@@ -167,6 +167,42 @@ describe('IPC schemas', () => {
     ).toBe(false);
   });
 
+  it('accepts additive flush acknowledgement reasons', () => {
+    const schema = ipcContracts['notes:flush-request'].event;
+    expect(
+      schema.safeParse({
+        type: 'ack',
+        requestId: 1,
+        success: false,
+        reason: 'save-failed',
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        type: 'ack',
+        requestId: 1,
+        success: false,
+        reason: 'busy',
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        type: 'ack',
+        requestId: 1,
+        success: false,
+        reason: 'unknown',
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        type: 'ack',
+        requestId: 1,
+        success: true,
+        reason: 'busy',
+      }).success,
+    ).toBe(false);
+  });
+
   it('validates strict note IPC requests and response payloads', () => {
     const id = '018f0000-0000-7000-8000-000000000001';
     const createSchema = ipcContracts['notes:create'].request;
