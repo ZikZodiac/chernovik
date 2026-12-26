@@ -1746,27 +1746,123 @@ test('debounces editor writes, exposes save states, and retries without losing t
   });
   await configureWrites(false, 0);
 
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(960, 720);
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(960);
+  await expectPanelControls(page, {
+    navigationVisible: true,
+    listVisible: true,
+  });
+  const panelControlsBeforeError = await page
+    .locator('.editor-panel-controls')
+    .boundingBox();
+  if (!panelControlsBeforeError) {
+    throw new Error('Editor panel controls have no visible bounds.');
+  }
+
   await configureWrites(true, 0, true);
   await editor.fill('# Save status\n\nText retained during failure');
   const errorStatus = page.locator('.save-status--error');
   await expect(errorStatus).toBeVisible();
-  await errorStatus.locator('.kit-tooltip-anchor').hover();
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toContainText('Ошибка сохранения');
+  await expect(
+    page.getByText(
+      'Не удалось сохранить заметку. Изменения останутся в памяти до успешной записи.',
+    ),
+  ).toHaveCount(0);
+  await errorStatus.hover();
   await expect(page.getByRole('tooltip')).toHaveText(
-    'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение',
+    'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение. Требуется действие.',
   );
+  const saveErrorGeometry = await page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>('.editor-header');
+    const status = document.querySelector<HTMLElement>('.save-status--error');
+    const compactLabel = status?.querySelector<HTMLElement>(
+      '.save-status-error-label',
+    );
+    if (!header || !status || !compactLabel) {
+      throw new Error('The editor header or save error indicator is missing.');
+    }
+    const headerBounds = header.getBoundingClientRect();
+    const statusBounds = status.getBoundingClientRect();
+    return {
+      header: {
+        left: headerBounds.left,
+        right: headerBounds.right,
+        top: headerBounds.top,
+        bottom: headerBounds.bottom,
+        clientHeight: header.clientHeight,
+        scrollHeight: header.scrollHeight,
+      },
+      status: {
+        left: statusBounds.left,
+        right: statusBounds.right,
+        top: statusBounds.top,
+        bottom: statusBounds.bottom,
+      },
+      compactLabelDisplay: getComputedStyle(compactLabel).display,
+    };
+  });
+  expect(saveErrorGeometry.status.left).toBeGreaterThanOrEqual(
+    saveErrorGeometry.header.left,
+  );
+  expect(saveErrorGeometry.status.right).toBeLessThanOrEqual(
+    saveErrorGeometry.header.right,
+  );
+  expect(saveErrorGeometry.status.top).toBeGreaterThanOrEqual(
+    saveErrorGeometry.header.top,
+  );
+  expect(saveErrorGeometry.status.bottom).toBeLessThanOrEqual(
+    saveErrorGeometry.header.bottom,
+  );
+  expect(saveErrorGeometry.header.scrollHeight).toBeLessThanOrEqual(
+    saveErrorGeometry.header.clientHeight,
+  );
+  expect(saveErrorGeometry.compactLabelDisplay).toBe('none');
+  const tooltipBounds = await page.getByRole('tooltip').boundingBox();
+  if (!tooltipBounds) {
+    throw new Error('The save error tooltip has no visible bounds.');
+  }
+  expect(tooltipBounds.x).toBeGreaterThanOrEqual(0);
+  expect(tooltipBounds.x + tooltipBounds.width).toBeLessThanOrEqual(960);
+  expect(tooltipBounds.y).toBeGreaterThanOrEqual(0);
+  expect(tooltipBounds.y + tooltipBounds.height).toBeLessThanOrEqual(720);
+  const panelControlsAfterError = await page
+    .locator('.editor-panel-controls')
+    .boundingBox();
+  expect(panelControlsAfterError?.x).toBe(panelControlsBeforeError.x);
+  expect(panelControlsAfterError?.y).toBe(panelControlsBeforeError.y);
   await page.screenshot({
     path: join(screenshotsDirectory, '4.6-error-dark.png'),
     fullPage: true,
     animations: 'disabled',
   });
   await setTheme(page, 'Светлая');
-  await errorStatus.locator('.kit-tooltip-anchor').hover();
+  await errorStatus.hover();
   await expect(page.getByRole('tooltip')).toBeVisible();
   await page.screenshot({
     path: join(screenshotsDirectory, '4.6-error-light.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-save-error-narrow-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await errorStatus.hover();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-save-error-narrow-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(1280, 800);
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
 
   await configureWrites(false, 0);
   await errorStatus.getByRole('button', { name: 'Повторить' }).click();
@@ -1816,6 +1912,189 @@ test('debounces editor writes, exposes save states, and retries without losing t
     .click();
   await expect(switchDialog).toBeHidden();
   await expect(page.locator('.save-status--error')).toHaveCount(0);
+});
+
+test('shows and creates notes from empty states in all sections', async () => {
+  const profile = createProfile();
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  mkdirSync(screenshotsDirectory, { recursive: true });
+
+  await expect(page.getByText('Здесь пока нет заметок')).toBeVisible();
+  await expect(
+    page.getByText('Выберите заметку или создайте новую'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Новая заметка', exact: true }),
+  ).toHaveCount(1);
+
+  await setTheme(page, 'Светлая');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-library-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-library-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  const resizeNavigation = async (width: number): Promise<void> => {
+    const separator = page.getByRole('separator', {
+      name: 'Изменить ширину панели навигации',
+    });
+    const currentWidth = Number(await separator.getAttribute('aria-valuenow'));
+    const bounds = await separator.boundingBox();
+    if (!bounds || !Number.isFinite(currentWidth)) {
+      throw new Error('Navigation resize separator is unavailable.');
+    }
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(
+      bounds.x + bounds.width / 2 + width - currentWidth,
+      bounds.y + 24,
+    );
+    await page.mouse.up();
+    await expect(separator).toHaveAttribute('aria-valuenow', String(width));
+  };
+  const assertEmptyTagWraps = async (): Promise<void> => {
+    const emptyTags = page.locator('.navigation-empty-tags');
+    await expect(emptyTags).toBeVisible();
+    const geometry = await emptyTags.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      return {
+        height: bounds.height,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+        lineHeight: Number.parseFloat(style.lineHeight),
+        whiteSpace: style.whiteSpace,
+        textOverflow: style.textOverflow,
+        paddingInlineStart: Number.parseFloat(style.paddingInlineStart),
+      };
+    });
+    expect(geometry.whiteSpace).toBe('normal');
+    expect(geometry.textOverflow).toBe('clip');
+    expect(geometry.paddingInlineStart).toBeGreaterThan(0);
+    expect(geometry.height).toBeGreaterThan(geometry.lineHeight);
+    expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.clientHeight);
+  };
+
+  await resizeNavigation(200);
+  await assertEmptyTagWraps();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-tags-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await assertEmptyTagWraps();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-tags-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await resizeNavigation(360);
+  await assertEmptyTagWraps();
+  await setTheme(page, 'Светлая');
+
+  await page
+    .getByRole('button', { name: 'Новая заметка', exact: true })
+    .click();
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  const blankNote = page.getByRole('option', {
+    name: /Новая заметка/u,
+  });
+  await expect(blankNote).toBeVisible();
+  await expect(blankNote).toContainText('Нет фрагмента');
+  await expect(blankNote.locator('.note-list-metadata time')).toBeVisible();
+  await expect(blankNote.locator('.note-list-title.is-untitled')).toHaveText(
+    'Новая заметка',
+  );
+
+  await page
+    .locator('[data-navigation-id="fixed:tasks"] .navigation-row-label')
+    .click();
+  await expect(
+    page.getByText('Нет открытых задач. Добавьте в заметку'),
+  ).toBeVisible();
+  await expect(page.locator('.note-list-empty code')).toHaveText('- [ ]');
+  await setTheme(page, 'Светлая');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-tasks-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-tasks-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  await page
+    .locator('[data-navigation-id="fixed:trash"] .navigation-row-label')
+    .click();
+  await expect(page.getByText('Корзина пуста')).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-trash-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-empty-trash-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+
+  await page
+    .locator('[data-navigation-id="fixed:tasks"] .navigation-row-label')
+    .click();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        code: 'KeyF',
+        ctrlKey: true,
+        key: 'f',
+      }),
+    );
+  });
+  const search = page.getByRole('searchbox', { name: 'Поиск' });
+  await search.fill('empty-state-no-match');
+  await expect(
+    page.getByText('Ничего не найдено по запросу «empty-state-no-match»'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Искать по всей библиотеке — Ctrl+Shift+F'),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-no-results-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-no-results-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await search.press('Control+Shift+F');
+  await expect(search).toHaveAttribute(
+    'placeholder',
+    'Поиск по всей библиотеке',
+  );
+  await expect(
+    page.getByText('Искать по всей библиотеке — Ctrl+Shift+F'),
+  ).toHaveCount(0);
 });
 
 test('batches one thousand edits into fewer durable updates than immediate writes', async () => {
@@ -3826,11 +4105,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       `Editor search-open P95 exceeded 200 ms: ${editorSearchP95Ms}`,
     );
   }
-  if (editorSearchP95Ms > 400) {
-    throw new Error(
-      `Editor search-open P95 exceeded 400 ms: ${editorSearchP95Ms}`,
-    );
-  }
 
   const lastCharacterToResults: number[] = [];
   const inputHandlerTimings: number[] = [];
@@ -4720,6 +4994,11 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     'backfill append update',
     backfillMeasurement.appendUpdateLatency ?? 0,
     100,
+  );
+  expectBenchmarkWithinTolerance(
+    'editor search-open',
+    editorSearchP95Ms,
+    200,
   );
   expectBenchmarkWithinTolerance(
     'open 130,000-character note in 10,000-note library p95',

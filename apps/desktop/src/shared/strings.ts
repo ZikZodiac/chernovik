@@ -1,5 +1,8 @@
 import type { NavigationView } from './ipc.js';
 
+const noteListTasksEmptyPrefix = 'Нет открытых задач. Добавьте в заметку ';
+const noteListTasksEmptySyntax = '- [ ]';
+
 export const strings = {
   appTitle: 'Черновик',
   shellDescription: 'Локальное пространство для заметок',
@@ -141,25 +144,27 @@ export const strings = {
   noteTags: 'Теги заметки',
   noteListEmpty(view: NavigationView): string {
     if (typeof view !== 'string') {
-      return 'В этом теге пока нет заметок';
+      return 'В этом теге нет заметок';
     }
     switch (view) {
       case 'all':
-        return 'Заметок пока нет';
+        return 'Здесь пока нет заметок';
       case 'untagged':
-        return 'Нет заметок без тегов';
+        return 'Все заметки уже с тегами';
       case 'tasks':
-        return 'Нет заметок с задачами';
+        return `${noteListTasksEmptyPrefix}${noteListTasksEmptySyntax}`;
       case 'today':
-        return 'Сегодня заметок нет';
+        return 'Сегодня заметок не было';
       case 'pinned':
         return 'Закреплённых заметок нет';
       case 'archive':
-        return 'В архиве пока пусто';
+        return 'Архив пуст';
       case 'trash':
         return 'Корзина пуста';
     }
   },
+  noteListTasksEmptyPrefix,
+  noteListTasksEmptySyntax,
   noteListDateYesterday: 'Вчера',
   noteListActions(title: string): string {
     return `Действия с заметкой ${title}`;
@@ -184,6 +189,9 @@ export const strings = {
   listViewSaveError: 'Не удалось сохранить сортировку списка.',
   emptyExcerpt: 'Нет фрагмента',
   noteListShortcutHint: 'Откройте меню действий сочетанием Shift+F10.',
+  newNoteShortcutHint(isMac: boolean): string {
+    return `Создать заметку · ${isMac ? 'Cmd' : 'Ctrl'}+N`;
+  },
   searchLoading: 'Поиск…',
   searchError: 'Не удалось выполнить поиск',
   searchLibraryPlaceholder: 'Поиск по всей библиотеке',
@@ -200,19 +208,19 @@ export const strings = {
       characters.length > 80 ? `${characters.slice(0, 80).join('')}…` : query;
     return `Ничего не найдено по запросу «${shortened}»`;
   },
-  searchNoResultsHint: 'Проверьте запрос или область поиска',
+  searchNoResultsHint: 'Искать по всей библиотеке — Ctrl+Shift+F',
   editorPanelLabel: 'Редактор',
   editorPlaceholder: 'Выберите заметку или начните писать…',
   editorEmptyState: 'Выберите заметку или создайте новую',
-  noteSaveError:
-    'Не удалось сохранить заметку. Изменения останутся в памяти до успешной записи.',
+  noteSaveErrorShort: 'Ошибка сохранения',
   noteSaveErrorLabel(count: number, requiresAction: boolean): string {
     const action = requiresAction ? ', требуется действие' : '';
     return `Ошибка сохранения. Несохранённых обновлений: ${count}${action}`;
   },
-  noteSaveErrorTooltip:
-    'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение',
-  noteSaveActionRequired: 'Требуется действие',
+  noteSaveErrorTooltip(requiresAction: boolean): string {
+    const action = requiresAction ? ' Требуется действие.' : '';
+    return `Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение.${action}`;
+  },
   noteSaveRetry: 'Повторить',
   noteSaved: 'Сохранено',
   noteSaving: 'Сохранение…',

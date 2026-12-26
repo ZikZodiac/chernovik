@@ -186,13 +186,16 @@ function allowlistReasonMatchesValue(
   return value.toLowerCase() === reason.toLowerCase();
 }
 
-function isMediaQueryBreakpoint(source: string, offset: number): boolean {
+function isBreakpointQuery(source: string, offset: number): boolean {
   const prefix = source.slice(0, offset);
-  const mediaStart = prefix.lastIndexOf('@media');
-  if (mediaStart < 0 || mediaStart < prefix.lastIndexOf('}')) {
+  const breakpointStart = Math.max(
+    prefix.lastIndexOf('@media'),
+    prefix.lastIndexOf('@container'),
+  );
+  if (breakpointStart < 0 || breakpointStart < prefix.lastIndexOf('}')) {
     return false;
   }
-  const blockStart = source.indexOf('{', mediaStart);
+  const blockStart = source.indexOf('{', breakpointStart);
   return blockStart > offset;
 }
 
@@ -217,7 +220,7 @@ export function auditTokenSource(
     if (
       exception &&
       (exception.reason !== 'breakpoint' ||
-        isMediaQueryBreakpoint(sourceWithoutComments, offset))
+        isBreakpointQuery(sourceWithoutComments, offset))
     ) {
       return;
     }

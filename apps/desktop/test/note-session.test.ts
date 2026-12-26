@@ -343,7 +343,6 @@ describe('NoteSessionController', () => {
         }
       },
       onSaved: () => undefined,
-      onSaveError: () => undefined,
       onOpenError: () => undefined,
     });
 
@@ -400,7 +399,6 @@ describe('NoteSessionController', () => {
       createEditor: () => editor,
       onSessionChange: () => undefined,
       onSaved: () => undefined,
-      onSaveError: () => undefined,
       onOpenError: () => undefined,
     });
 
@@ -442,7 +440,6 @@ describe('NoteSessionController', () => {
       createEditor: () => editor,
       onSessionChange: () => undefined,
       onSaved: () => undefined,
-      onSaveError: () => undefined,
       onOpenError: () => undefined,
     });
 
@@ -497,7 +494,6 @@ describe('NoteSessionController', () => {
         maxLiveSessions = Math.max(maxLiveSessions, liveSessions);
       },
       onSaved: () => undefined,
-      onSaveError: () => undefined,
       onOpenError: () => undefined,
     });
 

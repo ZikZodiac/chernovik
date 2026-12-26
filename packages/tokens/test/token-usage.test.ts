@@ -208,7 +208,7 @@ describe('token usage audit', () => {
     ).toMatchObject([{ rule: 'dimension', value: '2px' }]);
   });
 
-  it('only exempts breakpoint dimensions in media query conditions', () => {
+  it('only exempts breakpoint dimensions in media and container query conditions', () => {
     const allowlist = validateAllowlist([
       {
         file: 'styles.css',
@@ -222,6 +222,15 @@ describe('token usage audit', () => {
       auditTokenSource(
         'styles.css',
         '@media (min-width: 720px) { .surface { color: currentColor; } }',
+        fontFamilies,
+        tokenVariables,
+        allowlist,
+      ),
+    ).toEqual([]);
+    expect(
+      auditTokenSource(
+        'styles.css',
+        '@container editor-header (max-width: 720px) { .surface { color: currentColor; } }',
         fontFamilies,
         tokenVariables,
         allowlist,
