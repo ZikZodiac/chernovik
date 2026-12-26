@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@lezer/common": "1.5.7",
-    "@lezer/markdown": "1.6.3",
-    "yjs": "13.6.27"
+    "@lezer/markdown": "1.8.3",
+    "yjs": "13.6.33"
   }
 }
