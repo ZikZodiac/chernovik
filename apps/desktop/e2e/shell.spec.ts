@@ -4064,6 +4064,25 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       true,
     );
   }, largeNoteId);
+  const editorSearchCpuProfile = await profileRendererActivity(page, async () => {
+    await page.locator(`[data-note-id="${largeNoteId}"]`).click();
+    await expect(page.locator('.cm-content')).toContainText('Benchmark note 0');
+    await expect(
+      page.locator('.cm-chernovik-search-highlight').first(),
+    ).toBeVisible();
+  });
+  console.info(
+    `EDITOR_SEARCH_OPEN_CPU_PROFILE=${JSON.stringify(editorSearchCpuProfile)}`,
+  );
+  await page.evaluate(() => {
+    globalThis.__chernovikEditorOpenTimings = [];
+  });
+  const profileResetNoteId = editorBenchmarkNoteIds[1];
+  if (!profileResetNoteId) {
+    throw new Error('The editor search benchmark has no reset note.');
+  }
+  await page.locator(`[data-note-id="${profileResetNoteId}"]`).click();
+  await expect(page.locator('.cm-content')).toContainText('Benchmark note 1');
   for (let sample = 0; sample < 3; sample += 1) {
     await page.locator(`[data-note-id="${largeNoteId}"]`).click();
     await expect(page.locator('.cm-content')).toContainText('Benchmark note 0');
