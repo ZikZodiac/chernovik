@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SaveStatusIndicator } from '../src/renderer/ui/SaveStatusIndicator.js';
@@ -59,11 +64,12 @@ describe('SaveStatusIndicator', () => {
     expect(screen.getByRole('status').textContent).toContain('Сохранено');
   });
 
-  it('shows persistent error details, update count in the accessible name, and retry', async () => {
-    const user = userEvent.setup();
+  it('keeps the error line compact and exposes full details only to assistive UI', async () => {
     const store = new NoteSaveStatusStore();
     const onRetry = vi.fn<() => Promise<void>>().mockResolvedValue();
-    render(<SaveStatusIndicator onRetry={onRetry} store={store} visible />);
+    const { container } = render(
+      <SaveStatusIndicator onRetry={onRetry} store={store} visible />,
+    );
 
     act(() => {
       store.update({
@@ -74,12 +80,32 @@ describe('SaveStatusIndicator', () => {
     });
 
     const alert = screen.getByRole('alert');
-    expect(alert.getAttribute('aria-label')).toContain(
-      'Несохранённых обновлений: 3',
+    expect(alert.classList.contains('save-status--error')).toBe(true);
+    expect(alert.querySelector('.save-status-error-label')?.textContent).toBe(
+      'Ошибка сохранения',
     );
-    expect(alert.textContent).toContain('Требуется действие');
-    expect(alert.textContent).not.toContain('3');
-    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(alert.textContent).toBe('Ошибка сохраненияПовторить');
+    expect(alert.textContent).not.toContain('Требуется действие');
+    expect(alert.getAttribute('aria-label')).toBe(
+      'Ошибка сохранения. Несохранённых обновлений: 3, требуется действие',
+    );
+    expect(alert.getAttribute('aria-description')).toBe(
+      'Изменения хранятся в памяти и будут сохранены, как только это получится. Не закрывайте приложение. Требуется действие.',
+    );
+    expect(container.querySelector('[role="tooltip"]')?.textContent).toBe(
+      alert.getAttribute('aria-description'),
+    );
+    expect(
+      screen.queryByText(
+        'Не удалось сохранить заметку. Изменения останутся в памяти до успешной записи.',
+      ),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Повторить' })
+        .querySelector('.save-status-retry-icon'),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 

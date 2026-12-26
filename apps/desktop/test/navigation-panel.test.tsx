@@ -314,11 +314,14 @@ describe('NavigationPanel', () => {
   });
 
   it('shows the empty tag hint when no tags exist', () => {
-    renderPanel({ tagNodes: [] });
+    const { container } = renderPanel({ tagNodes: [] });
 
     expect(
-      screen.getByText('Теги появятся, когда вы добавите #тег в заметку'),
-    ).toBeTruthy();
+      screen.getAllByText('Теги появятся, когда вы добавите #тег в заметку'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('.navigation-virtual-entry--empty'),
+    ).not.toBeNull();
   });
 
   it('renders only the first 50 items when the viewport is unmeasurable', () => {

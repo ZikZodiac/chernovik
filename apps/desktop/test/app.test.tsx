@@ -148,13 +148,20 @@ describe('Desktop App', () => {
     });
   });
 
-  it('shows an explicit empty editor state without a textarea', () => {
-    render(<App />);
+  it('shows one create action in the editor for an empty library', async () => {
+    const { container } = render(<App />);
 
     expect(
       screen.getByText('Выберите заметку или создайте новую'),
     ).toBeTruthy();
-    expect(document.querySelector('.editor-empty-state button')).not.toBeNull();
+    expect(await screen.findByText('Здесь пока нет заметок')).toBeTruthy();
+    expect(
+      screen.getAllByRole('button', { name: 'Новая заметка' }),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('.editor-empty-state [role="tooltip"]')
+        ?.textContent,
+    ).toBe('Создать заметку · Ctrl+N');
     expect(document.querySelector('textarea')).toBeNull();
   });
 

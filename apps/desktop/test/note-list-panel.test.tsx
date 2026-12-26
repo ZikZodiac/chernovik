@@ -113,6 +113,22 @@ describe('NoteListPanel', () => {
     expect(title.classList.contains('is-untitled')).toBe(true);
   });
 
+  it('labels a blank note as new and keeps its empty excerpt and date', () => {
+    const blank = {
+      ...makeNote(1),
+      title: '',
+      titleKey: '',
+      excerpt: '',
+    };
+    renderPanel([blank]);
+
+    expect(
+      screen.getByText('Новая заметка').classList.contains('is-untitled'),
+    ).toBe(true);
+    expect(screen.getByText('Нет фрагмента')).toBeTruthy();
+    expect(document.querySelector('.note-list-metadata time')).not.toBeNull();
+  });
+
   it('omits the note count from the selected category heading', () => {
     renderPanel([makeNote(0)]);
 
@@ -216,8 +232,25 @@ describe('NoteListPanel', () => {
         .textContent,
     ).toBe('Ничего не найдено по запросу «<опасный запрос>»');
     expect(
-      screen.getByText('Проверьте запрос или область поиска'),
+      screen.queryByText('Искать по всей библиотеке — Ctrl+Shift+F'),
+    ).toBeNull();
+  });
+
+  it('offers library-wide search only when the current search is scoped', () => {
+    const { rerenderSearchState } = renderPanel([makeNote(0)], 'archive', {
+      searchActive: true,
+      searchOpen: true,
+      searchText: 'missing',
+      searchResults: [],
+    });
+
+    expect(
+      screen.getByText('Искать по всей библиотеке — Ctrl+Shift+F'),
     ).toBeTruthy();
+    rerenderSearchState({ searchAllLibrary: true });
+    expect(
+      screen.queryByText('Искать по всей библиотеке — Ctrl+Shift+F'),
+    ).toBeNull();
   });
 
   it('does not present an IPC error as an empty search result', () => {
@@ -404,19 +437,36 @@ describe('NoteListPanel', () => {
   });
 
   it.each([
-    { view: 'archive', message: 'В архиве пока пусто' },
+    { view: 'all', message: 'Здесь пока нет заметок' },
+    { view: 'untagged', message: 'Все заметки уже с тегами' },
+    {
+      view: 'tasks',
+      message: 'Нет открытых задач. Добавьте в заметку - [ ]',
+    },
+    { view: 'today', message: 'Сегодня заметок не было' },
+    { view: 'pinned', message: 'Закреплённых заметок нет' },
+    { view: 'archive', message: 'Архив пуст' },
     { view: 'trash', message: 'Корзина пуста' },
-    { view: 'tasks', message: 'Нет заметок с задачами' },
+    { view: { tag: 'пустой' }, message: 'В этом теге нет заметок' },
   ] as const)('shows the empty message for $view', ({ view, message }) => {
-    renderPanel([], view);
+    const { container } = renderPanel([], view);
 
-    expect(screen.getByText(message).isConnected).toBe(true);
+    expect(container.querySelector('.note-list-empty')?.textContent).toBe(
+      message,
+    );
+    if (view === 'tasks') {
+      expect(
+        container.querySelector('.note-list-empty code')?.textContent,
+      ).toBe('- [ ]');
+    }
   });
 
   it('shows the task metadata pending notice alongside its empty state', () => {
     renderPanel([], 'tasks', { derivedMetadataPending: true });
 
-    expect(screen.getByText('Нет заметок с задачами').isConnected).toBe(true);
+    expect(document.querySelector('.note-list-empty')?.textContent).toBe(
+      'Нет открытых задач. Добавьте в заметку - [ ]',
+    );
     expect(screen.getByText('Список ещё уточняется').isConnected).toBe(true);
   });
 
@@ -523,6 +573,7 @@ function renderPanel(
     result.rerender(<NoteListPanel {...props} {...updates} />);
   };
   return {
+    container: result.container,
     onAction,
     onOpenNote,
     onSelectNote,
