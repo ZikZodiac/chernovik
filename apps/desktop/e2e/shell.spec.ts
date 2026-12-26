@@ -4159,13 +4159,6 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       `Search input-handler P95 exceeded 16 ms: ${uiSearchBenchmark.inputHandlerP95Ms}`,
     );
   }
-  if (
-    uiSearchBenchmark.lastCharacterToResultsP95Ms > 500 ||
-    uiSearchBenchmark.responseRenderP95Ms > 100 ||
-    uiSearchBenchmark.inputHandlerP95Ms > 32
-  ) {
-    throw new Error('Desktop search exceeded a 2x performance budget.');
-  }
   await benchmarkSearch.press('Escape');
   await benchmarkSearch.press('Escape');
 
@@ -4932,6 +4925,21 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     })}`,
   );
 
+  expectBenchmarkWithinTolerance(
+    'last-character search to results p95',
+    uiSearchBenchmark.lastCharacterToResultsP95Ms,
+    250,
+  );
+  expectBenchmarkWithinTolerance(
+    'search response and render p95',
+    uiSearchBenchmark.responseRenderP95Ms,
+    50,
+  );
+  expectBenchmarkWithinTolerance(
+    'search input handler p95',
+    uiSearchBenchmark.inputHandlerP95Ms,
+    16,
+  );
   expectBenchmarkWithinTolerance(
     'note list first-page render p95',
     listSwitchP95Ms,
