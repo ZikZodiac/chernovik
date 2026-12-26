@@ -29,14 +29,14 @@
     "@codemirror/lang-markdown": "6.5.3",
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.3",
+    "@codemirror/view": "6.44.4",
     "@lezer/highlight": "1.2.5",
     "y-codemirror.next": "0.3.6",
-    "yjs": "13.6.27"
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@chernovik/tokens": "workspace:*",
     "@playwright/test": "1.66.1",
-    "vite": "8.4.4"
+    "vite": "8.4.5"
   }
 }
