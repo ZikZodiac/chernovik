@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -498,7 +499,10 @@ async function loadAllNoteListPages(
   );
 }
 
-async function expectHeaderAlignment(page: Page): Promise<void> {
+async function expectHeaderAlignment(
+  page: Page,
+  expectedControlCount = 4,
+): Promise<void> {
   const geometry = await page.evaluate(() => {
     const headerSelectors = [
       '.navigation-header',
@@ -602,7 +606,10 @@ async function expectHeaderAlignment(page: Page): Promise<void> {
   expect(
     Math.abs(geometry.navigationRowX - geometry.navigationHeadingX),
   ).toBeLessThanOrEqual(0.5);
-  expect(geometry.controls).toHaveLength(5);
+  await expect(
+    page.getByRole('button', { name: 'Новая заметка', exact: true }),
+  ).toHaveCount(1);
+  expect(geometry.controls).toHaveLength(expectedControlCount);
   for (const control of geometry.controls) {
     expect(control).toEqual({
       width: headerControlSize,
@@ -1754,6 +1761,17 @@ test('debounces editor writes, exposes save states, and retries without losing t
     navigationVisible: true,
     listVisible: true,
   });
+  await expect
+    .poll(() =>
+      page
+        .locator('.workspace')
+        .evaluate((workspace) =>
+          workspace
+            .getAnimations()
+            .every((animation) => animation.playState === 'finished'),
+        ),
+    )
+    .toBe(true);
   const panelControlsBeforeError = await page
     .locator('.editor-panel-controls')
     .boundingBox();
@@ -1835,6 +1853,38 @@ test('debounces editor writes, exposes save states, and retries without losing t
   expect(panelControlsAfterError?.x).toBe(panelControlsBeforeError.x);
   expect(panelControlsAfterError?.y).toBe(panelControlsBeforeError.y);
   await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-save-error-narrow-dark.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Светлая');
+  await errorStatus.hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.screenshot({
+    path: join(screenshotsDirectory, '4.7-save-error-narrow-light.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await setTheme(page, 'Тёмная');
+  await currentApp.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(1280, 800);
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
+  await expect
+    .poll(() =>
+      page.locator('.workspace').evaluate((workspace) =>
+        workspace.getAnimations().every(
+          (animation) => animation.playState === 'finished',
+        ),
+      ),
+    )
+    .toBe(true);
+  await expect(
+    errorStatus.locator('.save-status-error-label'),
+  ).toBeVisible();
+  await errorStatus.hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.screenshot({
     path: join(screenshotsDirectory, '4.6-error-dark.png'),
     fullPage: true,
     animations: 'disabled',
@@ -1847,22 +1897,7 @@ test('debounces editor writes, exposes save states, and retries without losing t
     fullPage: true,
     animations: 'disabled',
   });
-  await page.screenshot({
-    path: join(screenshotsDirectory, '4.7-save-error-narrow-light.png'),
-    fullPage: true,
-    animations: 'disabled',
-  });
   await setTheme(page, 'Тёмная');
-  await errorStatus.hover();
-  await page.screenshot({
-    path: join(screenshotsDirectory, '4.7-save-error-narrow-dark.png'),
-    fullPage: true,
-    animations: 'disabled',
-  });
-  await currentApp.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.setSize(1280, 800);
-  });
-  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
 
   await configureWrites(false, 0);
   await errorStatus.getByRole('button', { name: 'Повторить' }).click();
@@ -2317,6 +2352,66 @@ test('closes promptly when the renderer process has crashed', async () => {
   currentApp = undefined;
 });
 
+test('opens and backs up a schema-v1 database during migration', async () => {
+  const profile = createProfile();
+  const libraryDirectory = join(profile, 'library');
+  const databasePath = join(libraryDirectory, 'chernovik.db');
+  const legacyNoteId = '018f0000-0000-7000-8000-000000000001';
+  mkdirSync(libraryDirectory, { recursive: true });
+  const legacyDatabase = new DatabaseSync(databasePath);
+  legacyDatabase.exec(
+    readFileSync(resolve(appRoot, '../../packages/core/schema.sql'), 'utf8'),
+  );
+  legacyDatabase
+    .prepare(
+      'INSERT INTO notes (id, title, title_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(legacyNoteId, 'Legacy v1 note', 'legacy v1 note', 10, 20);
+  legacyDatabase.close();
+
+  currentApp = await launchApp(profile);
+  const page = await currentApp.firstWindow();
+  await expect
+    .poll(() =>
+      page.evaluate(async (noteId) => {
+        const result = await window.chernovik.listNotes({
+          filter: 'all',
+          limit: 10,
+        });
+        if (!result.ok) {
+          return `ERROR:${result.error.message}`;
+        }
+        return (
+          result.data.notes.find((note) => note.id === noteId)?.title ?? null
+        );
+      }, legacyNoteId),
+    )
+    .toBe('Legacy v1 note');
+
+  const backups = readdirSync(libraryDirectory).filter((name) =>
+    name.startsWith('chernovik.db.bak-1-'),
+  );
+  expect(backups).toHaveLength(1);
+  const backup = new DatabaseSync(join(libraryDirectory, backups[0] ?? ''), {
+    readOnly: true,
+  });
+  try {
+    expect(backup.prepare('PRAGMA user_version').get()?.user_version).toBe(1);
+    expect(
+      backup.prepare('SELECT id FROM notes WHERE id = ?').get(legacyNoteId),
+    ).toEqual({ id: legacyNoteId });
+  } finally {
+    backup.close();
+  }
+  expect(checkSqliteIntegrity(databasePath)).toBe('ok');
+
+  const opened = await page.evaluate(
+    (noteId) => window.chernovik.openNote(noteId),
+    legacyNoteId,
+  );
+  expect(opened.ok).toBe(true);
+});
+
 test('flushes pending edits on window blur and hidden document state', async () => {
   currentApp = await launchApp(createProfile());
   const page = await currentApp.firstWindow();
@@ -2398,6 +2493,9 @@ test('preserves committed note updates across 50 forced process terminations', a
     const interruptedApp = currentApp;
     currentApp = undefined;
     await killElectronProcess(interruptedApp);
+    expect(checkSqliteIntegrity(join(profile, 'library', 'chernovik.db'))).toBe(
+      'ok',
+    );
     currentApp = await launchApp(profile);
 
     const reopenedPage = await currentApp.firstWindow();
@@ -3299,7 +3397,7 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     .locator('.navigation-row-label')
     .click();
   await setTheme(page, 'Светлая');
-  await expectHeaderAlignment(page);
+  await expectHeaderAlignment(page, 5);
   await page.screenshot({
     path: join(screenshotsDirectory, '4.3e-search-closed-light.png'),
     animations: 'disabled',
@@ -3457,7 +3555,7 @@ test('renders, sorts, acts on, and persists the virtualized note list', async ()
     path: join(screenshotsDirectory, '4.3c-navigation-footer-dark.png'),
     animations: 'disabled',
   });
-  await expectHeaderAlignment(page);
+  await expectHeaderAlignment(page, 5);
   await page.screenshot({
     path: join(screenshotsDirectory, '4.3e-search-closed-dark.png'),
     animations: 'disabled',
@@ -5003,11 +5101,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     backfillMeasurement.appendUpdateLatency ?? 0,
     100,
   );
-  expectBenchmarkWithinTolerance(
-    'editor search-open',
-    editorSearchP95Ms,
-    200,
-  );
+  expectBenchmarkWithinTolerance('editor search-open', editorSearchP95Ms, 200);
   expectBenchmarkWithinTolerance(
     'open 130,000-character note in 10,000-note library p95',
     largeNoteOpenSummary.p95,
