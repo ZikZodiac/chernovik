@@ -83,23 +83,35 @@ CSS transition: разброс доходил до 1,67 CSS px. После ож�
 только в редакторе. Проверка теперь различает четыре controls пустого списка и
 пять controls списка с заметками, подтверждая один экземпляр «Новая заметка».
 Проверки пустого экрана и списка прошли 5/5 каждая, тесты single-instance и
-window-bounds — 10/10. После исправления полный repeat-each запуск прошёл
-220/220.
+window-bounds — 10/10.
+
+Первый CI запуск обнаружил две нестабильности и форматирование `shell.spec.ts`.
+Форматирование исправлено Prettier. В тесте назначения тега Playwright drag
+иногда не доводил указатель до валидного drop target: failure screenshot не
+показывал подсветку цели, а тег не добавлялся. Тест теперь двигает мышь
+пошагово, проверяет подсветку цели до отпускания кнопки и ждёт подтверждение;
+локально прошёл 10/10 без retries. Тест стартовой раскладки закрывал Electron
+до завершения загрузки пустого списка, из-за чего close flow зависал в
+`afterEach`; тест теперь ждёт пустое состояние перед очисткой и прошёл 5/5.
+После исправлений полный локальный не-benchmark набор прошёл 220/220 при
+`--repeat-each=5 --retries=0` (9,6 минуты).
+
+Первый CI запуск [51940489041](https://github.com/ZikZodiac/chernovik/actions/runs/51940489041)
+завершился неуспешно: `ts` нашёл форматирование `shell.spec.ts`, а
+`desktop-e2e` выявил два описанных выше flakes. Android, editor-e2e, обе
+package jobs и schema compatibility в этом запуске прошли. Исправления
+проверены локально; CI workflow для ветки и последующие проверки финального
+коммита доступны в [истории запусков CI](https://github.com/ZikZodiac/chernovik/actions/workflows/ci.yml?query=branch%3Astage-4%2F4.7-empty-states-acceptance).
+При завершении задачи последние три последовательных `ci-ok` должны быть
+успешными на одном и том же коммите.
 
 ## Изменённые файлы
 
-Сводка `git diff --stat origin/main...HEAD`: 98 files changed, 1074 insertions(+),
-154 deletions(-). Изменения охватывают Desktop UI/E2E и тесты, токены, документацию
-приёмки, актуальные скриншоты и удаление 51 неиспользуемого изображения.
-
-История перед финальным commit отчёта (`git log --oneline origin/main..HEAD`):
-
-```text
-470e5c0 test(desktop): keep search-open benchmark cold
-9ceec32 test(desktop): profile editor search-open benchmark
-99e4a66 test(desktop): collect all benchmark metrics before assertions
-fe1845e fix(desktop): compact save errors and unify empty states
-```
+`git diff --stat origin/main...HEAD` и `git log --oneline origin/main..HEAD`
+проверены перед завершением задачи; изменения охватывают Desktop UI/E2E и
+тесты, токены, документацию приёмки, актуальные скриншоты и удаление 51
+неиспользуемого изображения. Точная сводка приведена в сообщении о задаче и
+истории коммитов ветки.
 
 ## Как проверить
 

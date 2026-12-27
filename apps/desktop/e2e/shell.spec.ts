@@ -1872,16 +1872,16 @@ test('debounces editor writes, exposes save states, and retries without losing t
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
   await expect
     .poll(() =>
-      page.locator('.workspace').evaluate((workspace) =>
-        workspace.getAnimations().every(
-          (animation) => animation.playState === 'finished',
+      page
+        .locator('.workspace')
+        .evaluate((workspace) =>
+          workspace
+            .getAnimations()
+            .every((animation) => animation.playState === 'finished'),
         ),
-      ),
     )
     .toBe(true);
-  await expect(
-    errorStatus.locator('.save-status-error-label'),
-  ).toBeVisible();
+  await expect(errorStatus.locator('.save-status-error-label')).toBeVisible();
   await errorStatus.hover();
   await expect(page.getByRole('tooltip')).toBeVisible();
   await page.screenshot({
@@ -5907,6 +5907,7 @@ test('renders a saved hidden navigation panel before the page is ready', async (
   await expect(
     page.getByRole('button', { name: 'Показать панель навигации' }),
   ).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByText('Здесь пока нет заметок')).toBeVisible();
 });
 
 test('catalog is accessible in both themes and supports keyboard interaction', async () => {
