@@ -107,11 +107,21 @@ package jobs и schema compatibility в этом запуске прошли. И
 
 ## Изменённые файлы
 
-`git diff --stat origin/main...HEAD` и `git log --oneline origin/main..HEAD`
-проверены перед завершением задачи; изменения охватывают Desktop UI/E2E и
+Проверенный итоговый `git diff --stat origin/main...HEAD`: **93 files changed,
+1121 insertions(+), 155 deletions(-)**. Изменения охватывают Desktop UI/E2E и
 тесты, токены, документацию приёмки, актуальные скриншоты и удаление 51
-неиспользуемого изображения. Точная сводка приведена в сообщении о задаче и
-истории коммитов ветки.
+неиспользуемого изображения.
+
+`git log --oneline origin/main..HEAD` перед финальным коммитом отчёта:
+
+```text
+17307c1 test(desktop): stabilize drag and startup e2e
+314b785 test(desktop): finalize stage 4 acceptance
+470e5c0 test(desktop): keep search-open benchmark cold
+9ceec32 test(desktop): profile editor search-open benchmark
+99e4a66 test(desktop): collect all benchmark metrics before assertions
+fe1845e fix(desktop): compact save errors and unify empty states
+```
 
 ## Как проверить
 
