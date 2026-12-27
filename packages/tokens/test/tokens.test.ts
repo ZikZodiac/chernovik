@@ -158,6 +158,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'header-padding-top': 8,
     'header-control-size': 36,
     'space-16': 64,
+    'save-status-compact-breakpoint': 384,
     'editor-content-max-width': 760,
   });
   expect(parsed.radius).toEqual({

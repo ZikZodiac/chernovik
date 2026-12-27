@@ -30,6 +30,7 @@ import { useLayoutState } from './useLayoutState.js';
 import { ToastProvider, useToast } from './kit/Toast.js';
 import { Button } from './kit/Button.js';
 import { Dialog } from './kit/Dialog.js';
+import { Tooltip } from './kit/Tooltip.js';
 import {
   NoteSessionController,
   type NoteSessionViewState,
@@ -179,13 +180,6 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
           createDesktopEditor(parent, text, theme, readOnly),
         onSessionChange: setActiveNoteId,
         onSaved: () => refreshAfterSave.current(),
-        onSaveError: () =>
-          showToast(strings.noteSaveError, 'alert', {
-            label: strings.noteSaveRetry,
-            onClick: () => {
-              void flushHandlerRef.current().catch(() => undefined);
-            },
-          }),
         onOpenError: () => showToast(strings.noteOpenError, 'alert'),
         onStateChange: saveStatusStore.update.bind(saveStatusStore),
       }),
@@ -1014,9 +1008,15 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
               {selectedNoteId === null ? (
                 <div className="editor-empty-state">
                   <p>{strings.editorEmptyState}</p>
-                  <Button onClick={() => void createNote()} variant="primary">
-                    {strings.newNote}
-                  </Button>
+                  <Tooltip
+                    label={strings.newNoteShortcutHint(
+                      /Mac|iPhone|iPad/.test(navigator.platform),
+                    )}
+                  >
+                    <Button onClick={() => void createNote()} variant="primary">
+                      {strings.newNote}
+                    </Button>
+                  </Tooltip>
                 </div>
               ) : !selectedSessionIsActive ? (
                 <p aria-live="polite" className="editor-loading" role="status">

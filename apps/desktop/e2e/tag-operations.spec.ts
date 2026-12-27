@@ -158,7 +158,30 @@ test('assigns a tag when a note card is dropped on a tag row', async () => {
   await seedNote(page, '# Tag seed\n\n#destination');
   await refresh(page);
   const card = page.locator(`.note-list-option[data-note-id="${noteId}"]`);
-  await card.dragTo(tagRow(page, 'destination'));
+  const target = tagRow(page, 'destination');
+  const sourceBounds = await card.boundingBox();
+  const targetBounds = await target.boundingBox();
+  if (!sourceBounds || !targetBounds) {
+    throw new Error('The note card or destination tag has no visible bounds.');
+  }
+  const source = {
+    x: sourceBounds.x + sourceBounds.width / 2,
+    y: sourceBounds.y + sourceBounds.height / 2,
+  };
+  const destination = {
+    x: targetBounds.x + targetBounds.width / 2,
+    y: targetBounds.y + targetBounds.height / 2,
+  };
+  await page.mouse.move(source.x, source.y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(source.x + 12, source.y, { steps: 3 });
+    await page.mouse.move(destination.x, destination.y, { steps: 12 });
+    await expect(target).toHaveClass(/is-drop-target/u);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(page.getByText(/Тег добавлен/u)).toBeVisible();
 
   await expect
     .poll(() => readNoteText(page, noteId))

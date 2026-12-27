@@ -200,6 +200,10 @@
   max-width: calc(var(--chernovik-space-16) * 5);
   padding: var(--chernovik-space-2) var(--chernovik-space-3);
   font-size: var(--chernovik-type-body-small-size);
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
 }
 
 .kit-menu-surface:popover-open {

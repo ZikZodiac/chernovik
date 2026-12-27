@@ -521,7 +521,9 @@ export function NavigationPanel({
               className={
                 isFocusedRetainer
                   ? 'navigation-focused-retainer'
-                  : 'navigation-virtual-entry'
+                  : entry.kind === 'empty'
+                    ? 'navigation-virtual-entry navigation-virtual-entry--empty'
+                    : 'navigation-virtual-entry'
               }
               key={entry.id}
               role="none"

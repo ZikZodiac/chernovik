@@ -1,4 +1,4 @@
-import { AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Check, RotateCw } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { strings } from '../../shared/strings.js';
@@ -51,31 +51,40 @@ export function SaveStatusIndicator({
       snapshot.pendingUpdates,
       snapshot.requiresAction,
     );
+    const description = strings.noteSaveErrorTooltip(snapshot.requiresAction);
     return (
-      <div
-        aria-label={label}
-        className="save-status save-status--error"
-        role="alert"
-      >
-        <Tooltip label={strings.noteSaveErrorTooltip}>
-          <span aria-label={strings.noteSaveErrorTooltip} tabIndex={0}>
+      <Tooltip label={description}>
+        <span
+          aria-description={description}
+          aria-label={label}
+          className="save-status save-status--error"
+          role="alert"
+          tabIndex={0}
+        >
+          <span aria-hidden="true" className="save-status-warning-icon">
             <Icon icon={AlertTriangle} />
           </span>
-        </Tooltip>
-        <span>{strings.noteSaveError}</span>
-        {snapshot.requiresAction ? (
-          <span className="save-status-action-required">
-            {strings.noteSaveActionRequired}
+          <span className="save-status-error-label">
+            {strings.noteSaveErrorShort}
           </span>
-        ) : null}
-        <Button
-          onClick={() => void onRetry().catch(() => undefined)}
-          size="sm"
-          variant="secondary"
-        >
-          {strings.noteSaveRetry}
-        </Button>
-      </div>
+          <Button
+            aria-label={strings.noteSaveRetry}
+            className="save-status-retry"
+            onClick={() => void onRetry().catch(() => undefined)}
+            size="sm"
+            variant="secondary"
+          >
+            <span className="save-status-retry-label">
+              {strings.noteSaveRetry}
+            </span>
+            <Icon
+              className="save-status-retry-icon"
+              icon={RotateCw}
+              size="small"
+            />
+          </Button>
+        </span>
+      </Tooltip>
     );
   }
 

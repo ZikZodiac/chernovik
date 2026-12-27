@@ -168,6 +168,7 @@ object ChernovikSpacing {
     val HeaderPaddingTop = 8.dp
     val HeaderControlSize = 36.dp
     val Space16 = 64.dp
+    val SaveStatusCompactBreakpoint = 384.dp
     val EditorContentMaxWidth = 760.dp
 }
 

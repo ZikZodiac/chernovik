@@ -514,6 +514,12 @@ export function NoteListPanel({
   );
 
   const count = getNoteListCount(view, counts, tagTree);
+  const emptyLibrary =
+    view === 'all' &&
+    !searchActive &&
+    !dataSource.loading &&
+    !dataSource.error &&
+    items.length === 0;
   const sortItems: MenuItem[] = [
     {
       id: 'updated',
@@ -561,13 +567,15 @@ export function NoteListPanel({
             </div>
           </div>
           <div className="note-list-header-actions">
-            <IconButton
-              icon={SquarePen}
-              label={strings.newNote}
-              onClick={onNewNote}
-              size="sm"
-              variant="ghost"
-            />
+            {emptyLibrary ? null : (
+              <IconButton
+                icon={SquarePen}
+                label={strings.newNote}
+                onClick={onNewNote}
+                size="sm"
+                variant="ghost"
+              />
+            )}
             <button
               aria-expanded={searchOpen}
               aria-label={strings.searchLabel}
@@ -676,7 +684,9 @@ export function NoteListPanel({
         items.length === 0 ? (
         <div className="note-list-empty" role="status">
           <p>{strings.searchNoResults(searchText)}</p>
-          <p>{strings.searchNoResultsHint}</p>
+          {!searchAllLibrary && view !== 'all' ? (
+            <p>{strings.searchNoResultsHint}</p>
+          ) : null}
         </div>
       ) : !searchActive && dataSource.loading && items.length === 0 ? (
         <p aria-live="polite" className="note-list-status" role="status">
@@ -695,7 +705,14 @@ export function NoteListPanel({
         </p>
       ) : !searchActive && items.length === 0 ? (
         <p className="note-list-empty" role="status">
-          {strings.noteListEmpty(view)}
+          {view === 'tasks' ? (
+            <>
+              {strings.noteListTasksEmptyPrefix}
+              <code>{strings.noteListTasksEmptySyntax}</code>
+            </>
+          ) : (
+            strings.noteListEmpty(view)
+          )}
         </p>
       ) : (
         <div
@@ -871,8 +888,10 @@ const NoteListRow = memo(function NoteListRow({
   refMap: Map<string, HTMLDivElement>;
 }) {
   const menuRef = useRef<MenuHandle>(null);
-  const title = note.title || strings.noteListUntitled;
   const isSearchResult = 'snippet' in note;
+  const isEmptyNote = !isSearchResult && !note.title && !note.excerpt;
+  const title =
+    note.title || (isEmptyNote ? strings.newNote : strings.noteListUntitled);
   const menuItems: MenuItem[] =
     view === 'trash'
       ? [

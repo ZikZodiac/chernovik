@@ -59,7 +59,6 @@ interface NoteSessionOptions {
   createEditor: (text: YText) => NoteSessionEditor;
   onStateChange?: (snapshot: NoteSessionSnapshot) => void;
   onSaved?: () => void;
-  onError?: (error: Error) => void;
 }
 
 export const NOTE_SAVE_DEBOUNCE_MS = 300;
@@ -91,7 +90,6 @@ export class NoteSession {
   private readonly api: Pick<NoteSessionApi, 'appendNoteUpdate'>;
   private readonly onStateChange: (snapshot: NoteSessionSnapshot) => void;
   private readonly onSaved: () => void;
-  private readonly onError: (error: Error) => void;
   private readonly queue: Uint8Array[] = [];
   private readonly updateListener: (update: Uint8Array) => void;
   private flushTask: Promise<void> | null = null;
@@ -116,7 +114,6 @@ export class NoteSession {
     this.api = options.api;
     this.onStateChange = options.onStateChange ?? (() => undefined);
     this.onSaved = options.onSaved ?? (() => undefined);
-    this.onError = options.onError ?? (() => undefined);
     this.doc = new Y.Doc({ guid: options.id, gc: true });
     Y.applyUpdate(this.doc, options.state);
     this.text = this.doc.getText(NOTE_CONTENT_TYPE);
@@ -277,7 +274,7 @@ export class NoteSession {
           'Update exceeds the storage channel limit.',
           'UPDATE_TOO_LARGE',
         );
-        this.setError(error, true);
+        this.setError(true);
         throw error;
       }
 
@@ -303,10 +300,10 @@ export class NoteSession {
           const saveError = toError(error);
           this.clearTimer('pending');
           if (isPermanentError(error)) {
-            this.setError(saveError, true);
+            this.setError(true);
             throw saveError;
           }
-          this.setError(saveError, false);
+          this.setError(false);
           await this.waitForRetry(this.retryDelayMs);
           this.retryDelayMs = Math.min(
             this.retryDelayMs * 2,
@@ -466,10 +463,7 @@ export class NoteSession {
     return { update: first, count: 1 };
   }
 
-  private setError(error: Error, requiresAction: boolean): void {
-    if (this.status !== 'error') {
-      this.onError(error);
-    }
+  private setError(requiresAction: boolean): void {
     this.setStatus('error', requiresAction);
   }
 
@@ -521,7 +515,6 @@ interface NoteSessionControllerOptions {
   ) => NoteSessionEditor;
   onSessionChange: (id: string | null) => void;
   onSaved: () => void;
-  onSaveError: (id: string, error: Error) => void;
   onOpenError: (id: string, error: Error) => void;
   onStateChange?: (snapshot: NoteSessionSnapshot | null) => void;
 }
@@ -587,12 +580,11 @@ export class NoteSessionController {
       if (previous) {
         try {
           await previous.close();
-        } catch (error) {
+        } catch {
           if (this.pendingFocus?.version === focusVersion) {
             this.focusRequestVersion += 1;
             this.pendingFocus = null;
           }
-          this.options.onSaveError(previous.id, toError(error));
           return false;
         }
         this.session = null;
@@ -622,7 +614,6 @@ export class NoteSessionController {
         createEditor: (text) =>
           this.options.createEditor(parent, text, theme, readOnly),
         onSaved: this.options.onSaved,
-        onError: (error) => this.options.onSaveError(id, error),
         onStateChange: (snapshot) => this.options.onStateChange?.(snapshot),
       });
       this.session = session;
@@ -665,8 +656,7 @@ export class NoteSessionController {
       const session = this.session;
       try {
         await session.close();
-      } catch (error) {
-        this.options.onSaveError(session.id, toError(error));
+      } catch {
         return false;
       }
       if (this.session === session) {

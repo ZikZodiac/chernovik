@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "apps/desktop/src/renderer/styles.css",
+    "rule": "dimension",
+    "value": "384px",
+    "reason": "breakpoint"
+  }
+]

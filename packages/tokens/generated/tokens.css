@@ -52,6 +52,7 @@
   --chernovik-header-padding-top: 8px;
   --chernovik-header-control-size: 36px;
   --chernovik-space-16: 64px;
+  --chernovik-save-status-compact-breakpoint: 384px;
   --chernovik-editor-content-max-width: 760px;
   --chernovik-radius-xs: 4px;
   --chernovik-radius-sm: 6px;
