@@ -53,17 +53,19 @@ push в существующий PR #52. PR не мержен, новый PR н�
   `CHANGELOG.md`, этот отчёт и 12 новых файлов
   `docs/stages/5/screens/5.5-fix-*.png`.
 
-История ветки (`git log --oneline origin/main..HEAD`):
+История ветки на `85b77fc` (`git log --oneline origin/main..HEAD` перед этим
+обновлением отчёта):
 
 ```text
+85b77fc docs(stage-5): record 5.5-fix verification
 142219b fix(desktop): finish title reindex and quote polish
 5b72149 docs(stage-5): record successful 5.5 CI runs
 417481a docs(stage-5): record 5.5 title migration
 2bda9c2 feat(core): derive note titles from first projected line
 ```
 
-`git diff --stat origin/main`: 142 files changed, 1764 insertions(+), 206
-deletions(-) (обновить после финального commit отчёта).
+`git diff --stat origin/main` на `85b77fc`: 142 files changed, 1773
+insertions(+), 206 deletions(-).
 
 ### Golden-файлы
 
