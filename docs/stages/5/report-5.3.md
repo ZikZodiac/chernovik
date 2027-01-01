@@ -23,15 +23,21 @@
 
 ## Изменённые файлы
 
-Коммит реализации `9323744` (`git diff --stat origin/main...9323744`):
+Ветка `stage-5/5.3-tags-editor`, PR #53. История на момент отчёта:
 
 ```text
-32 files changed, 1532 insertions(+), 29 deletions(-)
+5147c39 docs: report stage 5.3 acceptance status
+9323744 feat(editor): add tag chips and completion
+```
+
+`git diff --stat origin/main...HEAD`:
+
+```text
+33 files changed, 1656 insertions(+), 29 deletions(-)
 ```
 
 Изменения сгруппированы по editor API/декорациям и completion, Desktop-интеграции,
-unit/e2e-тестам, скриншотам, ADR и документации. Полный список можно получить
-командой `git diff --stat origin/main...9323744`.
+unit/e2e-тестам, скриншотам, ADR и документации.
 
 ## Как проверить
 
