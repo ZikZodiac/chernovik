@@ -815,6 +815,73 @@ test('keeps list markers inside the panel and aligns list text at every width', 
   }
 });
 
+test('keeps the quote stripe continuous through lists and blank quoted lines', async ({
+  page,
+}) => {
+  const text = [
+    '> Цитата',
+    '> - Пункт списка',
+    '>   - Вложенный пункт',
+    '>',
+    '> - После пустой строки',
+    '> > Вложенная цитата',
+    '> > - Список во вложенной цитате',
+    '> >',
+    '> > > Глубокая цитата',
+  ].join('\n');
+  await setNote(page, text, text.length);
+
+  for (const theme of ['light', 'dark'] as const) {
+    if (theme === 'dark') {
+      await page.getByRole('button', { name: 'Тема: светлая' }).click();
+    }
+
+    const stripes = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.cm-line')]
+        .filter((line) =>
+          [...line.classList].some((name) =>
+            name.startsWith('cm-chernovik-quote-line-'),
+          ),
+        )
+        .map((line) => {
+          const lineBounds = line.getBoundingClientRect();
+          const stripe = getComputedStyle(line, '::before');
+          const inlineStart = Number.parseFloat(stripe.insetInlineStart);
+          const blockStart = Number.parseFloat(stripe.insetBlockStart);
+          const blockEnd = Number.parseFloat(stripe.insetBlockEnd);
+          return {
+            left: lineBounds.left + inlineStart,
+            top: lineBounds.top + blockStart,
+            bottom: lineBounds.bottom - blockEnd,
+            borderWidth: Number.parseFloat(stripe.borderInlineStartWidth),
+            content: stripe.content,
+          };
+        }),
+    );
+
+    expect(stripes).toHaveLength(text.split('\n').length);
+    for (const stripe of stripes) {
+      expect(stripe.content).not.toBe('none');
+      expect(stripe.borderWidth).toBeGreaterThan(0);
+    }
+    expect(
+      Math.max(...stripes.map((stripe) => stripe.left)) -
+        Math.min(...stripes.map((stripe) => stripe.left)),
+    ).toBeLessThanOrEqual(1);
+    for (let index = 1; index < stripes.length; index += 1) {
+      const previous = stripes[index - 1];
+      const current = stripes[index];
+      if (!previous || !current) {
+        throw new Error('Quote stripe geometry is incomplete.');
+      }
+      expect(
+        current.top - previous.bottom,
+        `${theme} line ${index} gap`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('keeps H1-H6 text fixed when heading markers enter the active line', async ({
   page,
 }) => {

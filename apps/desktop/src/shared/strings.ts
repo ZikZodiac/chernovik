@@ -137,9 +137,9 @@ export const strings = {
   noteListSortCreated: 'Создание',
   noteListSortTitle: 'Название',
   noteListUntitled: 'Без названия',
-  noteTitlePlaceholder: 'Название заметки',
+  noteTitlePlaceholder: 'Заголовок',
   noteListLoading: 'Загрузка заметок…',
-  noteTitleMetadataUpdating: 'Обновляем названия заметок…',
+  noteTitleMetadataUpdating: 'Обновляем индекс заметок…',
   noteTitleMetadataError:
     'Не удалось обновить названия заметок. Перезапустите приложение, чтобы повторить.',
   noteListRetry: 'Повторить',

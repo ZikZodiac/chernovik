@@ -1,78 +1,89 @@
-# Отчёт: 5.5 — заголовок заметки из первой строки
+# Отчёт: 5.5-fix — переиндексация заголовков и полоса цитаты
 
 ## Итог
 
-Статус: готово. PR #52 создан, оставлен открытым и не смержен; три
-последовательных `ci-ok` прошли на одном SHA. Заголовок берётся из первой
-непустой строки Markdown-проекции, сохранённые заголовки переиндексируются
-возобновляемо, а редактор оформляет эту строку как заголовок заметки.
+Статус: частично. Исправлена непрерывность полосы цитаты, добавлены замер
+переиндексации на 10 000 заметок и новые Desktop-скриншоты. Локальный
+benchmark заголовков проходит с запасом, но Desktop e2e benchmark поиска
+повторно превысил жёсткий порог; результаты CI и job IDs будут добавлены после
+push в существующий PR #52. PR не мержен, новый PR не создавался.
 
 ## Что сделано
 
-- **Core metadata.** Добавлен поиск исходного диапазона первой непустой строки
-  плоской проекции. Из неё формируются `title`, `title_key` и `search_title`;
-  строка исключается из excerpt. Обновлены ожидания соответствующих полей в
-  общем Markdown golden-корпусе.
-- **Переиндексация.** Добавлена версия правила и курсор в существующие
-  `settings`. Пакетное обновление заголовков, excerpt и поискового заголовка
-  выполняется транзакционно из журнала Yjs; при ошибке пакет и курсор
-  откатываются. Текст заметки, `updated_at`, теги, ссылки и журнал Yjs не
-  изменяются. Desktop скрывает устаревшие заголовки, показывает состояние
-  переиндексации и сообщает о постоянной ошибке.
-- **Редактор.** Live Preview оформляет первую непустую строку проекции как
-  title line; для пустой заметки добавлен placeholder. Поведение проверено
-  unit- и Chromium e2e-тестами.
-- **Desktop.** Статусы переиндексации передаются через внутренний IPC; список
-  не показывает заголовки до завершения обновления. Добавлены тесты и e2e для
-  старой базы SQLite.
-- **Документы и скриншоты.** Добавлены ADR-0027, обновлены план и CHANGELOG.
-  Снимки получены из реального Desktop-окна в светлой и тёмной темах.
-- **Зависимости и границы.** Новых зависимостей нет. Desktop-вызов
-  `propagateTitleChange` для переименования wiki-ссылок в задачу не включён,
-  согласно согласованной границе 5.5.
+- **Замер пересчёта.** Добавлен изолированный синтетический benchmark: 10 000
+  заметок, одна ровно на 130 000 символов, временные `userData` и SQLite.
+  Переиндексация прерывается после 1 000 записей, база закрывается и
+  открывается повторно, оставшиеся 9 000 обрабатываются по курсору. Цель —
+  15 секунд, предупреждение выше цели, ошибка выше 30 секунд. Финальный
+  локальный замер — 955,38 мс.
+- **Полоса цитаты.** Убрано смещение, обрывавшее полосу у строк списка.
+  Псевдоэлемент получает token-only смещение, а начало/конец списка
+  компенсируются токеном `editor-list-block-spacing`. Unit и Chromium e2e
+  проверяют вложенные списки, пустые строки и вложенные цитаты с допуском 1 px.
+- **Desktop и строки.** Placeholder новой заметки — «Заголовок». Проверено,
+  что Desktop передаёт `strings.noteTitlePlaceholder` в `titlePlaceholder`.
+  Текст статуса — «Обновляем индекс заметок…»; для надёжного снимка
+  незавершённого статуса добавлен hook, доступный только при `MODE=e2e` и
+  `CHERNOVIK_E2E=1`.
+- **Скриншоты.** Созданы 12 снимков реального Desktop-окна: шесть состояний
+  в светлой и тёмной темах. Они перечислены ниже вместо прежних снимков
+  заголовка.
+- **Golden-файлы.** Изменены только поля `title` и `excerpt` в 89 `.meta.json`.
+  Исходные `.md` и все остальные JSON-поля не изменялись. `titleKey` в этих
+  golden-файлах отсутствует.
+- **Документы и CI.** Обновлены ADR-0027, CHANGELOG и README core; в CI добавлен
+  шаг benchmark переиндексации заголовков.
 
 ## Изменённые файлы
 
-- `packages/core/src/markdown/metadata.ts`,
-  `packages/core/src/markdown/plain-text.ts`,
-  `packages/core/src/store/note-store.ts` — правило заголовка и переиндексация.
-- `packages/core/test/` — тесты метаданных, возобновления и отката; 89 файлов
-  `.meta.json` обновлены только в ожиданиях `title`/`excerpt`.
-- `packages/editor/src/` и `packages/editor/playground/` — title line,
-  placeholder и e2e.
-- `apps/desktop/src/` и `apps/desktop/test/` — worker, IPC, состояния списка и
-  тесты; `apps/desktop/e2e/shell.spec.ts` — миграция и Desktop e2e.
-- `docs/adr/0027-note-title-metadata-reindex.md`, `docs/plan.md`,
-  `CHANGELOG.md`, этот отчёт и два снимка в `docs/stages/5/screens/`.
+- `packages/core/bench/title-metadata-reindex.mjs`,
+  `packages/core/package.json`, `.github/workflows/ci.yml` — изолированный
+  benchmark и CI-команда.
+- `packages/editor/src/editor.css`,
+  `packages/editor/test/live-preview.test.ts`,
+  `packages/editor/playground/e2e/editor.spec.ts` — токенизированная полоса
+  цитаты и геометрические тесты.
+- `apps/desktop/src/main/storage-worker.ts`,
+  `apps/desktop/src/shared/strings.ts`,
+  `apps/desktop/test/note-list-panel.test.tsx`,
+  `apps/desktop/e2e/shell.spec.ts` — тестовый hook, строки и Desktop e2e.
+- `packages/core/test/corpus/*.meta.json` — 86 файлов с изменённым только
+  `excerpt`, 3 файла с изменёнными `title` и `excerpt`.
+- `docs/adr/0027-note-title-metadata-reindex.md`, `packages/core/README.md`,
+  `CHANGELOG.md`, этот отчёт и 12 новых файлов
+  `docs/stages/5/screens/5.5-fix-*.png`.
 
-История ветки на коммите реализации:
+`git diff --stat origin/main` и `git log --oneline` будут приведены после
+финального commit.
 
-```text
-2bda9c2 feat(core): derive note titles from first projected line
-```
+### Golden-файлы
 
-`git diff --stat origin/main` на этом коммите:
+| Файлы                                                                                                                                                                                            | Поля изменены                | Причина                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `003.meta.json`; `005–041.meta.json`; `046–075.meta.json`; `078.meta.json`; `082–083.meta.json`; `085.meta.json`; `089–091.meta.json`; `093–100.meta.json`; `104–105.meta.json`; `110.meta.json` | Только `excerpt` (86 файлов) | Исключить первую непустую строку, ставшую заголовком, из excerpt                            |
+| `043.meta.json`, `079.meta.json`, `084.meta.json`                                                                                                                                                | `title`, `excerpt` (3 файла) | Пересчитать заголовок по первой непустой строке Markdown-проекции и исключить её из excerpt |
 
-```text
-126 files changed, 1261 insertions(+), 198 deletions(-)
-```
+Проверка полей сравнила эти файлы с `origin/main`: 89 изменённых, неожиданных
+полей — 0. `git diff --exit-code origin/main -- 'packages/core/test/corpus/*.md'`
+завершился с кодом 0.
 
 ## Как проверить
 
 Из корня репозитория:
 
 ```sh
+pnpm --filter @chernovik/core bench:title-metadata
 pnpm test
 pnpm lint
 pnpm format:check
-pnpm typecheck
-pnpm build
+pnpm typecheck && pnpm build
 pnpm tokens:check && pnpm tokens:lint && pnpm contrast:check
 pnpm --filter @chernovik/editor e2e
 pnpm --filter @chernovik/desktop e2e
 ```
 
-Для Android:
+Для повторов Vitest 5 использует `--repeats=20 --retry=0`; Playwright —
+`--repeat-each=20 --retries=0`. Android:
 
 ```sh
 cd apps/android
@@ -82,48 +93,52 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 ## Результаты проверок
 
-- `pnpm test` — успешно: core 291, editor 272, Desktop 189, tokens 25,
-  editor-host 4; всего 781 тест.
-- `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm build` —
-  успешно.
-- `pnpm tokens:check && pnpm tokens:lint && pnpm contrast:check` — успешно.
-  Использование токенов: 0 нарушений, allowlist — 1 запись (без новых).
-  Контраст: 266 пар, 13 уже известных исключений; новых исключений нет.
-- `pnpm --filter @chernovik/editor e2e` — 20 passed, 2 skipped.
-- `pnpm --filter @chernovik/desktop e2e` — 48 passed, 2 skipped. Геометрия
-  title/list не менялась; сценарии переиндексации старой БД и статусов прошли.
-- Desktop e2e-бенчмарки — в заданных пределах: поиск P95 206 мс (лимит 500),
-  открытие заметки 130k символов P95 44 мс (лимит 400), ввод P95 12,8 мс
-  (лимит 40), backfill IPC P95 32,9 мс (лимит 200). Рендер списка P95 18 мс
-  (лимит 300); ни один кадр прокрутки не превысил 16 мс.
-- Editor IIFE: 367 072 bytes raw / 116 882 bytes gzip. Относительно baseline
-  5.2b (361 427 / 116 421 bytes) рост 1,56% raw и 0,40% gzip; ниже допуска 2%.
-- Android: обе сборки и оба unit-test набора успешны. Запуск `./gradlew`
-  завершился `Permission denied`, так как wrapper не имеет executable-бита;
-  тот же Gradle вызов через `bash ./gradlew` прошёл. Встроенный скрипт проверки
-  RuStore столкнулся с тем же битом wrapper; эквивалентная проверка
-  `rustoreReleaseRuntimeClasspath` прошла: Google-зависимостей нет.
-- Первая попытка полного Desktop e2e выявила ошибку в новом сценарии и
-  устаревшее IPC-ожидание. Оба исправлены; полный повторный прогон выше
-  завершился успешно.
-- После push три последовательных `ci-ok` прошли на одном SHA
-  `417481a201c51428f9c8507316ae443189254945` в run `53134649245` (attempts 1–3).
-  Job IDs: `164539798034`, `164541528873`, `164542784665`. Все обязательные jobs
-  были зелёными во всех трёх попытках.
+- `pnpm --filter @chernovik/core bench:title-metadata` — PASS:
+  `{"noteCount":10000,"largeNoteCharacters":130000,"interruptedAfter":1000,"resumedProcessed":9000,"durationMs":955.38,"targetMs":15000,"failureMs":30000}`.
+- `pnpm test` — PASS: core 291, editor 273, Desktop 189, tokens 25,
+  editor-host 4; всего 782 теста.
+- `pnpm lint`, `pnpm format:check`, `pnpm typecheck && pnpm build` —
+  успешно на локальном прогоне.
+- `pnpm tokens:check && pnpm tokens:lint && pnpm contrast:check` — успешно:
+  generated tokens совпали; 88 проверенных файлов, 0 нарушений, allowlist —
+  1 запись; contrast — 266 пар и 13 известных исключений, новых нет.
+- Core resume test и Editor quote unit test — по 20 повторов, без retry;
+  Playwright quote geometry — 20/20; Desktop schema-v1 migration e2e — 20/20.
+- `pnpm --filter @chernovik/editor e2e` — 21 passed, 2 skipped. Chromium
+  проверка полосы цитаты и marker/text geometry прошла.
+- Desktop e2e targeted после исправления старого ожидания placeholder — 5
+  passed. Полный `pnpm --filter @chernovik/desktop e2e` локально не зелёный:
+  полный прогон выявил устаревшее ожидание placeholder (исправлено, targeted
+  rerun прошёл) и жёсткий предел существующего search benchmark.
+  Изолированный повтор `benchmarks storage IPC with 10,000 indexed notes`
+  подтвердил `responseRenderP95Ms=157.2 ms` при hard limit 100 ms
+  (target 50 ms). `lastCharacterToResultsP95Ms=435.6 ms` ниже hard limit
+  500 ms. Порог не ослаблялся; причина и профиль требуют проверки на CI.
+- Editor IIFE: 367 072 bytes raw / 116 882 bytes gzip; относительно baseline
+  5.2b 361 427 / 116 421 bytes рост 1,56% raw и 0,40% gzip, ниже допуска 2%.
+- Android: обе сборки и оба unit-test набора завершились `BUILD SUCCESSFUL`
+  через `bash ./gradlew` (91 tasks, 7 executed, остальные up-to-date).
+- CI на финальном SHA ещё не запущен. После push в существующую ветку будут
+  добавлены результат CI benchmark и job IDs трёх последовательных зелёных
+  `ci-ok` на одном SHA.
 
 ## Отклонения и принятые решения
 
-- Схема SQLite не менялась: версия, курсор и признак ошибки используют
-  существующую таблицу `settings`, как описано в ADR-0027.
-- `apps/android/scripts/check-no-google-in-rustore.sh` нельзя было запустить
-  как есть из-за неисполняемого Gradle wrapper; проверка зависимости выполнена
-  эквивалентной командой через `bash ./gradlew`.
+- Vitest 5 не поддерживает флаги Playwright `--repeat-each`/`--retries`;
+  применены эквивалентные `--repeats=20`/`--retry=0`. Playwright-команды
+  запускались с указанными флагами без retry.
+- Локальный порог search response/render не достигнут. Порог не изменён;
+  необходим отдельный профиль на CI, чтобы определить, зависит ли результат
+  от runner или от кода.
+- Дополнительные зависимости не добавлялись; Android-поведение и контракты
+  не менялись.
 
 ## Не сделано
 
-- Подключение Desktop к распространению переименований wiki-заголовков
-  (`propagateTitleChange`) — намеренно вне задачи 5.5.
-- PR #52 создан; не мержен.
+- Результаты CI и job IDs трёх подряд `ci-ok` ещё не внесены; ожидают push.
+- Локальный Desktop storage/search benchmark превышает hard limit по
+  response/render P95; порог не ослаблялся.
+- PR #52 не мержен.
 
 ## Новые зависимости
 
@@ -131,12 +146,16 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 ## Вопросы и риски
 
-- Нет открытых вопросов. Отдельно запланировать интеграцию
-  `propagateTitleChange`, если она требуется продукту.
+- Если CI повторит превышение response/render P95, потребуется отдельная
+  оптимизация Desktop search/render без изменения benchmark-порогов.
 
 ## Скриншоты
 
-| Тема    | Реальное Desktop-окно                                                  |
-| ------- | ---------------------------------------------------------------------- |
-| Светлая | ![Заголовок заметки, светлая тема](./screens/5.5-note-title-light.png) |
-| Тёмная  | ![Заголовок заметки, тёмная тема](./screens/5.5-note-title-dark.png)   |
+| Состояние                               | Светлая тема                                      | Тёмная тема                                      |
+| --------------------------------------- | ------------------------------------------------- | ------------------------------------------------ |
+| Пустая заметка, placeholder «Заголовок» | [PNG](./screens/5.5-fix-empty-note-light.png)     | [PNG](./screens/5.5-fix-empty-note-dark.png)     |
+| Заголовок `# Заголовок`                 | [PNG](./screens/5.5-fix-title-h1-light.png)       | [PNG](./screens/5.5-fix-title-h1-dark.png)       |
+| Заголовок без `#`                       | [PNG](./screens/5.5-fix-title-plain-light.png)    | [PNG](./screens/5.5-fix-title-plain-dark.png)    |
+| Карточка в списке                       | [PNG](./screens/5.5-fix-note-card-light.png)      | [PNG](./screens/5.5-fix-note-card-dark.png)      |
+| «Обновляем индекс заметок…»             | [PNG](./screens/5.5-fix-index-updating-light.png) | [PNG](./screens/5.5-fix-index-updating-dark.png) |
+| Цитата со списками                      | [PNG](./screens/5.5-fix-quote-list-light.png)     | [PNG](./screens/5.5-fix-quote-list-dark.png)     |

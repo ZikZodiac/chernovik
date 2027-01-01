@@ -20,7 +20,8 @@
     "format": "prettier --write src test --ignore-path ../../.prettierignore",
     "format:check": "prettier --check src test --ignore-path ../../.prettierignore",
     "test": "vitest run --config ../../vitest.config.ts --project core",
-    "bench": "pnpm run build && node bench/run.mjs && prettier --write ../../docs/stages/1/benchmark.md"
+    "bench": "pnpm run build && node bench/run.mjs && prettier --write ../../docs/stages/1/benchmark.md",
+    "bench:title-metadata": "pnpm run build && node bench/title-metadata-reindex.mjs"
   },
   "dependencies": {
     "@lezer/common": "1.5.7",

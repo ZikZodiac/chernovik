@@ -39,6 +39,10 @@ const { databasePath } = workerDataSchema.parse(workerData);
 type ListRequest = z.infer<(typeof ipcContracts)['notes:list']['request']>;
 type SearchRequest = z.infer<(typeof ipcContracts)['notes:search']['request']>;
 const clock = { now: () => Date.now() };
+const pauseTitleMetadataReindex =
+  import.meta.env.MODE === 'e2e' &&
+  process.env.CHERNOVIK_E2E === '1' &&
+  process.env.CHERNOVIK_E2E_PAUSE_TITLE_REINDEX === '1';
 const createId = createNoteIdGenerator({
   clock,
   random: { fill: (bytes) => randomFillSync(bytes) },
@@ -116,7 +120,9 @@ void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
       compileOptions: database.compileOptions,
     });
     backfillRunner.start();
-    titleMetadataReindexRunner.start();
+    if (!pauseTitleMetadataReindex) {
+      titleMetadataReindexRunner.start();
+    }
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);

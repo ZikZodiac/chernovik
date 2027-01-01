@@ -477,16 +477,16 @@ describe('NoteListPanel', () => {
       renderPanel([makeNote(0)], 'all', { titleMetadataPending: true });
 
       expect(screen.queryByRole('option')).toBeNull();
-      expect(screen.queryByText('Обновляем названия заметок…')).toBeNull();
+      expect(screen.queryByText('Обновляем индекс заметок…')).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(499);
       });
-      expect(screen.queryByText('Обновляем названия заметок…')).toBeNull();
+      expect(screen.queryByText('Обновляем индекс заметок…')).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1);
       });
       expect(
-        screen.getByText('Обновляем названия заметок…').getAttribute('role'),
+        screen.getByText('Обновляем индекс заметок…').getAttribute('role'),
       ).toBe('status');
     } finally {
       vi.useRealTimers();

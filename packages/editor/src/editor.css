@@ -306,22 +306,22 @@
 .chernovik-editor .cm-line[class*='cm-chernovik-quote-line-']::before {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(-1 * var(--chernovik-space-2));
+  inset-inline-start: calc(
+    -1 * (var(--chernovik-space-6) + var(--chernovik-stroke-hairline))
+  );
   border-inline-start: var(--chernovik-stroke-hairline) solid
     var(--chernovik-accent-primary);
   content: '';
 }
 
 .chernovik-editor
-  .cm-line[class*='cm-chernovik-list-level-'][class*='cm-chernovik-quote-line-'] {
-  position: relative;
+  .cm-line[class*='cm-chernovik-quote-line-'].cm-chernovik-list-start::before {
+  inset-block-start: calc(-1 * var(--chernovik-editor-list-block-spacing));
 }
 
 .chernovik-editor
-  .cm-line[class*='cm-chernovik-list-level-'][class*='cm-chernovik-quote-line-']::before {
-  inset-inline-start: calc(
-    -1 * (var(--chernovik-space-4) + var(--chernovik-space-8))
-  );
+  .cm-line[class*='cm-chernovik-quote-line-'].cm-chernovik-list-end::before {
+  inset-block-end: calc(-1 * var(--chernovik-editor-list-block-spacing));
 }
 
 .chernovik-editor .cm-chernovik-quote {

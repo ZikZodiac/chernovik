@@ -74,6 +74,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Benchmark title metadata reindex
+        run: pnpm --filter @chernovik/core bench:title-metadata
+
   android:
     name: android
     runs-on: ubuntu-latest
