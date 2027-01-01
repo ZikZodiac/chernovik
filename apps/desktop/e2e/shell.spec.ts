@@ -1718,6 +1718,155 @@ test('opens, edits, saves, and restores notes through the integrated editor', as
   ).toBeChecked();
 });
 
+test('keeps list markers inside the Desktop editor and aligns list text at every width', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  const text = [
+    'Paragraph reference',
+    '- Bullet marker',
+    '  - Nested bullet marker',
+    '1. Ordered one marker',
+    '10. Ordered ten marker',
+    '100. Ordered hundred marker',
+    '- [ ] Unchecked task marker',
+    '- [x] Checked task marker',
+    '> Quote with list:',
+    '> - Quoted bullet marker',
+    'Trailing paragraph',
+  ].join('\n');
+
+  await page
+    .getByRole('button', { name: 'Новая заметка', exact: true })
+    .last()
+    .click();
+  const editor = page.locator('.editor-panel .cm-content');
+  await expect(editor).toBeVisible();
+  await editor.fill(text);
+  await expect(editor).toContainText('Ordered hundred marker');
+
+  for (const [label, theme] of [
+    ['Светлая', 'light'],
+    ['Тёмная', 'dark'],
+  ] as const) {
+    await setTheme(page, label);
+
+    for (const width of [960, 1280, 1920]) {
+      await currentApp.evaluate(({ BrowserWindow }, targetWidth) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(targetWidth, 900);
+      }, width);
+      await expect
+        .poll(() => page.evaluate(() => window.innerWidth))
+        .toBe(width);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>('.editor-panel');
+            return (
+              panel?.getBoundingClientRect().right ===
+              document.documentElement.clientWidth
+            );
+          }),
+        )
+        .toBe(true);
+      await editor.press('Control+End');
+
+      const geometry = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('.editor-panel');
+        if (!panel) {
+          throw new Error('Editor panel is missing.');
+        }
+        const panelBounds = panel.getBoundingClientRect();
+        const markerSpecs = [
+          ['Bullet marker', '.cm-chernovik-list-bullet-widget'],
+          ['Nested bullet marker', '.cm-chernovik-list-bullet-widget'],
+          ['Ordered one marker', '.cm-chernovik-list-ordered-widget'],
+          ['Ordered ten marker', '.cm-chernovik-list-ordered-widget'],
+          ['Ordered hundred marker', '.cm-chernovik-list-ordered-widget'],
+          ['Unchecked task marker', '.cm-chernovik-task-checkbox'],
+          ['Checked task marker', '.cm-chernovik-task-checkbox'],
+          ['Quoted bullet marker', '.cm-chernovik-list-bullet-widget'],
+        ] as const;
+        const findLine = (label: string): HTMLElement => {
+          const line = [
+            ...document.querySelectorAll<HTMLElement>('.cm-line'),
+          ].find((element) => element.textContent?.includes(label));
+          if (!line) {
+            throw new Error(`Could not find editor line for ${label}.`);
+          }
+          return line;
+        };
+        const markers = markerSpecs.map(([label, selector]) => {
+          const marker = findLine(label).querySelector<HTMLElement>(selector);
+          if (!marker) {
+            throw new Error(`Could not find marker for ${label}.`);
+          }
+          const bounds = marker.getBoundingClientRect();
+          return {
+            label,
+            left: bounds.left,
+            right: bounds.right,
+            top: bounds.top,
+            bottom: bounds.bottom,
+          };
+        });
+        const textLeft = (label: string): number => {
+          const line = findLine(label);
+          const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node instanceof Text && node.textContent?.includes(label)) {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return range.getBoundingClientRect().left;
+            }
+          }
+          throw new Error(`Could not measure editor text for ${label}.`);
+        };
+        return {
+          panelLeft: panelBounds.left,
+          panelRight: panelBounds.right,
+          panelTop: panelBounds.top,
+          panelBottom: panelBounds.bottom,
+          markers,
+          textLefts: [
+            'Paragraph reference',
+            'Bullet marker',
+            'Nested bullet marker',
+            'Ordered one marker',
+            'Ordered ten marker',
+            'Ordered hundred marker',
+            'Unchecked task marker',
+            'Checked task marker',
+            'Quoted bullet marker',
+          ].map(textLeft),
+        };
+      });
+      for (const marker of geometry.markers) {
+        expect(
+          marker.left,
+          `${theme} ${width}px ${marker.label} left edge`,
+        ).toBeGreaterThanOrEqual(geometry.panelLeft);
+        expect(
+          marker.right,
+          `${theme} ${width}px ${marker.label} right edge`,
+        ).toBeLessThanOrEqual(geometry.panelRight);
+        expect(
+          marker.top,
+          `${theme} ${width}px ${marker.label} top edge`,
+        ).toBeGreaterThanOrEqual(geometry.panelTop);
+        expect(
+          marker.bottom,
+          `${theme} ${width}px ${marker.label} bottom edge`,
+        ).toBeLessThanOrEqual(geometry.panelBottom);
+      }
+      expect(
+        Math.max(...geometry.textLefts) - Math.min(...geometry.textLefts),
+        `${theme} ${width}px list text alignment`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('debounces editor writes, exposes save states, and retries without losing text', async () => {
   const profile = createProfile();
   currentApp = await launchApp(profile, { CHERNOVIK_E2E: '1' });
@@ -1981,6 +2130,8 @@ test('debounces editor writes, exposes save states, and retries without losing t
 
 const captureDesktopLists =
   process.env.CAPTURE_DESKTOP_LISTS === '1' ? test : test.skip;
+const captureEditorPolish =
+  process.env.CAPTURE_EDITOR_POLISH === '1' ? test : test.skip;
 
 captureDesktopLists(
   'captures nested lists in the real Desktop window',
@@ -2028,6 +2179,151 @@ captureDesktopLists(
       await setTheme(page, label);
       await page.screenshot({
         path: join(listScreenshotsDirectory, `5.2-fix-${theme}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  },
+);
+
+captureEditorPolish(
+  'captures polished Markdown typography in the real Desktop window',
+  async () => {
+    currentApp = await launchApp(createProfile());
+    const page = await currentApp.firstWindow();
+    const content = [
+      '# Заголовок заметки',
+      'Абзац основного текста с **выделением** и обычной строкой.',
+      '',
+      '## Раздел',
+      '### Подраздел',
+      '#### Небольшой заголовок',
+      '> Цитата с выровненным текстом.',
+      '> - Пункт списка в цитате.',
+      '>   - Вложенный пункт цитаты.',
+      '',
+      '```ts',
+      'const answer = 42;',
+      '```',
+      '',
+      '- Маркированный пункт',
+      '  - Вложенный маркированный пункт',
+      '1. Нумерованный пункт 1',
+      '10. Нумерованный пункт 10',
+      '100. Нумерованный пункт 100',
+      '- [ ] Незавершённая задача',
+      '- [x] Выполненная задача',
+      '',
+      'Завершающий абзац.',
+    ].join('\n');
+
+    await page
+      .getByRole('button', { name: 'Новая заметка', exact: true })
+      .last()
+      .click();
+    const editor = page.locator('.editor-panel .cm-content');
+    await expect(editor).toBeVisible();
+    await editor.fill(content);
+    await expect(editor).toContainText('Нумерованный пункт 100');
+    await expect
+      .poll(() => page.locator('.save-status--saved').count())
+      .toBeGreaterThan(0);
+    mkdirSync(listScreenshotsDirectory, { recursive: true });
+
+    for (const width of [1280, 1920, layoutLimits.window.minimum.width]) {
+      await currentApp.evaluate(({ BrowserWindow }, targetWidth) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(targetWidth, 900);
+      }, width);
+      await expect
+        .poll(() => page.evaluate(() => window.innerWidth))
+        .toBe(width);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>('.editor-panel');
+            return (
+              panel?.getBoundingClientRect().right ===
+              document.documentElement.clientWidth
+            );
+          }),
+        )
+        .toBe(true);
+      const geometry = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('.editor-panel');
+        const scroller = document.querySelector<HTMLElement>('.cm-scroller');
+        const contentColumn =
+          document.querySelector<HTMLElement>('.cm-content');
+        if (!panel || !scroller || !contentColumn) {
+          throw new Error('The editor column geometry is unavailable.');
+        }
+        const panelBounds = panel.getBoundingClientRect();
+        const scrollerBounds = scroller.getBoundingClientRect();
+        const contentBounds = contentColumn.getBoundingClientRect();
+        return {
+          viewportClientWidth: document.documentElement.clientWidth,
+          panelRight: panelBounds.right,
+          scrollerRight: scrollerBounds.right,
+          scrollerWidth: scrollerBounds.width,
+          scrollerClientWidth: scroller.clientWidth,
+          contentWidth: contentBounds.width,
+          contentCenter: (contentBounds.left + contentBounds.right) / 2,
+          scrollerCenter:
+            scrollerBounds.left +
+            scroller.clientLeft +
+            scroller.clientWidth / 2,
+        };
+      });
+      expect(
+        Math.abs(geometry.panelRight - geometry.scrollerRight),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(geometry.contentCenter - geometry.scrollerCenter),
+      ).toBeLessThanOrEqual(1);
+      expect(geometry.panelRight).toBe(geometry.viewportClientWidth);
+      if (
+        geometry.scrollerClientWidth < tokens.space['editor-content-max-width']
+      ) {
+        expect(
+          Math.abs(geometry.contentWidth - geometry.scrollerClientWidth),
+        ).toBeLessThanOrEqual(1);
+      } else {
+        expect(geometry.contentWidth).toBeLessThanOrEqual(
+          tokens.space['editor-content-max-width'],
+        );
+      }
+
+      for (const [label, theme] of [
+        ['Светлая', 'light'],
+        ['Тёмная', 'dark'],
+      ] as const) {
+        await setTheme(page, label);
+        await page.screenshot({
+          path: join(
+            listScreenshotsDirectory,
+            `5.2b-editor-${theme}-${width}.png`,
+          ),
+          animations: 'disabled',
+        });
+      }
+    }
+
+    await currentApp.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(1280, 900);
+    });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
+    const editorContent = page.locator('.editor-panel .cm-content');
+    await editorContent.press('Control+Home');
+    await expect(page.locator('.cm-chernovik-heading-marker')).toHaveCount(1);
+    for (const [label, theme] of [
+      ['Светлая', 'light'],
+      ['Тёмная', 'dark'],
+    ] as const) {
+      await setTheme(page, label);
+      await page.screenshot({
+        path: join(
+          listScreenshotsDirectory,
+          `5.2b-editor-cursor-heading-${theme}.png`,
+        ),
         fullPage: true,
         animations: 'disabled',
       });

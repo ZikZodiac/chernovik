@@ -155,20 +155,17 @@ function collectRanges(
     const depth = Math.min(listDepth(item), 8);
     const taskMarker = taskMarkers.get(item);
     const active = isActivePosition(node.from, activeLines);
-    if (!active) {
-      const line = source.lineAt(node.from);
-      const beforeMarker = source.slice(line.from, node.from);
-      const quoteLength =
-        quotePrefixPattern.exec(beforeMarker)?.[0].length ?? 0;
-      const indentationFrom = line.from + quoteLength;
-      if (indentationFrom < node.from) {
-        addRange({
-          kind: 'replace',
-          className: 'cm-chernovik-list-indent',
-          from: indentationFrom,
-          to: node.from,
-        });
-      }
+    const line = source.lineAt(node.from);
+    const beforeMarker = source.slice(line.from, node.from);
+    const quoteLength = quotePrefixPattern.exec(beforeMarker)?.[0].length ?? 0;
+    const indentationFrom = line.from + quoteLength;
+    if (indentationFrom < node.from) {
+      addRange({
+        kind: 'replace',
+        className: 'cm-chernovik-list-indent',
+        from: indentationFrom,
+        to: node.from,
+      });
     }
     if (taskMarker !== undefined) {
       const replaceTo = active
@@ -237,6 +234,28 @@ function collectRanges(
       const to = Math.min(item.to, region.to);
       if (from > to) {
         continue;
+      }
+      for (const node of nodes) {
+        if (
+          (node.name !== 'BulletList' && node.name !== 'OrderedList') ||
+          findAncestor(node, 'ListItem') !== null
+        ) {
+          continue;
+        }
+        const firstLine = source.lineAt(node.from).from;
+        const lastLine = source.lineAt(Math.max(node.from, node.to - 1)).from;
+        addRange({
+          kind: 'line',
+          className: 'cm-chernovik-list-start',
+          from: firstLine,
+          to: firstLine,
+        });
+        addRange({
+          kind: 'line',
+          className: 'cm-chernovik-list-end',
+          from: lastLine,
+          to: lastLine,
+        });
       }
       let line = source.lineAt(from).from;
       const finalLine = source.lineAt(to).from;

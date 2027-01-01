@@ -54,6 +54,13 @@
   --chernovik-space-16: 64px;
   --chernovik-save-status-compact-breakpoint: 384px;
   --chernovik-editor-content-max-width: 760px;
+  --chernovik-editor-list-marker-width: 36px;
+  --chernovik-editor-heading-before: 32px;
+  --chernovik-editor-heading-after: 8px;
+  --chernovik-editor-subheading-before: 24px;
+  --chernovik-editor-subheading-after: 8px;
+  --chernovik-editor-list-block-spacing: 16px;
+  --chernovik-editor-code-block-padding: 8px;
   --chernovik-radius-xs: 4px;
   --chernovik-radius-sm: 6px;
   --chernovik-radius-md: 9px;
@@ -77,6 +84,14 @@
   --chernovik-type-h3-line-height: 1.35;
   --chernovik-type-h3-weight: 600;
   --chernovik-type-h3-font: var(--chernovik-font-sans);
+  --chernovik-type-h4-size: 18px;
+  --chernovik-type-h4-line-height: 1.5;
+  --chernovik-type-h4-weight: 600;
+  --chernovik-type-h4-font: var(--chernovik-font-sans);
+  --chernovik-type-h5-6-size: 16px;
+  --chernovik-type-h5-6-line-height: 1.6;
+  --chernovik-type-h5-6-weight: 600;
+  --chernovik-type-h5-6-font: var(--chernovik-font-sans);
   --chernovik-type-body-size: 16px;
   --chernovik-type-body-line-height: 1.6;
   --chernovik-type-body-weight: 400;
@@ -102,6 +117,7 @@
   --chernovik-stroke-selection-indicator: 3px;
   --chernovik-opacity-dialog-backdrop: 0.32;
   --chernovik-opacity-fade-end: 0.01;
+  --chernovik-opacity-hidden: 0;
   --chernovik-layer-retained-content: 1;
   --chernovik-layer-overlay: 2;
   --chernovik-layer-notification: 3;

@@ -387,7 +387,7 @@ export function auditTokenSource(
   }
   if (file.endsWith('.ts') || file.endsWith('.tsx')) {
     const rawDimension =
-      /(?:^|[,{;\s])((?:width|height|rowHeight|columnWidth|panelWidth|editorMinWidth|viewportWidth|viewportHeight|splitterWidth|indentStep|(?:row|item|navigation|list|panel|column|editor|window|viewport|splitter|icon|font|border|selection|attachment|title|excerpt|date|line)[\w]*(?:Width|Height|Size|Radius|Indent|Gap|Padding|Margin|Offset|LineHeight|LineWidth|StrokeWidth)))\s*(?:=|:)\s*(\d+(?:\.\d+)?)(?![\w.])/gim;
+      /(?:^|[,{;\s])((?:width|height|rowHeight|columnWidth|panelWidth|editorMinWidth|viewportWidth|viewportHeight|splitterWidth|indentStep|(?:row|item|navigation|list|panel|column|editor|window|viewport|splitter|marker|icon|font|border|selection|attachment|title|excerpt|date|line)[\w]*(?:Width|Height|Size|Radius|Indent|Gap|Padding|Margin|Offset|LineHeight|LineWidth|StrokeWidth)))\s*(?:=|:)\s*(\d+(?:\.\d+)?)(?![\w.])/gim;
     for (const match of sourceWithoutFontFaces.matchAll(rawDimension)) {
       if (!centralLayoutLimits) {
         const value = match[2] ?? '';

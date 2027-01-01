@@ -168,11 +168,11 @@ export function validateTokens(value: unknown): asserts value is Tokens {
     if (
       typeof number !== 'number' ||
       !Number.isFinite(number) ||
-      number <= 0 ||
-      number >= 1
+      number < 0 ||
+      number > 1
     ) {
       throw new Error(
-        `Token "opacity.${name}" must be a finite number between 0 and 1`,
+        `Token "opacity.${name}" must be a finite number between 0 and 1 inclusive`,
       );
     }
   }

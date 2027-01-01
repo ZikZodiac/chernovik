@@ -160,6 +160,13 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'space-16': 64,
     'save-status-compact-breakpoint': 384,
     'editor-content-max-width': 760,
+    'editor-list-marker-width': 36,
+    'editor-heading-before': 32,
+    'editor-heading-after': 8,
+    'editor-subheading-before': 24,
+    'editor-subheading-after': 8,
+    'editor-list-block-spacing': 16,
+    'editor-code-block-padding': 8,
   });
   expect(parsed.radius).toEqual({
     'radius-xs': 4,
@@ -186,6 +193,8 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     h1: { size: 30, lineHeight: 1.25, weight: 600, font: 'sans' },
     h2: { size: 24, lineHeight: 1.3, weight: 600, font: 'sans' },
     h3: { size: 19, lineHeight: 1.35, weight: 600, font: 'sans' },
+    h4: { size: 18, lineHeight: 1.5, weight: 600, font: 'sans' },
+    'h5-6': { size: 16, lineHeight: 1.6, weight: 600, font: 'sans' },
     body: { size: 16, lineHeight: 1.6, weight: 400, font: 'sans' },
     'body-small': { size: 14, lineHeight: 1.5, weight: 400, font: 'sans' },
     caption: { size: 12, lineHeight: 1.4, weight: 400, font: 'sans' },
@@ -213,6 +222,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
   expect(parsed.opacity).toEqual({
     'dialog-backdrop': 0.32,
     'fade-end': 0.01,
+    hidden: 0,
   });
   expect(parsed.layer).toEqual({
     'retained-content': 1,
@@ -337,6 +347,7 @@ it('generates font, opacity, layer and easing tokens for each platform', async (
   expect(artifacts['tokens.css']).toContain(
     '--chernovik-opacity-dialog-backdrop: 0.32;',
   );
+  expect(artifacts['tokens.css']).toContain('--chernovik-opacity-hidden: 0;');
   expect(artifacts['tokens.css']).toContain(
     '--chernovik-motion-easing-linear: linear;',
   );
