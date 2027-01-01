@@ -39,6 +39,7 @@ export function createDesktopEditor(
   ytext: YText,
   theme: 'light' | 'dark',
   readOnly: boolean,
+  onTagActivate?: (tag: string) => void,
 ): EditorHandle {
   const nonce = getEditorCspNonce();
   return window.ChernovikEditor.createEditor(parent, {
@@ -47,6 +48,7 @@ export function createDesktopEditor(
     readOnly,
     cspNonce: nonce,
     titlePlaceholder: strings.noteTitlePlaceholder,
+    ...(onTagActivate === undefined ? {} : { onTagActivate }),
   });
 }
 

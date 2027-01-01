@@ -7,4 +7,5 @@ export type {
   EditorOptions,
   CommandName,
   SelectionInfo,
+  TagSuggestion,
 } from './index.js';

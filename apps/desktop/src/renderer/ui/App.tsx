@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -146,6 +147,7 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
   const listFocusRef = useRef<(() => void) | null>(null);
   const searchInputFocusRef = useRef<(() => void) | null>(null);
   const pendingCreatedNoteId = useRef<string | null>(null);
+  const onTagActivateRef = useRef<(tag: string) => void>(() => undefined);
   const workspaceRefreshTimer = useRef<number | undefined>(undefined);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [restoredNoteId, setRestoredNoteId] = useState<string | null>(null);
@@ -189,7 +191,9 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
         api: window.chernovik,
         ensureEditorAssets,
         createEditor: (parent, text, theme, readOnly) =>
-          createDesktopEditor(parent, text, theme, readOnly),
+          createDesktopEditor(parent, text, theme, readOnly, (tag) =>
+            onTagActivateRef.current(tag),
+          ),
         onSessionChange: setActiveNoteId,
         onSaved: () => refreshAfterSave.current(),
         onOpenError: () => showToast(strings.noteOpenError, 'alert'),
@@ -223,6 +227,36 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     },
     [navigationState.selectView],
   );
+  onTagActivateRef.current = (tag): void => {
+    const node = findTagNode(navigationState.tagTree, normalizeTag(tag).key);
+    if (node) {
+      selectNavigationView({ tag: node.key });
+    }
+  };
+  const tagSuggestions = useMemo(
+    () => flattenTagSuggestions(navigationState.tagTree),
+    [navigationState.tagTree],
+  );
+  const tagSuggestionsSignature = useMemo(
+    () => JSON.stringify(tagSuggestions),
+    [tagSuggestions],
+  );
+  const lastTagSuggestionsSignature = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !navigationState.tagTreeLoaded ||
+      lastTagSuggestionsSignature.current === tagSuggestionsSignature
+    ) {
+      return;
+    }
+    lastTagSuggestionsSignature.current = tagSuggestionsSignature;
+    noteSession.setTagSuggestions(tagSuggestions);
+  }, [
+    navigationState.tagTreeLoaded,
+    noteSession,
+    tagSuggestions,
+    tagSuggestionsSignature,
+  ]);
   const openLibrarySearch = useCallback((): void => {
     selectNavigationView('all', true);
     openListSearch(true);
@@ -1105,6 +1139,15 @@ function findTagNode(
     }
   }
   return null;
+}
+
+function flattenTagSuggestions(
+  nodes: readonly TagTreeNode[],
+): { name: string; count: number }[] {
+  return nodes.flatMap((node) => [
+    { name: node.displayName, count: node.count },
+    ...flattenTagSuggestions(node.children),
+  ]);
 }
 
 function getTagOperationTarget(operation: TagOperation): string | null {

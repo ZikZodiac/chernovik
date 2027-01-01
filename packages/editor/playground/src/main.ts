@@ -36,6 +36,7 @@ const initialText = [
   '',
   'URL без тега: https://example.test/#часть',
 ].join('\n');
+let activatedTag: string | null = null;
 
 window.Y = Y;
 await loadEditorBundle();
@@ -52,6 +53,9 @@ const editor = window.ChernovikEditor.createEditor(editorElement, {
   lang: 'ru',
   cspNonce: CSP_NONCE,
   titlePlaceholder: 'Название заметки',
+  onTagActivate: (tag) => {
+    activatedTag = tag;
+  },
 });
 
 for (const button of document.querySelectorAll<HTMLButtonElement>(
@@ -135,6 +139,10 @@ window.editorPlayground = {
   editor,
   getText: () => text.toString(),
   getDecorationCounts,
+  getActivatedTag: () => activatedTag,
+  setTagSuggestions(tags) {
+    editor.setTagSuggestions(tags);
+  },
   setText(value, anchor = 0, head = anchor) {
     text.delete(0, text.length);
     if (value.length > 0) {

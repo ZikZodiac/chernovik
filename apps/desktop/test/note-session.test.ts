@@ -297,6 +297,33 @@ describe('NoteSession', () => {
 });
 
 describe('NoteSessionController', () => {
+  it('caches tag suggestions for new editors and updates the active editor', async () => {
+    const editor = fakeEditor();
+    const controller = new NoteSessionController({
+      api: {
+        openNote: async (id) => openedNote(id),
+        appendNoteUpdate: vi.fn().mockResolvedValue(saved()),
+      },
+      ensureEditorAssets: async () => undefined,
+      createEditor: () => editor,
+      onSessionChange: () => undefined,
+      onSaved: () => undefined,
+      onOpenError: () => undefined,
+    });
+    const initial = [{ name: 'projects', count: 2 }];
+    const updated = [{ name: 'projects/design', count: 1 }];
+
+    controller.setTagSuggestions(initial);
+    await expect(
+      controller.open('note', document.createElement('div'), 'light', false),
+    ).resolves.toBe(true);
+    expect(editor.setTagSuggestions).toHaveBeenLastCalledWith(initial);
+
+    controller.setTagSuggestions(updated);
+    expect(editor.setTagSuggestions).toHaveBeenLastCalledWith(updated);
+    await controller.close();
+  });
+
   it('discards stale open responses and keeps only one live editor session', async () => {
     const oldResponse = deferred<
       IpcResult<{
@@ -485,6 +512,7 @@ describe('NoteSessionController', () => {
           setScrollPosition: () => undefined,
           setReadOnly: () => undefined,
           setSearchHighlights: () => undefined,
+          setTagSuggestions: () => undefined,
           setTheme: () => undefined,
           scrollToPosition: () => undefined,
         };
@@ -545,6 +573,9 @@ function fakeEditor(): NoteSessionEditor & {
   setSearchHighlights: ReturnType<
     typeof vi.fn<(terms: readonly string[] | null) => void>
   >;
+  setTagSuggestions: ReturnType<
+    typeof vi.fn<(tags: readonly { name: string; count: number }[]) => void>
+  >;
   setTheme: ReturnType<typeof vi.fn<(theme: 'light' | 'dark') => void>>;
   scrollToPosition: ReturnType<typeof vi.fn<(offset: number) => void>>;
 } {
@@ -560,6 +591,8 @@ function fakeEditor(): NoteSessionEditor & {
     setScrollPosition: vi.fn<(position: number) => void>(),
     setReadOnly: vi.fn<(readOnly: boolean) => void>(),
     setSearchHighlights: vi.fn<(terms: readonly string[] | null) => void>(),
+    setTagSuggestions:
+      vi.fn<(tags: readonly { name: string; count: number }[]) => void>(),
     setTheme: vi.fn<(theme: 'light' | 'dark') => void>(),
     scrollToPosition: vi.fn<(offset: number) => void>(),
   };

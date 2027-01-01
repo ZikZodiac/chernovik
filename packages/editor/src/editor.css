@@ -344,6 +344,67 @@
   border-radius: var(--chernovik-radius-full);
 }
 
+.chernovik-editor .cm-chernovik-tag-hover {
+  box-shadow: 0 0 0 var(--chernovik-stroke-hairline)
+    var(--chernovik-accent-primary);
+}
+
+.chernovik-editor .cm-chernovik-tag-selected {
+  color: var(--chernovik-text-on-accent);
+  background: var(--chernovik-accent-solid);
+}
+
+.chernovik-editor[data-read-only='true'] .cm-chernovik-tag {
+  cursor: default;
+}
+
+.chernovik-editor .cm-tooltip-autocomplete.cm-chernovik-tag-completion {
+  color: var(--chernovik-text-primary);
+  background: var(--chernovik-bg-surface);
+  border: var(--chernovik-stroke-hairline) solid var(--chernovik-border-subtle);
+  border-radius: var(--chernovik-radius-md);
+  box-shadow: var(--chernovik-shadow-floating);
+  font-family:
+    var(--chernovik-type-body-small-font), var(--chernovik-font-fallback-sans);
+  font-size: var(--chernovik-type-body-small-size);
+}
+
+.chernovik-editor .cm-tooltip-autocomplete.cm-chernovik-tag-completion ul {
+  max-height: calc(var(--chernovik-space-12) * 4);
+  padding: var(--chernovik-space-1);
+}
+
+.chernovik-editor .cm-tooltip-autocomplete.cm-chernovik-tag-completion ul li {
+  display: flex;
+  align-items: center;
+  min-height: var(--chernovik-space-8);
+  padding-inline: var(--chernovik-space-2);
+  border-radius: var(--chernovik-radius-sm);
+  color: var(--chernovik-text-primary);
+}
+
+.chernovik-editor
+  .cm-tooltip-autocomplete.cm-chernovik-tag-completion
+  ul
+  li[aria-selected] {
+  color: var(--chernovik-text-primary);
+  background: var(--chernovik-accent-muted);
+}
+
+.chernovik-editor
+  .cm-tooltip-autocomplete.cm-chernovik-tag-completion
+  ul
+  li:hover {
+  background: var(--chernovik-card-hover);
+}
+
+.chernovik-editor
+  .cm-tooltip-autocomplete.cm-chernovik-tag-completion
+  .cm-completionDetail {
+  margin-inline-start: auto;
+  color: var(--chernovik-text-secondary);
+}
+
 .chernovik-editor .cm-chernovik-search-highlight {
   color: var(--chernovik-search-highlight-text);
   background: var(--chernovik-search-highlight-bg);

@@ -296,6 +296,9 @@ importers:
       '@chernovik/core':
         specifier: workspace:*
         version: link:../core
+      '@codemirror/autocomplete':
+        specifier: 6.20.4
+        version: 6.20.4
       '@codemirror/commands':
         specifier: 6.11.2
         version: 6.11.2

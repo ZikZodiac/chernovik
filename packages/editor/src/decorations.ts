@@ -158,9 +158,21 @@ export function createSemanticDecorations(view: EditorView): DecorationSet {
     tree,
     view.state.doc,
     visibleRanges,
-  ).map((range) =>
-    Decoration.mark({ class: range.className }).range(range.from, range.to),
-  );
+  ).map((range) => {
+    const selected =
+      range.kind === 'tag' &&
+      view.state.selection.ranges.some(
+        (selection) =>
+          !selection.empty &&
+          selection.from < range.to &&
+          selection.to > range.from,
+      );
+    return Decoration.mark({
+      class: selected
+        ? `${range.className} cm-chernovik-tag-selected`
+        : range.className,
+    }).range(range.from, range.to);
+  });
   return Decoration.set(marks, true);
 }
 
@@ -175,6 +187,7 @@ export const semanticDecorationPlugin = ViewPlugin.fromClass(
     update(update: ViewUpdate): void {
       if (
         update.docChanged ||
+        update.selectionSet ||
         update.viewportChanged ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
       ) {
