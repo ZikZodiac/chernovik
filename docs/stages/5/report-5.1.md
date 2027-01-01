@@ -24,8 +24,10 @@
 
 ## Изменённые файлы
 
-Базовая ветка: `origin/main` на `98d2286`. Итоговый `git diff --stat` и журнал
-коммитов будут добавлены после публикации изменений.
+Базовая ветка: `origin/main` на `98d2286`.
+`git log --oneline origin/main..HEAD` перед отдельным commit отчёта:
+`80b52eb feat(editor): add live Markdown preview`.
+`git diff --stat origin/main`: 20 files changed, 1 354 insertions(+), 35 deletions(-).
 
 Изменения сгруппированы: публичный API и плагины редактора; unit/jsdom и
 Playwright-тесты; benchmark; ADR, README, CHANGELOG и план; четыре PNG в
