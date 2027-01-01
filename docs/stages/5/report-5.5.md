@@ -45,8 +45,17 @@
 - `docs/adr/0027-note-title-metadata-reindex.md`, `docs/plan.md`,
   `CHANGELOG.md`, этот отчёт и два снимка в `docs/stages/5/screens/`.
 
-История ветки и `git diff --stat origin/main` будут записаны после фиксации
-изменений.
+История ветки на коммите реализации:
+
+```text
+2bda9c2 feat(core): derive note titles from first projected line
+```
+
+`git diff --stat origin/main` на этом коммите:
+
+```text
+126 files changed, 1261 insertions(+), 198 deletions(-)
+```
 
 ## Как проверить
 
@@ -125,7 +134,7 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 ## Скриншоты
 
-| Тема | Реальное Desktop-окно |
-| --- | --- |
+| Тема    | Реальное Desktop-окно                                                  |
+| ------- | ---------------------------------------------------------------------- |
 | Светлая | ![Заголовок заметки, светлая тема](./screens/5.5-note-title-light.png) |
-| Тёмная | ![Заголовок заметки, тёмная тема](./screens/5.5-note-title-dark.png) |
+| Тёмная  | ![Заголовок заметки, тёмная тема](./screens/5.5-note-title-dark.png)   |
