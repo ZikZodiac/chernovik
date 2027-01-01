@@ -7,6 +7,8 @@ interface PlaygroundApi {
   editor: EditorHandle;
   getText(): string;
   getDecorationCounts(): { tags: number; wikiLinks: number };
+  getActivatedTag(): string | null;
+  setTagSuggestions(tags: readonly { name: string; count: number }[]): void;
   setText(value: string, anchor?: number, head?: number): void;
   appendRemoteText(value: string): void;
 }

@@ -63,4 +63,19 @@ describe('editor read-only state', () => {
     ).toHaveLength(0);
     parent.remove();
   });
+
+  it('keeps tag chips as selectable source text on the cursor line', () => {
+    const parent = document.createElement('div');
+    document.body.append(parent);
+    doc = new Y.Doc();
+    const ytext = doc.getText('content');
+    ytext.insert(0, '#тег');
+    editor = createEditor(parent, { ytext, theme: 'light' });
+
+    expect(parent.querySelector('.cm-chernovik-tag')?.textContent).toBe('#тег');
+    editor.setSelection(0, ytext.length);
+    expect(parent.querySelector('.cm-chernovik-tag-selected')).not.toBeNull();
+    expect(ytext.toString()).toBe('#тег');
+    parent.remove();
+  });
 });

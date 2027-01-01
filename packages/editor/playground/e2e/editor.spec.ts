@@ -1323,6 +1323,185 @@ test('benchmarks typing in a 20,000-character document', async ({
   });
 });
 
+test('benchmarks tag completion with 200 tags in 130k text and 5k suggestions', async ({
+  page,
+}, testInfo) => {
+  const rows = Array.from({ length: 1_287 }, (_, index) => {
+    const tag =
+      index >= 500 && index < 700 ? `#tag${index - 500} ` : `item ${index} `;
+    return tag.padEnd(index === 1_286 ? 114 : 100, 'x');
+  });
+  rows[1_286] = rows[1_286]!.slice(0, -1) + ' ';
+  const text = rows.join('\n');
+  await setNote(page, text, text.length);
+  await expect.poll(() => getText(page)).toHaveLength(130_000);
+  expect(text.match(/#tag\d+/gu)).toHaveLength(200);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  const visibleTagCount = await page.locator('.cm-chernovik-tag').count();
+  await page.locator('#editor .cm-content').focus();
+
+  const typingSamples: number[] = [];
+  for (let index = 0; index < 100; index += 1) {
+    const start = performance.now();
+    await page.keyboard.insertText('x');
+    typingSamples.push(performance.now() - start);
+  }
+
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions(
+      Array.from({ length: 5_000 }, (_, index) => ({
+        name: `performance-tag-${String(index).padStart(4, '0')}`,
+        count: 5_000 - index,
+      })),
+    ),
+  );
+  await setNote(page, text, text.length);
+  const popup = page.getByRole('listbox');
+  const completionSamples: number[] = [];
+  const suggestionUpdateSamples: number[] = [];
+  for (let index = 0; index < 20; index += 1) {
+    await page.evaluate(() =>
+      window.editorPlayground.editor.setSelection(
+        window.editorPlayground.text.length,
+      ),
+    );
+    await page.locator('#editor .cm-content').focus();
+    await page.evaluate(() => {
+      performance.clearMarks('tag-completion-start');
+      performance.clearMarks('tag-completion-ready');
+      performance.clearMeasures('tag-completion');
+      const content = document.querySelector('#editor .cm-content');
+      if (!content) {
+        throw new Error('Editor content is missing.');
+      }
+      content.addEventListener(
+        'beforeinput',
+        (event) => {
+          if (event.data?.includes('#')) {
+            performance.mark('tag-completion-start');
+          }
+        },
+        { once: true },
+      );
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('.cm-tooltip-autocomplete li')) {
+          performance.mark('tag-completion-ready');
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.keyboard.insertText('#perf');
+    await expect(popup).toBeVisible();
+    completionSamples.push(
+      await page.evaluate(() => {
+        performance.measure(
+          'tag-completion',
+          'tag-completion-start',
+          'tag-completion-ready',
+        );
+        return (
+          performance.getEntriesByName('tag-completion').at(-1)?.duration ?? 0
+        );
+      }),
+    );
+    await expect(popup.locator('li')).toHaveCount(8);
+
+    await page.evaluate((version) => {
+      const suggestions = Array.from({ length: 5_000 }, (_, item) => ({
+        name: `performance-tag-${String(item).padStart(4, '0')}`,
+        count: 6_000 + version * 5_000 - item,
+      }));
+      const currentDetail = document.querySelector(
+        '.cm-tooltip-autocomplete .cm-completionDetail',
+      );
+      if (!currentDetail) {
+        throw new Error('Tag completion details are missing.');
+      }
+      const previousText = currentDetail.textContent;
+      performance.clearMarks('tag-update-start');
+      performance.clearMarks('tag-update-ready');
+      performance.clearMeasures('tag-suggestion-update');
+      performance.mark('tag-update-start');
+      const observer = new MutationObserver(() => {
+        const detail = document.querySelector(
+          '.cm-tooltip-autocomplete .cm-completionDetail',
+        );
+        if (detail && detail.textContent !== previousText) {
+          performance.mark('tag-update-ready');
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.editorPlayground.setTagSuggestions(suggestions);
+    }, index);
+    await expect(popup.locator('.cm-completionDetail').first()).toHaveText(
+      String(6_000 + index * 5_000),
+    );
+    suggestionUpdateSamples.push(
+      await page.evaluate(() => {
+        performance.measure(
+          'tag-suggestion-update',
+          'tag-update-start',
+          'tag-update-ready',
+        );
+        return (
+          performance.getEntriesByName('tag-suggestion-update').at(-1)
+            ?.duration ?? 0
+        );
+      }),
+    );
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const { editor, text } = window.editorPlayground;
+      const from = text.length - '#perf'.length;
+      text.delete(from, '#perf'.length);
+      editor.setSelection(from);
+    });
+  }
+
+  const metrics = {
+    characters: 130_000,
+    documentTagCount: 200,
+    visibleTagCount,
+    suggestionCount: 5_000,
+    iterations: completionSamples.length,
+    inputP95Ms: percentile95(typingSamples),
+    completionOpenP95Ms: percentile95(completionSamples),
+    completionUpdateP95Ms: percentile95(suggestionUpdateSamples),
+  };
+  console.log(`Tag completion metrics: ${JSON.stringify(metrics)}`);
+  await testInfo.attach('tag-completion-benchmark.json', {
+    body: JSON.stringify(metrics, null, 2),
+    contentType: 'application/json',
+  });
+  if (metrics.inputP95Ms > 20) {
+    console.warn(`Typing P95 exceeds the 20 ms target: ${metrics.inputP95Ms}`);
+  }
+  if (metrics.completionOpenP95Ms > 50) {
+    console.warn(
+      `Completion-open P95 exceeds the 50 ms target: ${metrics.completionOpenP95Ms}`,
+    );
+  }
+  if (metrics.completionUpdateP95Ms > 50) {
+    console.warn(
+      `Suggestion-update P95 exceeds the 50 ms target: ${metrics.completionUpdateP95Ms}`,
+    );
+  }
+  expect(metrics.inputP95Ms).toBeLessThanOrEqual(40);
+  expect(metrics.completionOpenP95Ms).toBeLessThanOrEqual(100);
+  expect(metrics.completionUpdateP95Ms).toBeLessThanOrEqual(100);
+  await page.evaluate(() =>
+    window.editorPlayground.editor.scrollToPosition(50_000),
+  );
+  await expect(page.locator('.cm-chernovik-tag').first()).toBeVisible();
+});
+
 test('benchmarks list editing on a 130,000-character document', async ({
   page,
 }, testInfo) => {
@@ -1506,6 +1685,177 @@ test('switches token themes and runs with nonce CSP without external requests', 
   );
   expect(externalRequests).toEqual([]);
   expect(requests.length).toBeGreaterThan(0);
+});
+
+test('completes tags from typing and paste, supports keyboard acceptance and undo', async ({
+  page,
+}) => {
+  await setNote(page, '');
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([
+      { name: 'Проекты', count: 4 },
+      { name: 'работа/проекты', count: 12 },
+      { name: 'профиль', count: 2 },
+    ]),
+  );
+  await page.locator('#editor .cm-content').click();
+  await page.keyboard.insertText('#пр');
+
+  const popup = page.getByRole('listbox');
+  await expect(popup).toBeVisible();
+  await expect(popup.locator('li')).toHaveCount(3);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('#Проекты');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => getText(page)).toBe('#пр');
+
+  await setNote(page, '');
+  await page.locator('#editor .cm-content').click();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('#про'));
+  await page.keyboard.press('Control+v');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.locator('.cm-tooltip-autocomplete li').first().click();
+  await expect.poll(() => getText(page)).toBe('#работа/проекты');
+});
+
+test('preserves tag Markdown in clipboard and places the caret after completion', async ({
+  page,
+}) => {
+  await setNote(page, '#ta', 3);
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([{ name: 'tag', count: 1 }]),
+  );
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.insertText('g');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('#tag');
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.editorPlayground.editor.getSelection()),
+    )
+    .toEqual({ anchor: 4, head: 4 });
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => window.editorPlayground.editor.setSelection(0, 4));
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Control+c');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('#tag');
+});
+
+test('replaces stale suggestions and supports Tab, Escape, and closed-popup Enter', async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([
+      { name: 'tag-old', count: 2 },
+      { name: 'tag-old-child', count: 1 },
+    ]),
+  );
+  await page.locator('#editor .cm-content').click();
+  await page.keyboard.insertText('#tag');
+  const popup = page.getByRole('listbox');
+  await expect(popup).toBeVisible();
+  await expect(popup.locator('li')).toContainText(['tag-old', 'tag-old-child']);
+
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([{ name: 'tag-new', count: 3 }]),
+  );
+  await expect(popup.locator('.cm-completionLabel')).toHaveText(['tag-new']);
+  await page.keyboard.press('Escape');
+  await expect(popup).toHaveCount(0);
+
+  await page.keyboard.insertText('-');
+  await expect(popup).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.insertText('n');
+  await expect(popup).toBeVisible();
+  await setNote(page, '');
+  await page.keyboard.insertText('#ta');
+  await expect(popup).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => getText(page)).toBe('#tag-new');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('#tag-new\n');
+});
+
+test('completes parent tags into their child suggestions and closes on outside click', async ({
+  page,
+}) => {
+  await setNote(page, '');
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([
+      { name: 'parent', count: 2 },
+      { name: 'parent/child', count: 1 },
+    ]),
+  );
+  await page.locator('#editor .cm-content').click();
+  await page.keyboard.insertText('#par');
+  const popup = page.getByRole('listbox');
+  await expect(popup).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('#parent/');
+  await expect(popup.locator('li')).toHaveText(['parent/child1']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('#parent/child');
+
+  await setNote(page, '');
+  await page.keyboard.insertText('#par');
+  await expect(popup).toBeVisible();
+  await page.locator('#theme-toggle').click();
+  await expect(popup).toHaveCount(0);
+});
+
+test('does not open tag completion in headings, code, URLs, read-only, or IME', async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    window.editorPlayground.setTagSuggestions([{ name: 'тег', count: 1 }]),
+  );
+  for (const text of ['# Заголовок #те', '`#те`', 'https://example.test/#те']) {
+    await setNote(page, text, text.length);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  }
+
+  await setNote(page, '');
+  await page.evaluate(() => window.editorPlayground.editor.setReadOnly(true));
+  await page.locator('#editor .cm-content').click();
+  await page.keyboard.insertText('#т');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await page.evaluate(() => window.editorPlayground.editor.setReadOnly(false));
+
+  await setNote(page, '');
+  await page.locator('#editor .cm-content').click();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.imeSetComposition', {
+    text: '#т',
+    selectionStart: 2,
+    selectionEnd: 2,
+  });
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await client.send('Input.insertText', { text: '#т' });
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await client.detach();
+});
+
+test('activates a tag only on modifier-click and keeps ordinary click editable', async ({
+  page,
+}) => {
+  await setNote(page, '#работа/проекты');
+  const chip = page.locator('.cm-chernovik-tag');
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect
+    .poll(() => page.evaluate(() => window.editorPlayground.getActivatedTag()))
+    .toBeNull();
+  await chip.click({ modifiers: ['Control'] });
+  await expect
+    .poll(() => page.evaluate(() => window.editorPlayground.getActivatedTag()))
+    .toBe('работа/проекты');
 });
 
 async function setNote(

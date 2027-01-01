@@ -28,6 +28,10 @@ const electronBinary = resolve(
       : 'electron',
 );
 const screenshotDirectory = resolve(appRoot, '../../docs/stages/4/screens');
+const editorScreenshotDirectory = resolve(
+  appRoot,
+  '../../docs/stages/5/screens',
+);
 
 let app: ElectronApplication | undefined;
 let profile: string | undefined;
@@ -110,6 +114,128 @@ test('deletes a tag without deleting its note or leaving its marker', async () =
   );
   expect(notes).toMatchObject({ ok: true, data: { notes: [{ id: noteId }] } });
 });
+
+test('completes, saves, activates, and removes a tag using the loaded navigation tree', async () => {
+  const page = await launch();
+  await seedNote(page, '# Tag seed\n\n#новое');
+  const noteId = await seedNote(page, '');
+  await refresh(page);
+  await openNote(page, noteId);
+
+  await page.locator('.cm-content').click();
+  await page.keyboard.insertText('#нов');
+  const popup = page.getByRole('listbox', { name: 'Completions' });
+  await expect(popup).toBeVisible();
+  await expect(popup.locator('li')).toContainText(['новое']);
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => page.locator('.cm-content').innerText())
+    .toContain('#новое');
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const response = await window.chernovik.getTagTree();
+        return response.ok
+          ? (response.data.find((node) => node.key === 'новое')?.count ?? 0)
+          : null;
+      }),
+    )
+    .toBe(2);
+  await expect(tagRow(page, 'новое').locator('.navigation-count')).toHaveText(
+    '2',
+  );
+
+  await page.locator('.cm-chernovik-tag').click({ modifiers: ['Control'] });
+  await expect(tagRow(page, 'новое')).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.locator(`.note-list-option[data-note-id="${noteId}"]`),
+  ).toBeVisible();
+
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const response = await window.chernovik.getTagTree();
+        return response.ok
+          ? (response.data.find((node) => node.key === 'новое')?.count ?? 0)
+          : null;
+      }),
+    )
+    .toBe(1);
+});
+
+test('captures tag chips, suggestions, modifier hover, and selection in light theme', async () => {
+  await captureTagEditorScreenshots('light', 'Светлая');
+});
+
+test('captures tag chips, suggestions, modifier hover, and selection in dark theme', async () => {
+  await captureTagEditorScreenshots('dark', 'Тёмная');
+});
+
+async function captureTagEditorScreenshots(
+  theme: 'light' | 'dark',
+  label: 'Светлая' | 'Тёмная',
+): Promise<void> {
+  const page = await launch();
+  const markdown = '# Tags in the editor\n\n#latin #кириллица #parent/child';
+  const noteId = await seedNote(page, markdown);
+  await seedNote(page, '# Tag source\n\n#проекты/дизайн #parent/child');
+  await refresh(page);
+  await openNote(page, noteId);
+  mkdirSync(editorScreenshotDirectory, { recursive: true });
+
+  await setTheme(page, label);
+  await page.locator('.cm-content').click();
+  await page.screenshot({
+    path: join(editorScreenshotDirectory, `5.3-tags-${theme}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('#про');
+  await expect(
+    page.getByRole('listbox', { name: 'Completions' }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(editorScreenshotDirectory, `5.3-popup-${theme}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+
+  const chip = page.locator('.cm-chernovik-tag').first();
+  const bounds = await chip.boundingBox();
+  if (!bounds) {
+    throw new Error('The tag chip has no visible bounds.');
+  }
+  await page.keyboard.down('Control');
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await expect(chip).toHaveClass(/cm-chernovik-tag-hover/u);
+  await page.screenshot({
+    path: join(editorScreenshotDirectory, `5.3-hover-control-${theme}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.keyboard.up('Control');
+
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+a');
+  await expect(
+    page.locator('.cm-chernovik-tag-selected').first(),
+  ).toBeVisible();
+  await page.screenshot({
+    path: join(editorScreenshotDirectory, `5.3-selected-${theme}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  });
+}
 
 test('moves a tag with descendants by drag and by the move dialog', async () => {
   const page = await launch();

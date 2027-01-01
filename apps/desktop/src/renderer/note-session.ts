@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import type { TagSuggestion } from '@chernovik/editor';
 import {
   findFirstSearchMatchRange,
   NOTE_CONTENT_TYPE,
@@ -24,6 +25,7 @@ export interface NoteSessionEditor {
   setScrollPosition(position: number): void;
   setReadOnly(readOnly: boolean): void;
   setSearchHighlights(terms: readonly string[] | null): void;
+  setTagSuggestions(tags: readonly TagSuggestion[]): void;
   setTheme(theme: EffectiveTheme): void;
   scrollToPosition(offset: number): void;
 }
@@ -161,6 +163,10 @@ export class NoteSession {
 
   setSearchHighlights(terms: readonly string[] | null): void {
     this.editor.setSearchHighlights(terms);
+  }
+
+  setTagSuggestions(tags: readonly TagSuggestion[]): void {
+    this.editor.setTagSuggestions(tags);
   }
 
   scrollToFirstSearchMatch(terms: readonly string[]): void {
@@ -527,6 +533,7 @@ interface PendingFocusRequest {
 export class NoteSessionController {
   private readonly options: NoteSessionControllerOptions;
   private session: NoteSession | null = null;
+  private tagSuggestions: readonly TagSuggestion[] = [];
   private transition: Promise<void> = Promise.resolve();
   private requestId = 0;
   private focusRequestVersion = 0;
@@ -616,6 +623,7 @@ export class NoteSessionController {
         onSaved: this.options.onSaved,
         onStateChange: (snapshot) => this.options.onStateChange?.(snapshot),
       });
+      session.setTagSuggestions(this.tagSuggestions);
       this.session = session;
       this.options.onSessionChange(id);
       this.options.onStateChange?.(session.snapshot);
@@ -706,6 +714,11 @@ export class NoteSessionController {
 
   setSearchHighlights(terms: readonly string[] | null): void {
     this.session?.setSearchHighlights(terms);
+  }
+
+  setTagSuggestions(tags: readonly TagSuggestion[]): void {
+    this.tagSuggestions = tags.map(({ name, count }) => ({ name, count }));
+    this.session?.setTagSuggestions(this.tagSuggestions);
   }
 
   scrollToFirstSearchMatch(terms: readonly string[]): void {

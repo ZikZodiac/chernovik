@@ -33,6 +33,8 @@ export interface PositionRange {
   empty: boolean;
 }
 
+type TitleRange = { from: number; to: number } | null;
+
 const refreshLivePreview = StateEffect.define<void>();
 const MARK_CLASS = 'cm-chernovik-mark-visible';
 
@@ -40,11 +42,16 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     atomicRanges: DecorationSet;
+    titleRange: TitleRange;
     composing = false;
     destroyed = false;
 
     constructor(readonly view: EditorView) {
-      const result = createLivePreviewDecorations(view);
+      this.titleRange = findTitleRange(
+        view.state.doc.toString(),
+        syntaxTree(view.state),
+      );
+      const result = createLivePreviewDecorations(view, this.titleRange);
       this.decorations = result.decorations;
       this.atomicRanges = result.atomicRanges;
     }
@@ -52,6 +59,12 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
     update(update: ViewUpdate): void {
       if (this.composing || update.view.composing) {
         return;
+      }
+      if (update.docChanged && changesTouchTitle(update, this.titleRange)) {
+        this.titleRange = findTitleRange(
+          update.state.doc.toString(),
+          syntaxTree(update.state),
+        );
       }
       if (
         update.docChanged ||
@@ -84,7 +97,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
     }
 
     refresh(): void {
-      const result = createLivePreviewDecorations(this.view);
+      const result = createLivePreviewDecorations(this.view, this.titleRange);
       this.decorations = result.decorations;
       this.atomicRanges = result.atomicRanges;
     }
@@ -95,6 +108,22 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
 export const livePreviewAtomicRanges = EditorView.atomicRanges.of(
   (view) => view.plugin(livePreviewPlugin)?.atomicRanges ?? Decoration.none,
 );
+
+function changesTouchTitle(
+  update: ViewUpdate,
+  titleRange: TitleRange,
+): boolean {
+  if (titleRange === null) {
+    return update.docChanged;
+  }
+  let touchesTitle = false;
+  update.changes.iterChangedRanges((fromA) => {
+    if (fromA <= titleRange.to) {
+      touchesTitle = true;
+    }
+  });
+  return touchesTitle;
+}
 
 export const livePreviewCompositionHandlers = EditorView.domEventHandlers({
   compositionstart: (_event, view) => {
@@ -153,7 +182,10 @@ export function collectLivePreviewRanges(
   );
 }
 
-function createLivePreviewDecorations(view: EditorView): {
+function createLivePreviewDecorations(
+  view: EditorView,
+  titleRange: TitleRange,
+): {
   decorations: DecorationSet;
   atomicRanges: DecorationSet;
 } {
@@ -179,6 +211,7 @@ function createLivePreviewDecorations(view: EditorView): {
     ranges,
     selections,
     view.state.facet(EditorState.readOnly),
+    titleRange,
   );
   const decorations = previewRanges.flatMap((range) => {
     if (range.kind === 'line') {
@@ -222,6 +255,7 @@ function collectRanges(
   regions: readonly { from: number; to: number }[],
   selections: readonly PositionRange[],
   readOnly: boolean,
+  titleRange: TitleRange = findTitleRange(source.slice(0, source.length), tree),
 ): LivePreviewRange[] {
   const nodes = collectNodes(tree, regions);
   const activeLines = getActiveLines(source, selections, readOnly);
@@ -237,7 +271,6 @@ function collectRanges(
       ranges.push(range);
     }
   };
-  const titleRange = findTitleRange(source.slice(0, source.length), tree);
   if (titleRange !== null) {
     const titleLine = source.lineAt(titleRange.from);
     if (

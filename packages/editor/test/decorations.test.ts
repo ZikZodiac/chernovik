@@ -88,6 +88,30 @@ describe('editor semantic decorations', () => {
     );
   });
 
+  it('styles valid tag chips but excludes code, URLs, headings, and tags without a letter', () => {
+    const text = [
+      '#latin #кириллица #тег2 #under_score #under-score #parent/child',
+      '`#inline` https://example.test/#url',
+      '',
+      '```md',
+      '#fenced',
+      '```',
+      '# Заголовок #1',
+    ].join('\n');
+    const tags = collectEditorDecorationRanges(text)
+      .filter((range) => range.kind === 'tag')
+      .map((range) => range.value);
+
+    expect(tags).toEqual([
+      '#latin',
+      '#кириллица',
+      '#тег2',
+      '#under_score',
+      '#under-score',
+      '#parent/child',
+    ]);
+  });
+
   it('limits checked task strikethrough to the checkbox line', () => {
     const text = '- [x] checked task\nplain continuation';
     const ranges = collectEditorDecorationRanges(text).filter(
