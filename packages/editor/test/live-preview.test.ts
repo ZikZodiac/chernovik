@@ -17,6 +17,29 @@ const markdownFiles = readdirSync(corpusDirectory)
   .sort();
 
 describe('live preview ranges', () => {
+  it('marks the first non-empty projected line as the note title', () => {
+    const text = '---\n\nПлоский **заголовок**\n# Поздний H1';
+    const titleStart = text.indexOf('Плоский');
+    const ranges = collectLivePreviewRanges(
+      text,
+      [{ from: 0, to: text.length }],
+      [],
+    );
+
+    expect(
+      ranges.find(
+        (range) =>
+          range.kind === 'line' &&
+          range.className === 'cm-chernovik-title-line',
+      ),
+    ).toEqual({
+      kind: 'line',
+      className: 'cm-chernovik-title-line',
+      from: titleStart,
+      to: titleStart,
+    });
+  });
+
   it('hides Markdown markers outside the cursor line', () => {
     const text = [
       '# Heading',

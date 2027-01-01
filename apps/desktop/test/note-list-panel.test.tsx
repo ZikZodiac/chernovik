@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -470,6 +471,47 @@ describe('NoteListPanel', () => {
     expect(screen.getByText('Список ещё уточняется').isConnected).toBe(true);
   });
 
+  it('hides stale titles and delays the reindex notice for 500 ms', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPanel([makeNote(0)], 'all', { titleMetadataPending: true });
+
+      expect(screen.queryByRole('option')).toBeNull();
+      expect(screen.queryByText('Обновляем названия заметок…')).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(499);
+      });
+      expect(screen.queryByText('Обновляем названия заметок…')).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(
+        screen.getByText('Обновляем названия заметок…').getAttribute('role'),
+      ).toBe('status');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a user-visible error when title reindex stops', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPanel([makeNote(0)], 'all', {
+        titleMetadataPending: true,
+        titleMetadataFailed: true,
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Не удалось обновить названия заметок. Перезапустите приложение, чтобы повторить.',
+      );
+      expect(screen.queryByRole('option')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not sort the trash and disables its sorting menu', () => {
     renderPanel([makeNote(0)], 'trash');
 
@@ -485,6 +527,8 @@ function renderPanel(
   view: NavigationView = 'all',
   overrides: {
     derivedMetadataPending?: boolean;
+    titleMetadataPending?: boolean;
+    titleMetadataFailed?: boolean;
     loadMore?: () => Promise<void>;
     nextCursor?: NoteListDataSource['nextCursor'];
     searchActive?: boolean;
@@ -542,6 +586,8 @@ function renderPanel(
     },
     dataSource,
     derivedMetadataPending: overrides.derivedMetadataPending ?? false,
+    titleMetadataPending: overrides.titleMetadataPending ?? false,
+    titleMetadataFailed: overrides.titleMetadataFailed ?? false,
     onAction,
     onRefresh,
     onNewNote: vi.fn(),

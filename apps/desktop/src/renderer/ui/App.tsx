@@ -117,6 +117,18 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
     navigationState.navigation.selected,
     showToast,
   );
+  useEffect(() => {
+    if (
+      !navigationState.titleMetadataPending &&
+      noteListState.titleMetadataPending
+    ) {
+      void noteListState.refreshList();
+    }
+  }, [
+    navigationState.titleMetadataPending,
+    noteListState.refreshList,
+    noteListState.titleMetadataPending,
+  ]);
   const searchState = useNoteSearchState(
     navigationState.navigation.selected,
     searchOpen,
@@ -884,6 +896,11 @@ function AppShell({ flushHandlerRef }: { flushHandlerRef: FlushHandlerRef }) {
             counts={navigationState.counts}
             dataSource={noteListState.dataSource}
             derivedMetadataPending={navigationState.derivedMetadataPending}
+            titleMetadataPending={
+              navigationState.titleMetadataPending ||
+              noteListState.titleMetadataPending
+            }
+            titleMetadataFailed={navigationState.titleMetadataFailed}
             onAction={performNoteAction}
             onAddTag={(noteId) => setTagDialog({ type: 'assign', noteId })}
             onRefresh={refreshWorkspace}

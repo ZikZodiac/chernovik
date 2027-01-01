@@ -64,6 +64,7 @@ type NoteListStyle = CSSProperties & {
 };
 const rowOverscan = 10;
 const pageDownRows = 5;
+const titleMetadataStatusDelay = 500;
 
 interface NoteListPanelProps {
   view: NavigationView;
@@ -73,6 +74,8 @@ interface NoteListPanelProps {
   onSortChange: (sort: NoteSortOrder) => void;
   dataSource: NoteListDataSource;
   derivedMetadataPending: boolean;
+  titleMetadataPending: boolean;
+  titleMetadataFailed: boolean;
   selectedNoteId: string | null;
   onSelectNote: (id: string) => void;
   onOpenNote: (id: string) => void;
@@ -110,6 +113,8 @@ export function NoteListPanel({
   onSortChange,
   dataSource,
   derivedMetadataPending,
+  titleMetadataPending,
+  titleMetadataFailed,
   selectedNoteId,
   onSelectNote,
   onOpenNote,
@@ -147,9 +152,24 @@ export function NoteListPanel({
   const [restoreSearchFocus, setRestoreSearchFocus] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const items: readonly NoteListItem[] = searchActive
+  const [titleMetadataStatusVisible, setTitleMetadataStatusVisible] =
+    useState(false);
+  const sourceItems: readonly NoteListItem[] = searchActive
     ? searchResults
     : dataSource.notes;
+  const items = titleMetadataPending ? [] : sourceItems;
+
+  useEffect(() => {
+    if (!titleMetadataPending) {
+      setTitleMetadataStatusVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setTitleMetadataStatusVisible(true),
+      titleMetadataStatusDelay,
+    );
+    return () => window.clearTimeout(timer);
+  }, [titleMetadataPending]);
 
   const range = useMemo(
     () =>
@@ -516,6 +536,7 @@ export function NoteListPanel({
   const count = getNoteListCount(view, counts, tagTree);
   const emptyLibrary =
     view === 'all' &&
+    !titleMetadataPending &&
     !searchActive &&
     !dataSource.loading &&
     !dataSource.error &&
@@ -664,7 +685,21 @@ export function NoteListPanel({
       <p className="visually-hidden" id="note-list-shortcut-hint">
         {strings.noteListShortcutHint}
       </p>
-      {searchActive ? (
+      {titleMetadataPending ? (
+        titleMetadataStatusVisible ? (
+          <p
+            aria-live="polite"
+            className={
+              titleMetadataFailed ? 'note-list-error' : 'note-list-status'
+            }
+            role={titleMetadataFailed ? 'alert' : 'status'}
+          >
+            {titleMetadataFailed
+              ? strings.noteTitleMetadataError
+              : strings.noteTitleMetadataUpdating}
+          </p>
+        ) : null
+      ) : searchActive ? (
         <p aria-live="polite" className="note-list-search-count" role="status">
           {searchLoading
             ? strings.searchLoading
@@ -676,7 +711,7 @@ export function NoteListPanel({
           {strings.searchError}
         </p>
       ) : null}
-      {searchActive && searchLoading ? (
+      {titleMetadataPending ? null : searchActive && searchLoading ? (
         <p aria-live="polite" className="note-list-status" role="status">
           {strings.searchLoading}
         </p>

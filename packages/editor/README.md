@@ -33,10 +33,14 @@ const editor = ChernovikEditor.createEditor(container, {
 ```
 
 `EditorOptions` принимает `ytext`, тему, `onChange`, `onSelectionChange`,
-`readOnly`, `livePreview`, `lang` и `cspNonce`. По умолчанию язык — `ru`, а
-`livePreview` включён. `setLivePreview(false)` показывает исходные Markdown
-маркеры; `setLivePreview(true)` возвращает форматированный вид. Текст из
-событий изменения не передаётся: `ChangeEvent` содержит только `docChanged`.
+`readOnly`, `livePreview`, `lang`, `titlePlaceholder` и `cspNonce`. По умолчанию
+язык — `ru`, а `livePreview` включён. Первая непустая строка плоской
+Markdown-проекции форматируется как заголовок заметки; `titlePlaceholder`
+задаёт подсказку для пустого документа. Enter, Backspace и ввод остаются
+обычными операциями над исходным Markdown. `setLivePreview(false)` показывает
+исходные Markdown-маркеры; `setLivePreview(true)` возвращает форматированный
+вид. Текст из событий изменения не передаётся: `ChangeEvent` содержит только
+`docChanged`.
 `setSelection`, `getSelection` и `scrollToPosition` используют UTF-16 offsets,
 как и `Y.Text` и API ядра.
 

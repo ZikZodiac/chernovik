@@ -85,6 +85,17 @@ describe('useNoteListState', () => {
     expect(screen.getByTestId('titles').textContent).toBe('trash');
   });
 
+  it('retains the title reindex status returned with the first page', async () => {
+    const pendingPage = okPage([makeNote(0)]);
+    pendingPage.data.titleMetadataPending = true;
+    installApi({ listNotes: vi.fn().mockResolvedValue(pendingPage) });
+
+    render(<Probe />);
+    await waitFor(() => {
+      expect(screen.getByTestId('title-pending').textContent).toBe('true');
+    });
+  });
+
   it('keeps the previous rows on IPC failure and retries the new view from page one', async () => {
     const listNotes = vi
       .fn()
@@ -161,6 +172,9 @@ function Probe({ view = 'all' }: { view?: 'all' | 'trash' }) {
         {String(state.dataSource.nextCursor !== undefined)}
       </output>
       <output data-testid="error">{String(state.dataSource.error)}</output>
+      <output data-testid="title-pending">
+        {String(state.titleMetadataPending)}
+      </output>
       {state.dataSource.error ? (
         <span>Не удалось загрузить список заметок.</span>
       ) : null}
@@ -238,6 +252,7 @@ function okPage(
       notes,
       ...(nextCursor === undefined ? {} : { nextCursor }),
       derivedMetadataPending: false,
+      titleMetadataPending: false,
     },
   };
 }

@@ -88,6 +88,24 @@
   line-height: var(--chernovik-type-h5-6-line-height);
 }
 
+.chernovik-editor .cm-chernovik-title-line {
+  margin-block-end: var(--chernovik-editor-heading-after);
+  font-family:
+    var(--chernovik-type-h1-font), var(--chernovik-font-fallback-sans);
+  font-size: var(--chernovik-type-h1-size);
+  font-weight: var(--chernovik-type-h1-weight);
+  line-height: var(--chernovik-type-h1-line-height);
+}
+
+.chernovik-editor .cm-placeholder {
+  color: var(--chernovik-text-secondary);
+  font-family:
+    var(--chernovik-type-h1-font), var(--chernovik-font-fallback-sans);
+  font-size: var(--chernovik-type-h1-size);
+  font-weight: var(--chernovik-type-h1-weight);
+  line-height: var(--chernovik-type-h1-line-height);
+}
+
 .chernovik-editor .cm-chernovik-heading-marker {
   position: relative;
   display: inline-block;

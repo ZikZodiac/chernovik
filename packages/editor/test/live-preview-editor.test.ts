@@ -18,6 +18,55 @@ const markdownFiles = readdirSync(corpusDirectory)
   .sort();
 
 describe('live preview editor API', () => {
+  it('styles the first projected line and restores the title placeholder when emptied', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const doc = new Y.Doc();
+    const ytext = doc.getText('content');
+    const editor = createEditor(host, {
+      ytext,
+      theme: 'light',
+      titlePlaceholder: 'Название заметки',
+    });
+
+    try {
+      expect(host.querySelector('.cm-placeholder')?.textContent).toBe(
+        'Название заметки',
+      );
+      const cmEditor = host.querySelector('.cm-editor');
+      if (cmEditor === null) {
+        throw new Error('CodeMirror editor was not mounted.');
+      }
+      const view = EditorView.findFromDOM(cmEditor);
+      if (view === null) {
+        throw new Error('CodeMirror view was not found.');
+      }
+
+      view.dispatch({ changes: { from: 0, insert: 'Первое название' } });
+      expect(ytext.toString()).toBe('Первое название');
+      expect(host.querySelector('.cm-placeholder')).toBeNull();
+      expect(
+        host.querySelector('.cm-line.cm-chernovik-title-line'),
+      ).not.toBeNull();
+
+      view.dispatch({
+        changes: { from: ytext.length, insert: '\nТекст заметки' },
+      });
+      expect(ytext.toString()).toBe('Первое название\nТекст заметки');
+      view.dispatch({
+        changes: { from: 0, to: 'Первое название'.length, insert: '' },
+      });
+      expect(ytext.toString()).toBe('\nТекст заметки');
+      expect(
+        host.querySelector('.cm-line.cm-chernovik-title-line')?.textContent,
+      ).toBe('Текст заметки');
+    } finally {
+      editor.destroy();
+      doc.destroy();
+      host.remove();
+    }
+  });
+
   it('opens every Markdown corpus file without changing its source or rendered text', () => {
     expect(markdownFiles.length).toBeGreaterThan(0);
     for (const fileName of markdownFiles) {

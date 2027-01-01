@@ -192,6 +192,24 @@ describe('NoteStore wiki links', () => {
     ).toEqual({ affectedNoteIds: [] });
   });
 
+  it('propagates title changes when the first line has no heading marker', () => {
+    const { store } = createStore();
+    const target = store.createNote('Старое имя\nСодержимое');
+    const source = store.createNote('Ссылка: [[Старое имя]]');
+    replaceNoteText(store, target, 'Новое имя\nСодержимое');
+
+    expect(store.getNote(target)?.title).toBe('Новое имя');
+    expect(
+      store.propagateTitleChange({
+        noteId: target,
+        oldTitle: 'Старое имя',
+        newTitle: 'Новое имя',
+      }),
+    ).toEqual({ affectedNoteIds: [source] });
+    expect(getText(store.loadDoc(source))).toBe('Ссылка: [[Новое имя]]');
+    expect(getText(store.loadDoc(target))).toBe('Новое имя\nСодержимое');
+  });
+
   it('does not rewrite wiki links inside code or protected Markdown nodes', () => {
     const { store } = createStore();
     const target = store.createNote('# Old');

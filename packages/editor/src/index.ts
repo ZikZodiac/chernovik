@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { defaultKeymap } from '@codemirror/commands';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, keymap, placeholder } from '@codemirror/view';
 import type { YText } from '@chernovik/core/markdown';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { buildCommandEdit } from './commands.js';
@@ -33,6 +33,7 @@ export interface EditorOptions {
   onSelectionChange?: (selection: SelectionInfo) => void;
   readOnly?: boolean;
   livePreview?: boolean;
+  titlePlaceholder?: string;
   lang?: string;
   cspNonce?: string;
 }
@@ -126,6 +127,9 @@ export function createEditor(
     listDecorationPlugin,
     semanticDecorationPlugin,
     searchHighlightPlugin,
+    ...(options.titlePlaceholder === undefined
+      ? []
+      : [placeholder(options.titlePlaceholder)]),
     livePreviewCompartment.of(livePreview ? livePreviewExtensions() : []),
     EditorView.contentAttributes.of({
       autocapitalize: 'sentences',

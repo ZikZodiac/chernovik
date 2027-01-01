@@ -134,6 +134,32 @@ test('writes Cyrillic and emoji using keyboard events and insertText', async ({
   await expect.poll(() => getText(page)).toBe('Привет 😀 мир 📝');
 });
 
+test('formats the first projected line as title and preserves normal editing', async ({
+  page,
+}) => {
+  await setNote(page, '');
+  await expect(page.locator('.cm-placeholder')).toHaveText('Название заметки');
+  await page.locator('#editor .cm-content').click();
+  await page.keyboard.type('Название');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Текст');
+  await expect.poll(() => getText(page)).toBe('Название\nТекст');
+  await expect(page.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Название',
+  );
+
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection('Название'.length + 1);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('НазваниеТекст');
+
+  await setNote(page, '---\n\nПлоский заголовок\n# Поздний H1');
+  await expect(page.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Плоский заголовок',
+  );
+});
+
 test('commits IME composition without losing or duplicating text', async ({
   page,
 }) => {

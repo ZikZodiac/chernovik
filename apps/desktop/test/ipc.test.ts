@@ -270,7 +270,11 @@ describe('IPC schemas', () => {
     expect(
       ipcContracts['notes:list'].response.safeParse({
         ok: true,
-        data: { notes: [], derivedMetadataPending: false },
+        data: {
+          notes: [],
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+        },
       }).success,
     ).toBe(true);
     expect(
@@ -293,6 +297,7 @@ describe('IPC schemas', () => {
             },
           ],
           derivedMetadataPending: false,
+          titleMetadataPending: false,
         },
       }).success,
     ).toBe(true);
@@ -320,13 +325,19 @@ describe('IPC schemas', () => {
             },
           ],
           derivedMetadataPending: false,
+          titleMetadataPending: false,
         },
       }).success,
     ).toBe(false);
     expect(
       ipcContracts['notes:list'].response.safeParse({
         ok: true,
-        data: { notes: [], derivedMetadataPending: false, extra: true },
+        data: {
+          notes: [],
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+          extra: true,
+        },
       }).success,
     ).toBe(false);
     expect(
@@ -343,6 +354,8 @@ describe('IPC schemas', () => {
             trash: 0,
           },
           derivedMetadataPending: false,
+          titleMetadataPending: false,
+          titleMetadataFailed: false,
         },
       }).success,
     ).toBe(true);

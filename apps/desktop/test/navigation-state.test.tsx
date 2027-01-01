@@ -93,7 +93,12 @@ function createApi(
       .fn<DesktopApi['getNavigationCounts']>()
       .mockResolvedValue({
         ok: true,
-        data: { counts: countsFor(0), derivedMetadataPending: false },
+        data: {
+          counts: countsFor(0),
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+          titleMetadataFailed: false,
+        },
       }),
     setNoteFlag: vi.fn<DesktopApi['setNoteFlag']>(),
     trashNote: vi.fn<DesktopApi['trashNote']>(),
@@ -132,7 +137,10 @@ function Probe() {
         {state.counts?.all ?? 'not-loaded'}
       </output>
       <output data-testid="pending">
-        {String(state.derivedMetadataPending)}
+        {String(state.derivedMetadataPending || state.titleMetadataPending)}
+      </output>
+      <output data-testid="title-failed">
+        {String(state.titleMetadataFailed)}
       </output>
       <button onClick={() => void state.refreshNavigation()} type="button">
         Refresh
@@ -182,7 +190,12 @@ describe('useNavigationState', () => {
       .mockImplementationOnce(() => oldCounts.promise)
       .mockResolvedValueOnce({
         ok: true,
-        data: { counts: countsFor(2), derivedMetadataPending: false },
+        data: {
+          counts: countsFor(2),
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+          titleMetadataFailed: false,
+        },
       });
     api.getTagTree
       .mockImplementationOnce(() => oldTags.promise)
@@ -198,7 +211,12 @@ describe('useNavigationState', () => {
     await act(async () => {
       oldCounts.resolve({
         ok: true,
-        data: { counts: countsFor(1), derivedMetadataPending: false },
+        data: {
+          counts: countsFor(1),
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+          titleMetadataFailed: false,
+        },
       });
       oldTags.resolve({ ok: true, data: [] });
     });
@@ -269,17 +287,27 @@ describe('useNavigationState', () => {
     );
   });
 
-  it('polls while derived metadata is pending and stops when it finishes', async () => {
+  it('polls while either metadata reindex is pending and stops when it finishes', async () => {
     vi.useFakeTimers();
     const api = createApi();
     api.getNavigationCounts
       .mockResolvedValueOnce({
         ok: true,
-        data: { counts: countsFor(4), derivedMetadataPending: true },
+        data: {
+          counts: countsFor(4),
+          derivedMetadataPending: false,
+          titleMetadataPending: true,
+          titleMetadataFailed: false,
+        },
       })
       .mockResolvedValueOnce({
         ok: true,
-        data: { counts: countsFor(4), derivedMetadataPending: false },
+        data: {
+          counts: countsFor(4),
+          derivedMetadataPending: false,
+          titleMetadataPending: false,
+          titleMetadataFailed: false,
+        },
       });
     renderProbe(api);
     await flushPromises();
@@ -300,6 +328,29 @@ describe('useNavigationState', () => {
       await vi.advanceTimersByTimeAsync(4_000);
     });
     expect(api.getNavigationCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops polling after a title reindex failure is reported', async () => {
+    vi.useFakeTimers();
+    const api = createApi();
+    api.getNavigationCounts.mockResolvedValue({
+      ok: true,
+      data: {
+        counts: countsFor(4),
+        derivedMetadataPending: false,
+        titleMetadataPending: true,
+        titleMetadataFailed: true,
+      },
+    });
+    renderProbe(api);
+    await flushPromises();
+
+    expect(screen.getByTestId('pending').textContent).toBe('true');
+    expect(screen.getByTestId('title-failed').textContent).toBe('true');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+    expect(api.getNavigationCounts).toHaveBeenCalledTimes(1);
   });
 
   it('debounces writes and persists the last navigation action', async () => {

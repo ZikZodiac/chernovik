@@ -550,6 +550,144 @@ describe('NoteStore lists, search, and tags', () => {
     }
   });
 
+  it('resumes title metadata reindexing after reopening without changing note journals', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'chernovik-title-reindex-'));
+    const databasePath = join(directory, 'notes.sqlite');
+    let driver = new NodeSqliteDriver(databasePath);
+    try {
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
+      const clock = new TestClock();
+      let nextId = 0;
+      let store = new NoteStore(driver, () => `title-${++nextId}`, clock);
+      const texts = [
+        'Первая строка\n# Поздний заголовок\nСодержание',
+        'Вторая строка\nЕщё содержание',
+      ];
+      const ids = texts.map((text) => store.createNote(text));
+      driver
+        .prepare('DELETE FROM settings WHERE key = ?')
+        .run('title_metadata_version');
+      driver
+        .prepare(
+          `UPDATE notes SET title = 'старое', title_key = 'старое',
+             excerpt = 'старый excerpt', search_title = 'старое'`,
+        )
+        .run();
+      const before = ids.map((id) => ({
+        id,
+        updatedAt: store.getNote(id)?.updatedAt,
+        journalCount: updateCount(driver, id),
+        searchText: driver
+          .prepare('SELECT search_text FROM notes WHERE id = ?')
+          .get<{ search_text: string }>(id)?.search_text,
+      }));
+
+      expect(store.isTitleMetadataPending()).toBe(true);
+      expect(store.reindexTitleMetadata({ batchSize: 1 })).toEqual({
+        processed: 1,
+        remaining: 1,
+        pending: true,
+      });
+      expect(store.listNotes().titleMetadataPending).toBe(true);
+      driver.close();
+
+      driver = new NodeSqliteDriver(databasePath);
+      openDatabase(driver, schemaSql, [schemaV2Migration]);
+      store = new NoteStore(driver, () => `unused-${++nextId}`, clock);
+      expect(store.reindexTitleMetadata({ batchSize: 10 })).toEqual({
+        processed: 1,
+        remaining: 0,
+        pending: false,
+      });
+      expect(store.isTitleMetadataPending()).toBe(false);
+
+      for (const [index, id] of ids.entries()) {
+        const text = texts[index];
+        if (text === undefined) {
+          throw new Error('Missing title reindex fixture.');
+        }
+        const metadata = extractMetadata(text);
+        expect(store.getNote(id)).toMatchObject({
+          title: metadata.title,
+          titleKey: metadata.titleKey,
+          excerpt: metadata.excerpt,
+          updatedAt: before[index]?.updatedAt,
+        });
+        expect(updateCount(driver, id)).toBe(before[index]?.journalCount);
+        expect(
+          driver
+            .prepare('SELECT search_text FROM notes WHERE id = ?')
+            .get<{ search_text: string }>(id)?.search_text,
+        ).toBe(before[index]?.searchText);
+        expect(
+          driver
+            .prepare(
+              `SELECT search_title FROM notes_fts
+               WHERE rowid = (SELECT fts_id FROM notes WHERE id = ?)`,
+            )
+            .get<{ search_title: string }>(id)?.search_title,
+        ).toBe(metadata.searchTitle);
+      }
+      expect(() =>
+        driver.exec(
+          "INSERT INTO notes_fts(notes_fts, rank) VALUES ('integrity-check', 1)",
+        ),
+      ).not.toThrow();
+    } finally {
+      driver.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back a title reindex batch on corrupt updates and retries it', () => {
+    const { driver, store } = createStore();
+    const first = store.createNote('Новая строка\nСодержание');
+    const corrupt = store.createNote('Другая строка\nСодержание');
+    const validUpdate = driver
+      .prepare(
+        'SELECT update_blob FROM note_updates WHERE note_id = ? ORDER BY sequence',
+      )
+      .get<{ update_blob: Uint8Array }>(corrupt)?.update_blob;
+    if (validUpdate === undefined) {
+      throw new Error('Missing valid title reindex update fixture.');
+    }
+    driver
+      .prepare('DELETE FROM settings WHERE key = ?')
+      .run('title_metadata_version');
+    driver
+      .prepare(
+        `UPDATE notes SET title = 'старое', title_key = 'старое',
+           excerpt = 'старый excerpt', search_title = 'старое'`,
+      )
+      .run();
+    store.markTitleMetadataReindexFailed();
+    driver
+      .prepare('UPDATE note_updates SET update_blob = ? WHERE note_id = ?')
+      .run(Uint8Array.of(0xff), corrupt);
+
+    expect(() => store.reindexTitleMetadata({ batchSize: 2 })).toThrow();
+    expect(store.getNote(first)?.title).toBe('старое');
+    expect(store.isTitleMetadataPending()).toBe(true);
+    expect(store.isTitleMetadataReindexFailed()).toBe(true);
+    expect(
+      driver
+        .prepare('SELECT value FROM settings WHERE key = ?')
+        .get('title_metadata_cursor'),
+    ).toBeUndefined();
+
+    driver
+      .prepare('UPDATE note_updates SET update_blob = ? WHERE note_id = ?')
+      .run(validUpdate, corrupt);
+    expect(store.reindexTitleMetadata({ batchSize: 2 })).toEqual({
+      processed: 2,
+      remaining: 0,
+      pending: false,
+    });
+    expect(store.getNote(first)?.title).toBe('Новая строка');
+    expect(store.getNote(corrupt)?.title).toBe('Другая строка');
+    expect(store.isTitleMetadataReindexFailed()).toBe(false);
+  });
+
   it('continues past malformed Yjs state and records a safe task count', () => {
     const { driver, store } = createStore();
     const taskId = store.createNote('- [ ] ordinary task');

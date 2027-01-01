@@ -190,6 +190,7 @@ const noteListPageSchema = z
     notes: z.array(noteListRecordSchema),
     nextCursor: noteCursorSchema.optional(),
     derivedMetadataPending: z.boolean(),
+    titleMetadataPending: z.boolean(),
   })
   .strict();
 const navigationCountsSchema = z
@@ -399,6 +400,8 @@ export const ipcContracts = {
         .object({
           counts: navigationCountsSchema,
           derivedMetadataPending: z.boolean(),
+          titleMetadataPending: z.boolean(),
+          titleMetadataFailed: z.boolean(),
         })
         .strict(),
     ),
@@ -588,6 +591,8 @@ export interface DesktopApi {
     IpcResult<{
       counts: DesktopNavigationCounts;
       derivedMetadataPending: boolean;
+      titleMetadataPending: boolean;
+      titleMetadataFailed: boolean;
     }>
   >;
   setNoteFlag(

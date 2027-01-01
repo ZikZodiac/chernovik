@@ -68,6 +68,33 @@ const backfillRunner = createDerivedMetadataBackfillRunner({
     );
   },
 });
+const titleMetadataReindexRunner = createDerivedMetadataBackfillRunner({
+  runBatch: () => {
+    const noteStore = store;
+    if (!noteStore) {
+      throw new Error('Note store is not initialized.');
+    }
+    const result = noteStore.reindexTitleMetadata({ batchSize: 50 });
+    return { processed: result.processed, remaining: result.remaining };
+  },
+  onStopped: (error) => {
+    const errorType = error instanceof Error ? error.name : typeof error;
+    try {
+      store?.markTitleMetadataReindexFailed();
+    } catch (failure) {
+      const failureType =
+        failure instanceof Error ? failure.name : typeof failure;
+      console.error(
+        'Could not persist the title metadata reindex failure state.',
+        failureType,
+      );
+    }
+    console.error(
+      'Title metadata reindex stopped after five consecutive failures; titles remain pending.',
+      errorType,
+    );
+  },
+});
 
 void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
   .then((database) => {
@@ -89,6 +116,7 @@ void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
       compileOptions: database.compileOptions,
     });
     backfillRunner.start();
+    titleMetadataReindexRunner.start();
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);
@@ -341,6 +369,7 @@ function closeDatabase(): void {
   }
   closed = true;
   backfillRunner.close();
+  titleMetadataReindexRunner.close();
   driver?.close();
 }
 

@@ -16,6 +16,8 @@ const pendingRefreshDelay = 2000;
 interface NavigationCountsState {
   counts: DesktopNavigationCounts | null;
   derivedMetadataPending: boolean;
+  titleMetadataPending: boolean;
+  titleMetadataFailed: boolean;
 }
 
 interface UseNavigationStateResult extends NavigationCountsState {
@@ -41,6 +43,8 @@ export function useNavigationState(
   const [navigationLoaded, setNavigationLoaded] = useState(false);
   const [counts, setCounts] = useState<DesktopNavigationCounts | null>(null);
   const [derivedMetadataPending, setDerivedMetadataPending] = useState(false);
+  const [titleMetadataPending, setTitleMetadataPending] = useState(false);
+  const [titleMetadataFailed, setTitleMetadataFailed] = useState(false);
   const [tagTree, setTagTree] = useState<TagTreeNode[]>([]);
   const [tagTreeLoaded, setTagTreeLoaded] = useState(false);
   const latestNavigationRequest = useRef(0);
@@ -77,6 +81,8 @@ export function useNavigationState(
       }
       setCounts(countsResponse.data.counts);
       setDerivedMetadataPending(countsResponse.data.derivedMetadataPending);
+      setTitleMetadataPending(countsResponse.data.titleMetadataPending);
+      setTitleMetadataFailed(countsResponse.data.titleMetadataFailed);
       setTagTree(tagsResponse.data);
       setTagTreeLoaded(true);
     } catch {
@@ -180,14 +186,22 @@ export function useNavigationState(
   }, [refreshNavigation, refreshOnFocus]);
 
   useEffect(() => {
-    if (!derivedMetadataPending) {
+    if (
+      !derivedMetadataPending &&
+      (!titleMetadataPending || titleMetadataFailed)
+    ) {
       return;
     }
     const timer = window.setInterval(() => {
       void refreshNavigation();
     }, pendingRefreshDelay);
     return () => window.clearInterval(timer);
-  }, [derivedMetadataPending, refreshNavigation]);
+  }, [
+    derivedMetadataPending,
+    refreshNavigation,
+    titleMetadataFailed,
+    titleMetadataPending,
+  ]);
 
   useEffect(() => {
     if (!navigationLoaded || changedFields.current.size === 0) {
@@ -275,6 +289,8 @@ export function useNavigationState(
     navigation,
     counts,
     derivedMetadataPending,
+    titleMetadataPending,
+    titleMetadataFailed,
     tagTree,
     tagTreeLoaded,
     refreshNavigation,
