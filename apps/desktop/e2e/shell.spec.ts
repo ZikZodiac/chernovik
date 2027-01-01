@@ -1801,7 +1801,13 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
             throw new Error(`Could not find marker for ${label}.`);
           }
           const bounds = marker.getBoundingClientRect();
-          return { label, left: bounds.left, right: bounds.right };
+          return {
+            label,
+            left: bounds.left,
+            right: bounds.right,
+            top: bounds.top,
+            bottom: bounds.bottom,
+          };
         });
         const textLeft = (label: string): number => {
           const line = findLine(label);
@@ -1819,6 +1825,8 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
         return {
           panelLeft: panelBounds.left,
           panelRight: panelBounds.right,
+          panelTop: panelBounds.top,
+          panelBottom: panelBounds.bottom,
           markers,
           textLefts: [
             'Paragraph reference',
@@ -1842,6 +1850,14 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
           marker.right,
           `${theme} ${width}px ${marker.label} right edge`,
         ).toBeLessThanOrEqual(geometry.panelRight);
+        expect(
+          marker.top,
+          `${theme} ${width}px ${marker.label} top edge`,
+        ).toBeGreaterThanOrEqual(geometry.panelTop);
+        expect(
+          marker.bottom,
+          `${theme} ${width}px ${marker.label} bottom edge`,
+        ).toBeLessThanOrEqual(geometry.panelBottom);
       }
       expect(
         Math.max(...geometry.textLefts) - Math.min(...geometry.textLefts),
