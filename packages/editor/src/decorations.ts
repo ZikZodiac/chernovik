@@ -1,6 +1,6 @@
 import { isProtected, markdownParser } from '@chernovik/core/markdown';
-import { StateEffect, type Range } from '@codemirror/state';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { StateEffect, type Range, type Text } from '@codemirror/state';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import {
   Decoration,
   type DecorationSet,
@@ -9,7 +9,9 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { findSearchMatchRanges } from '@chernovik/core/markdown';
+import { getExpandedVisibleRanges } from './live-preview.js';
 type SyntaxNode = Parameters<typeof isProtected>[0];
+type MarkdownText = string | Text;
 
 const searchHighlightsEffect = StateEffect.define<readonly string[] | null>();
 
@@ -56,39 +58,52 @@ export function collectEditorDecorationRanges(
 
 function collectDecorationRanges(
   tree: ReturnType<typeof markdownParser.parse>,
-  text: string,
+  text: MarkdownText,
+  visibleRanges?: readonly { from: number; to: number }[],
 ): EditorDecorationRange[] {
   const ranges: EditorDecorationRange[] = [];
-  const cursor = tree.cursor();
+  const addRange = (range: EditorDecorationRange): void => {
+    if (visibleRanges === undefined) {
+      ranges.push(range);
+      return;
+    }
+    for (const visible of visibleRanges) {
+      const from = Math.max(range.from, visible.from);
+      const to = Math.min(range.to, visible.to);
+      if (from < to) {
+        ranges.push({ ...range, from, to });
+      }
+    }
+  };
 
-  do {
-    const node = cursor.node;
+  const visit = (node: SyntaxNode): void => {
     if (node.name === 'Tag' && !isProtected(node)) {
-      ranges.push({
+      addRange({
         className: 'cm-chernovik-tag',
         kind: 'tag',
         from: node.from,
         to: node.to,
-        value: text.slice(node.from, node.to),
+        value: sliceText(text, node.from, node.to),
       });
     } else if (node.name === 'WikiLink' && !isProtected(node)) {
-      ranges.push({
+      addRange({
         className: 'cm-chernovik-wiki-link',
         kind: 'wikiLink',
         from: node.from,
         to: node.to,
-        value: text
-          .slice(node.from + 2, node.to - 2)
-          .replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''),
+        value: sliceText(text, node.from + 2, node.to - 2).replace(
+          /^\p{White_Space}+|\p{White_Space}+$/gu,
+          '',
+        ),
       });
     } else if (node.name === 'Table') {
-      ranges.push({
+      addRange({
         className: 'cm-chernovik-table',
         from: node.from,
         to: node.to,
       });
     } else if (node.name === 'HorizontalRule') {
-      ranges.push({
+      addRange({
         className: 'cm-chernovik-horizontal-rule',
         from: node.from,
         to: node.to,
@@ -97,7 +112,7 @@ function collectDecorationRanges(
       (node.name === 'FencedCode' || node.name === 'CodeBlock') &&
       node.from < node.to
     ) {
-      ranges.push({
+      addRange({
         className: 'cm-chernovik-code-block',
         from: node.from,
         to: node.to,
@@ -105,26 +120,46 @@ function collectDecorationRanges(
     } else if (node.name === 'TaskMarker' && isCheckedTask(node, text)) {
       const listItem = findAncestor(node, 'ListItem');
       if (listItem !== null) {
-        ranges.push({
+        addRange({
           className: 'cm-chernovik-task-checked',
           from: listItem.from,
           to: listItem.to,
         });
       }
     }
-  } while (cursor.next());
+  };
+
+  if (visibleRanges === undefined) {
+    const cursor = tree.cursor();
+    do {
+      visit(cursor.node);
+    } while (cursor.next());
+  } else {
+    for (const range of visibleRanges) {
+      tree.iterate({
+        from: range.from,
+        to: range.to,
+        enter: (node) => visit(node.node),
+      });
+    }
+  }
 
   return ranges;
 }
 
 export function createSemanticDecorations(view: EditorView): DecorationSet {
-  const text = view.state.doc.toString();
-  const tree =
-    ensureSyntaxTree(view.state, view.state.doc.length, 100) ??
-    markdownParser.parse(text);
-  const marks: Range<Decoration>[] = collectDecorationRanges(tree, text).map(
-    (range) =>
-      Decoration.mark({ class: range.className }).range(range.from, range.to),
+  const visibleRanges = getExpandedVisibleRanges(view);
+  const end = visibleRanges.reduce(
+    (maximum, range) => Math.max(maximum, range.to),
+    0,
+  );
+  const tree = ensureSyntaxTree(view.state, end, 100) ?? syntaxTree(view.state);
+  const marks: Range<Decoration>[] = collectDecorationRanges(
+    tree,
+    view.state.doc,
+    visibleRanges,
+  ).map((range) =>
+    Decoration.mark({ class: range.className }).range(range.from, range.to),
   );
   return Decoration.set(marks, true);
 }
@@ -138,7 +173,11 @@ export const semanticDecorationPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate): void {
-      if (update.docChanged) {
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        syntaxTree(update.startState) !== syntaxTree(update.state)
+      ) {
         this.decorations = createSemanticDecorations(update.view);
       }
     }
@@ -223,9 +262,15 @@ function createSearchHighlightDecorations(
   return Decoration.set(marks, true);
 }
 
-function isCheckedTask(node: SyntaxNode, text: string): boolean {
-  const marker = text.slice(node.from, node.to);
+function isCheckedTask(node: SyntaxNode, text: MarkdownText): boolean {
+  const marker = sliceText(text, node.from, node.to);
   return marker === '[x]' || marker === '[X]';
+}
+
+function sliceText(text: MarkdownText, from: number, to: number): string {
+  return typeof text === 'string'
+    ? text.slice(from, to)
+    : text.sliceString(from, to);
 }
 
 function findAncestor(node: SyntaxNode, name: string): SyntaxNode | null {

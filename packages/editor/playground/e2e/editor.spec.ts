@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CommandName } from '../../src/types.js';
@@ -173,6 +175,132 @@ test('supports mouse drag, double-click, Shift+Arrow, and Ctrl+A selection', asy
   await page.keyboard.press('Control+A');
   expect(await selectionLength(page)).toBe('альфа бета'.length);
 });
+
+test('live previews Markdown without changing copied or undoable source text', async ({
+  page,
+}) => {
+  const text = [
+    '# Заголовок',
+    '**Жирный**',
+    '[Ссылка](https://example.test)',
+    '> Цитата',
+    '---',
+    '```ts',
+    '**Буквальный текст**',
+    '```',
+  ].join('\n');
+  await setNote(page, text);
+
+  const lines = page.locator('#editor .cm-line');
+  await expect(lines.nth(0)).toContainText('# Заголовок');
+  await expect(lines.nth(1)).not.toContainText('**');
+  await expect(lines.nth(2)).not.toContainText('https://example.test');
+  await expect(lines.nth(3)).not.toContainText('> Цитата');
+  await expect(lines.nth(4)).not.toContainText('---');
+  await expect(lines.nth(5)).toHaveClass(/cm-chernovik-code-fence-line/);
+  await expect(lines.nth(6)).toContainText('**Буквальный текст**');
+
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(12);
+  });
+  await expect(lines.nth(0)).not.toContainText('# Заголовок');
+  await expect(lines.nth(1)).toContainText('**Жирный**');
+  await expect(lines.nth(2)).not.toContainText('https://example.test');
+
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setLivePreview(false);
+  });
+  await expect(lines.nth(0)).toContainText('# Заголовок');
+  await expect(lines.nth(1)).toContainText('**Жирный**');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setLivePreview(true);
+  });
+  const boldMarkup = '**Жирный**';
+  const boldFrom = text.indexOf(boldMarkup);
+  await page.evaluate(
+    ({ from, to }) => {
+      window.editorPlayground.editor.setSelection(from, to);
+    },
+    { from: boldFrom, to: boldFrom + boldMarkup.length },
+  );
+  await expect(lines.nth(1)).toContainText(boldMarkup);
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Control+C');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(boldMarkup);
+  await expect.poll(() => getText(page)).toBe(text);
+
+  await page.evaluate(() => {
+    window.editorPlayground.setText('слово', 0, 5);
+    window.editorPlayground.editor.execCommand('bold');
+  });
+  await expect.poll(() => getText(page)).toBe('**слово**');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.execCommand('undo');
+  });
+  await expect.poll(() => getText(page)).toBe('слово');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.execCommand('redo');
+  });
+  await expect.poll(() => getText(page)).toBe('**слово**');
+});
+
+const captureLivePreviewScreens =
+  process.env.CAPTURE_LIVE_PREVIEW === '1' ? test : test.skip;
+
+captureLivePreviewScreens(
+  'captures Live Preview in both themes',
+  async ({ page }) => {
+    const text = [
+      '# Заголовок H1',
+      '## Заголовок H2',
+      '### Заголовок H3',
+      '#### Заголовок H4',
+      '',
+      '**Жирный**, *курсив*, ~~зачёркнутый~~ и `код`.',
+      '> Цитата',
+      '> > Вложенная цитата',
+      '[Ссылка](https://example.test) и https://plain.example.test',
+      '',
+      '---',
+      '',
+      '```ts',
+      'const example = "**не разметка**";',
+      '```',
+    ].join('\n');
+    const screenshotsDirectory = fileURLToPath(
+      new URL('../../../../docs/stages/5/screens/', import.meta.url),
+    );
+    mkdirSync(screenshotsDirectory, { recursive: true });
+    await setNote(page, text);
+
+    for (const theme of ['light', 'dark'] as const) {
+      if (theme === 'dark') {
+        await page.getByRole('button', { name: 'Тема: светлая' }).click();
+      }
+      await page.screenshot({
+        path: `${screenshotsDirectory}/5.1-${theme}-heading.png`,
+        fullPage: true,
+      });
+      await page.evaluate(
+        (position) => {
+          window.editorPlayground.editor.setSelection(position);
+        },
+        text.indexOf('Жирный') + 2,
+      );
+      await page.screenshot({
+        path: `${screenshotsDirectory}/5.1-${theme}-inline-format.png`,
+        fullPage: true,
+      });
+      await page.evaluate(() => {
+        window.editorPlayground.editor.setSelection(0);
+      });
+    }
+  },
+);
 
 test('runs every formatting command on a selection and an empty line', async ({
   page,

@@ -63,6 +63,10 @@
   line-height: var(--chernovik-type-h3-line-height);
 }
 
+.chernovik-editor .cm-chernovik-heading4 {
+  font-weight: var(--chernovik-type-h1-weight);
+}
+
 .chernovik-editor .cm-chernovik-strong {
   font-weight: var(--chernovik-type-h1-weight);
 }
@@ -86,8 +90,65 @@
   line-height: var(--chernovik-type-code-line-height);
 }
 
+.chernovik-editor .cm-chernovik-monospace {
+  padding-inline: var(--chernovik-space-1);
+  background: var(--chernovik-bg-subtle);
+  border-radius: var(--chernovik-radius-xs);
+}
+
 .chernovik-editor .cm-chernovik-code-block {
   background: var(--chernovik-bg-subtle);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-code-line {
+  padding-inline: var(--chernovik-space-2);
+  font-family:
+    var(--chernovik-type-code-font), var(--chernovik-font-fallback-mono);
+  font-size: var(--chernovik-type-code-size);
+  line-height: var(--chernovik-type-code-line-height);
+  background: var(--chernovik-bg-subtle);
+  border-radius: var(--chernovik-radius-sm);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-code-fence-line {
+  padding-inline: var(--chernovik-space-2);
+  color: var(--chernovik-text-secondary);
+  font-family:
+    var(--chernovik-type-code-font), var(--chernovik-font-fallback-mono);
+  font-size: var(--chernovik-type-code-size);
+  background: var(--chernovik-bg-subtle);
+  border-radius: var(--chernovik-radius-sm);
+}
+
+.chernovik-editor .cm-chernovik-code-fence-mark,
+.chernovik-editor .cm-chernovik-mark-visible {
+  color: var(--chernovik-text-secondary);
+}
+
+.chernovik-editor .cm-line[class*='cm-chernovik-quote-line-'] {
+  border-inline-start: var(--chernovik-stroke-hairline) solid
+    var(--chernovik-accent-primary);
+  padding-inline-start: var(--chernovik-space-2);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-quote-line-2 {
+  padding-inline-start: calc(var(--chernovik-space-2) * 2);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-quote-line-3 {
+  padding-inline-start: calc(var(--chernovik-space-2) * 3);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-quote-line-4 {
+  padding-inline-start: calc(var(--chernovik-space-2) * 4);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-quote-line-5 {
+  padding-inline-start: calc(var(--chernovik-space-2) * 5);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-quote-line-6 {
+  padding-inline-start: calc(var(--chernovik-space-2) * 6);
 }
 
 .chernovik-editor .cm-chernovik-quote {
@@ -122,6 +183,11 @@
 
 .chernovik-editor .cm-chernovik-horizontal-rule {
   color: var(--chernovik-border-subtle);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-horizontal-rule-line {
+  border-block-start: var(--chernovik-stroke-hairline) solid
+    var(--chernovik-border-subtle);
 }
 
 .chernovik-editor .cm-gutters {

@@ -2,8 +2,9 @@
 
 Редактор CodeMirror 6 работает непосредственно с `Y.Text` и использует
 Markdown-парсер и семантические диапазоны из `@chernovik/core/markdown`.
-Исходный Markdown остаётся видимым текстом: теги и wiki-ссылки оформляются
-декорациями `Decoration.mark`, без заменяющих текст виджетов.
+Исходный Markdown остаётся источником правды: Live Preview скрывает маркеры
+декорациями CodeMirror, не меняя текст, undo или копирование; теги и wiki-ссылки
+оформляются `Decoration.mark`, без заменяющих текст виджетов.
 
 ## Подключение
 
@@ -32,8 +33,10 @@ const editor = ChernovikEditor.createEditor(container, {
 ```
 
 `EditorOptions` принимает `ytext`, тему, `onChange`, `onSelectionChange`,
-`readOnly`, `lang` и `cspNonce`. По умолчанию язык — `ru`. Текст из событий
-изменения не передаётся: `ChangeEvent` содержит только `docChanged`.
+`readOnly`, `livePreview`, `lang` и `cspNonce`. По умолчанию язык — `ru`, а
+`livePreview` включён. `setLivePreview(false)` показывает исходные Markdown
+маркеры; `setLivePreview(true)` возвращает форматированный вид. Текст из
+событий изменения не передаётся: `ChangeEvent` содержит только `docChanged`.
 `setSelection`, `getSelection` и `scrollToPosition` используют UTF-16 offsets,
 как и `Y.Text` и API ядра.
 
@@ -58,7 +61,8 @@ pnpm --filter @chernovik/editor e2e
 
 Chromium-проверки охватывают все `CommandName`, ввод кириллицы и emoji, IME
 через CDP, выделение мышью и клавиатурой, локальный undo/redo при удалённом
-обновлении, семантические декорации, CSP, темы и заметку на 20 000 символов.
+обновлении, Live Preview, семантические декорации, CSP, темы и заметку на
+20 000 символов.
 Для производительности измеряется медиана задержки 200 вводимых символов;
 порог — 50 мс.
 

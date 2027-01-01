@@ -18,10 +18,11 @@ export function createLargeNote(seed = largeNoteSeed): string {
     `- [x] Сохранить исходный текст заметки ${seed}\n\n`,
     `> Цитата для синтетического профиля: текст остаётся локальным и не содержит личных данных ${seed}.\n\n`,
     `\`\`\`ts\nconst benchmarkSeed = ${seed};\nconsole.info(benchmarkSeed);\n\`\`\`\n\n`,
+    `Текст с **жирным**, *курсивом*, ~~зачёркиванием~~ и [ссылкой](https://example.test) для проверки Live Preview.\n\n`,
     `Длинный русский абзац нужен для реалистичного переноса строк: заметки содержат описания, рассуждения и рабочий контекст. Этот текст генерируется детерминированно, чтобы повторные прогоны использовали одинаковую структуру и нагрузку. Внутри абзаца встречаются Unicode, пунктуация и слова разной длины.\n\n`,
   ];
   const sections = [
-    `# Benchmark ${seed}\n\n#bench/performance [[Синтетическая ссылка ${seed}]]\n\n- [ ] Проверить список ${seed}\n- [x] Сохранить текст ${seed}\n\n`,
+    `# Benchmark ${seed}\n\n#bench/performance [[Синтетическая ссылка ${seed}]]\n\n- [ ] Проверить список ${seed}\n- [x] Сохранить текст ${seed}\n\n> Цитата для проверки Live Preview.\n\n\`\`\`ts\nconst benchmarkSeed = ${seed};\n\`\`\`\n\nТекст с **жирным**, *курсивом*, ~~зачёркиванием~~ и [ссылкой](https://example.test).\n\n`,
   ];
   let length = sections[0]?.length ?? 0;
   let section = 0;
