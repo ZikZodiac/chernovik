@@ -2,12 +2,12 @@
 
 ## Итог
 
-Статус: частично. Исправлена непрерывность полосы цитаты, добавлены замер
-переиндексации на 10 000 заметок и новые Desktop-скриншоты. CI на предыдущем
-кодовом SHA прошёл, но последующий docs-only push выявил race в Desktop
-скриншотном e2e; ожидание перехода заметки исправлено и сценарий прошёл 20/20
-локально. CI после этого исправления ожидается. PR #52 открыт и не мержен;
-новый PR не создавался.
+Статус: готово. Исправлена непрерывность полосы цитаты, добавлены замер
+переиндексации на 10 000 заметок и новые Desktop-скриншоты. После исправления
+race в скриншотном e2e все CI jobs прошли, а три подряд `ci-ok` зелёные на
+одном SHA. Локальный Desktop search benchmark превышал порог response/render;
+этот результат сохранён в отчёте. PR #52 открыт и не мержен, новый PR не
+создавался.
 
 ## Что сделано
 
@@ -54,10 +54,12 @@
   `CHANGELOG.md`, этот отчёт и 12 новых файлов
   `docs/stages/5/screens/5.5-fix-*.png`.
 
-История ветки на `3eaeac1` (`git log --oneline origin/main..HEAD` перед этим
+История ветки на `749607b` (`git log --oneline origin/main..HEAD` перед этим
 обновлением отчёта):
 
 ```text
+749607b test(desktop): wait for new note before title screenshots
+0b3f94a docs(stage-5): record title reindex CI results
 3eaeac1 docs(stage-5): finalize 5.5-fix branch summary
 85b77fc docs(stage-5): record 5.5-fix verification
 142219b fix(desktop): finish title reindex and quote polish
@@ -66,7 +68,7 @@
 2bda9c2 feat(core): derive note titles from first projected line
 ```
 
-`git diff --stat origin/main` на `3eaeac1`: 142 files changed, 1775
+`git diff --stat origin/main` на `749607b`: 142 files changed, 1790
 insertions(+), 206 deletions(-).
 
 ### Golden-файлы
@@ -131,18 +133,17 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   завершился ошибкой в `desktop-e2e` (job `164564954325`): создание следующей
   заметки проверяло видимость старого редактора, а не завершение перехода.
   Добавлено ожидание placeholder без таймера; обновлённый Desktop screenshot
-  e2e прошло локально 20/20. Для нового commit CI ещё не завершён.
+  e2e прошло локально 20/20. Исправление проверено в последующем CI.
 - Editor IIFE: 367 072 bytes raw / 116 882 bytes gzip; относительно baseline
   5.2b 361 427 / 116 421 bytes рост 1,56% raw и 0,40% gzip, ниже допуска 2%.
 - Android: обе сборки и оба unit-test набора завершились `BUILD SUCCESSFUL`
   через `bash ./gradlew` (91 tasks, 7 executed, остальные up-to-date).
-- CI run `53142244945` на SHA
-  `3eaeac1eebf4890091227f19f3e86aa9627ed401` завершился success; TypeScript job
-  `164562411941` зафиксировал title reindex за 1 245,54 мс. Три подряд зелёных
-  `ci-ok` на этом SHA: job IDs `164564018933`, `164564310389`, `164564445799`.
-  На этом кодовом SHA все CI jobs прошли, включая `desktop-e2e`
-  (`164562412057`); последующий docs-only SHA выявил отдельный e2e race,
-  который исправлен после этого прогона.
+- Финальный CI run `53143971824` на SHA
+  `749607be8d4f403b2c6e1671ab34522bd784a62b` завершился success. TypeScript job
+  `164567844293` зафиксировал title reindex за 1 687,63 мс; Desktop e2e job
+  `164567844245` прошёл после исправления race. Три последовательных зелёных
+  `ci-ok` на этом SHA: `164569224602`, `164569391138`, `164569588832`.
+  Остальные CI jobs завершились успешно.
 
 ## Отклонения и принятые решения
 
@@ -152,7 +153,6 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 - Локальный порог search response/render не достигнут, хотя тот же Desktop e2e
   прошёл в CI. Порог не изменён; результат оставлен как локальный риск
   производительности, требующий наблюдения на других runner.
-- CI запуска после исправления screenshot e2e race ещё нет.
 - Дополнительные зависимости не добавлялись; Android-поведение и контракты
   не менялись.
 
@@ -160,7 +160,6 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 - Локально Desktop storage/search benchmark превышает hard limit по
   response/render P95; в CI Desktop e2e job зелёный. Порог не ослаблялся.
-- CI для commit с исправлением перехода между заметками ожидается.
 - PR #52 не мержен.
 
 ## Новые зависимости
