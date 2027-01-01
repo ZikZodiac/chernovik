@@ -9,6 +9,7 @@ export type CommandName =
   | 'bulletList'
   | 'orderedList'
   | 'checklist'
+  | 'toggleTask'
   | 'quote'
   | 'codeBlock'
   | 'link'

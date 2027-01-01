@@ -49,6 +49,9 @@ export function buildCommandEdit(
   const from = Math.min(selection.anchor, selection.head);
   const to = Math.max(selection.anchor, selection.head);
   const selectedText = text.slice(from, to);
+  if (command === 'toggleTask') {
+    return toggleTask(text, tree, selection.head);
+  }
   const wrapper = WRAPPERS[command];
 
   if (wrapper !== undefined) {
@@ -422,9 +425,15 @@ function buildLineChanges(
     return [{ from: marker.from, to, insert: '' }];
   }
   if (command === 'indent') {
+    if (markup.listMark !== undefined) {
+      return indentListLine(text, line);
+    }
     return [{ from: line.from, to: line.from, insert: '  ' }];
   }
   if (command === 'outdent') {
+    if (markup.listMark !== undefined) {
+      return outdentListLine(text, line);
+    }
     const indentLength = indentationLength(line.text);
     const removeLength = line.text[0] === '\t' ? 1 : Math.min(indentLength, 2);
     return [
@@ -436,6 +445,117 @@ function buildLineChanges(
     ];
   }
   return [{ from: line.from, to: line.to, insert: line.text }];
+}
+
+function toggleTask(
+  text: string,
+  tree: SyntaxTree,
+  position: number,
+): CommandEdit {
+  const lineFrom = text.lastIndexOf('\n', Math.max(0, position - 1)) + 1;
+  const newline = text.indexOf('\n', position);
+  const lineTo = newline < 0 ? text.length : newline;
+  const marker = findNode(
+    tree,
+    (node) =>
+      node.name === 'TaskMarker' &&
+      node.from >= lineFrom &&
+      node.to <= lineTo &&
+      findAncestor(node, 'ListItem') !== null,
+  );
+  if (marker === null) {
+    return { changes: [] };
+  }
+  const value = text.slice(marker.from, marker.to);
+  return {
+    changes: [
+      {
+        from: marker.from,
+        to: marker.to,
+        insert: value === '[ ]' ? '[x]' : '[ ]',
+      },
+    ],
+  };
+}
+
+function indentListLine(text: string, line: Line): TextChange[] {
+  const prefix = listIndentPrefix(line.text);
+  if (prefix === null) {
+    return [];
+  }
+  const width =
+    findParentMarkerWidth(text, line.from, prefix) ??
+    prefix.marker.length + prefix.separator.length;
+  const from = line.from + prefix.quote.length + prefix.indentation.length;
+  return [{ from, to: from, insert: ' '.repeat(width) }];
+}
+
+function outdentListLine(text: string, line: Line): TextChange[] {
+  const prefix = listIndentPrefix(line.text);
+  if (prefix === null || prefix.indentation.length === 0) {
+    return [];
+  }
+  const width =
+    findParentMarkerWidth(text, line.from, prefix) ??
+    prefix.marker.length + prefix.separator.length;
+  const remove = Math.min(prefix.indentation.length, width);
+  const from =
+    line.from + prefix.quote.length + prefix.indentation.length - remove;
+  return [{ from, to: from + remove, insert: '' }];
+}
+
+interface ListIndentPrefix {
+  quote: string;
+  indentation: string;
+  marker: string;
+  separator: string;
+}
+
+function listIndentPrefix(line: string): ListIndentPrefix | null {
+  const quote = /^(?:[ \t]{0,3}>[ \t]?)+/u.exec(line)?.[0] ?? '';
+  const rest = line.slice(quote.length);
+  const indentation = /^[ \t]*/u.exec(rest)?.[0] ?? '';
+  const marker = /^([-*+]|\d+[.)])([ \t]+)/u.exec(
+    rest.slice(indentation.length),
+  );
+  if (marker === null || marker[1] === undefined || marker[2] === undefined) {
+    return null;
+  }
+  return {
+    quote,
+    indentation,
+    marker: marker[1],
+    separator: marker[2],
+  };
+}
+
+function findParentMarkerWidth(
+  text: string,
+  lineFrom: number,
+  prefix: ListIndentPrefix,
+): number | null {
+  if (prefix.indentation.length === 0) {
+    return null;
+  }
+  for (
+    let previousEnd = lineFrom - 1;
+    previousEnd >= 0;
+    previousEnd = text.lastIndexOf('\n', previousEnd - 1)
+  ) {
+    const previousFrom = text.lastIndexOf('\n', previousEnd - 1) + 1;
+    const previous = listIndentPrefix(text.slice(previousFrom, previousEnd));
+    if (
+      previous !== null &&
+      previous.quote === prefix.quote &&
+      previous.indentation.length < prefix.indentation.length
+    ) {
+      return previous.marker.length + previous.separator.length;
+    }
+    if (previousEnd === 0) {
+      break;
+    }
+  }
+  return null;
 }
 
 function toggleSetextHeading(

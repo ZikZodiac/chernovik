@@ -81,6 +81,105 @@
   text-decoration: line-through;
 }
 
+.chernovik-editor .cm-line[class*='cm-chernovik-list-level-'] {
+  position: relative;
+  padding-inline-start: calc(
+    var(--chernovik-space-4) + var(--chernovik-space-2) +
+      var(--chernovik-space-1) + var(--chernovik-list-depth-offset, 0px)
+  );
+}
+
+.chernovik-editor .cm-chernovik-list-bullet-widget,
+.chernovik-editor .cm-chernovik-list-ordered-widget {
+  position: absolute;
+  inset-inline-start: var(--chernovik-list-depth-offset, 0px);
+  inset-block-start: var(--chernovik-space-1);
+  color: var(--chernovik-text-secondary);
+}
+
+.chernovik-editor .cm-chernovik-list-bullet-widget {
+  width: var(--chernovik-space-4);
+  text-align: center;
+}
+
+.chernovik-editor .cm-chernovik-list-ordered-widget {
+  min-width: calc(var(--chernovik-space-4) + var(--chernovik-space-2));
+  padding-inline-end: var(--chernovik-space-1);
+  text-align: end;
+}
+
+.chernovik-editor .cm-chernovik-task-checkbox {
+  position: absolute;
+  inset-inline-start: var(--chernovik-list-depth-offset, 0px);
+  inset-block-start: var(--chernovik-space-1);
+  width: var(--chernovik-space-4);
+  height: var(--chernovik-space-4);
+  accent-color: var(--chernovik-accent-primary);
+  cursor: pointer;
+}
+
+.chernovik-editor .cm-chernovik-task-checkbox:disabled {
+  cursor: default;
+}
+
+.chernovik-editor .cm-chernovik-task-checkbox:focus-visible {
+  outline: var(--chernovik-icon-stroke-min) solid
+    var(--chernovik-accent-primary);
+  outline-offset: var(--chernovik-space-1);
+}
+
+.chernovik-editor .cm-chernovik-list-ordered-marker {
+  display: inline-block;
+  min-width: calc(
+    var(--chernovik-space-4) + var(--chernovik-space-2) +
+      var(--chernovik-space-1)
+  );
+  color: var(--chernovik-text-secondary);
+  text-align: end;
+}
+
+.chernovik-editor .cm-chernovik-list-mark-visible {
+  color: var(--chernovik-text-secondary);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-2 {
+  --chernovik-list-depth-offset: var(--chernovik-space-4);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-3 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 2);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-4 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 3);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-5 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 4);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-6 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 5);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-7 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 6);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-8 {
+  --chernovik-list-depth-offset: calc(var(--chernovik-space-4) * 7);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-active-line {
+  text-indent: calc(
+    -1 *
+      (
+        var(--chernovik-space-4) + var(--chernovik-space-2) +
+          var(--chernovik-space-1) + var(--chernovik-list-depth-offset, 0px)
+      )
+  );
+}
+
 .chernovik-editor .cm-chernovik-monospace,
 .chernovik-editor .cm-chernovik-table,
 .chernovik-editor .cm-chernovik-code-block {

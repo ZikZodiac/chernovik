@@ -15,6 +15,7 @@ const COMMAND_NAMES: readonly CommandName[] = [
   'bulletList',
   'orderedList',
   'checklist',
+  'toggleTask',
   'quote',
   'codeBlock',
   'link',

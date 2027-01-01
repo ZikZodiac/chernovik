@@ -1611,6 +1611,29 @@ test('opens, edits, saves, and restores notes through the integrated editor', as
   });
   await setTheme(page, 'Светлая');
 
+  const taskCheckbox = page.getByRole('checkbox', {
+    name: 'проверить сохранение',
+  });
+  await expect(taskCheckbox).toBeVisible();
+  await taskCheckbox.click();
+  await expect(taskCheckbox).toBeChecked();
+  await expect(
+    page.getByRole('treeitem', { name: 'Задачи', exact: true }),
+  ).toBeVisible();
+  await page
+    .locator('[data-navigation-id="fixed:tasks"] .navigation-row-label')
+    .click();
+  await expect(
+    page.getByText('Нет открытых задач. Добавьте в заметку'),
+  ).toBeVisible();
+  await page
+    .locator('[data-navigation-id="notes"] .navigation-row-label')
+    .click();
+  await noteRow.click();
+  await expect(
+    page.getByRole('checkbox', { name: 'проверить сохранение' }),
+  ).toBeChecked();
+
   await page
     .locator('[data-navigation-id="tag:тег"] .navigation-row-label')
     .click();
@@ -1686,6 +1709,9 @@ test('opens, edits, saves, and restores notes through the integrated editor', as
     'проверить сохранение',
   );
   await expect(restartedPage.locator('.cm-content')).toContainText('Связь');
+  await expect(
+    restartedPage.getByRole('checkbox', { name: 'проверить сохранение' }),
+  ).toBeChecked();
 });
 
 test('debounces editor writes, exposes save states, and retries without losing text', async () => {

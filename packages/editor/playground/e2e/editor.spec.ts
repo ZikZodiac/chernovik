@@ -60,6 +60,12 @@ const commandCases: readonly {
     selected: 'задача',
     result: '- [ ] задача',
   },
+  {
+    name: 'toggleTask',
+    text: '- [ ] задача',
+    selected: 'задача',
+    result: '- [x] задача',
+  },
   { name: 'quote', text: 'строка', selected: 'строка', result: '> строка' },
   {
     name: 'codeBlock',
@@ -101,6 +107,7 @@ const emptyLineCases: readonly {
   { name: 'bulletList', result: '- ' },
   { name: 'orderedList', result: '1. ' },
   { name: 'checklist', result: '- [ ] ' },
+  { name: 'toggleTask', result: '' },
   { name: 'quote', result: '> ' },
   { name: 'codeBlock', result: '```\n\n```' },
   { name: 'link', result: '[текст](url)' },
@@ -148,6 +155,158 @@ test('commits IME composition without losing or duplicating text', async ({
 
   await expect.poll(() => getText(page)).toBe('привет');
   await client.detach();
+});
+
+test('edits nested, ordered, quoted, and task lists with keyboard and mouse', async ({
+  page,
+}) => {
+  await setNote(
+    page,
+    '- parent\n  - child\n1. ordered\n> - quoted\n- [ ] task',
+    0,
+  );
+  await page.evaluate(() => {
+    const text = window.editorPlayground.getText();
+    window.editorPlayground.editor.setSelection(text.length);
+  });
+  await expect(page.locator('.cm-chernovik-list-bullet-widget')).toHaveCount(3);
+  await expect(page.locator('.cm-chernovik-list-level-2')).toHaveCount(1);
+  await expect(page.locator('.cm-chernovik-list-ordered-widget')).toHaveText(
+    '1.',
+  );
+
+  await setNote(page, '- item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => getText(page)).toBe('- item');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
+  await page.keyboard.type('next');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n- next\n- ');
+
+  await setNote(page, '2) item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('2) item\n3) ');
+
+  await setNote(page, '- [ ] todo');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => getText(page)).toBe('- [x] todo');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => getText(page)).toBe('- [ ] todo');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => getText(page)).toBe('- [x] todo');
+
+  await setNote(page, '- [ ] task\nnext', 14);
+  const checkbox = page.getByRole('checkbox', { name: 'task' });
+  await expect(checkbox).toBeVisible();
+  const checkboxHeight = await checkbox.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  const lineHeight = await checkbox.evaluate((element) =>
+    Number.parseFloat(
+      getComputedStyle(element.closest('.cm-line') ?? element).lineHeight,
+    ),
+  );
+  expect(checkboxHeight).toBeLessThan(lineHeight);
+  await checkbox.click();
+  await expect.poll(() => getText(page)).toBe('- [x] task\nnext');
+  await expect(checkbox).toBeChecked();
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      0,
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Control+c');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('- [x] task\nnext');
+
+  await setNote(page, '- item\n- ');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n');
+
+  await setNote(page, '- item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n  ');
+
+  await setNote(page, '- item\n  - ');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n');
+
+  await setNote(page, '- item');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(2);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('item');
+
+  await setNote(page, '- parent\n- child');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(12);
+  });
+  await page.keyboard.press('Tab');
+  await expect.poll(() => getText(page)).toBe('- parent\n  - child');
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => getText(page)).toBe('- parent\n- child');
+
+  await setNote(page, '  - one\n  - two', 0);
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      0,
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => getText(page)).toBe('- one\n- two');
+
+  await setNote(page, '- parent\n  - child');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(13);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('- parent\n- child');
+
+  await setNote(page, '> - quoted');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('> - quoted\n> - ');
+
+  await setNote(page, '```md\n- code\n```');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(12);
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('```md\n- code\n\n```');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(9);
+  });
+  await page.keyboard.press('Tab');
+  await expect.poll(() => getText(page)).toBe('```md\n  - code\n\n```');
+
+  await setNote(page, 'plain text');
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#editor .cm-content')).not.toBeFocused();
 });
 
 test('supports mouse drag, double-click, Shift+Arrow, and Ctrl+A selection', async ({
@@ -250,6 +409,7 @@ test('live previews Markdown without changing copied or undoable source text', a
 
 const captureLivePreviewScreens =
   process.env.CAPTURE_LIVE_PREVIEW === '1' ? test : test.skip;
+const captureListScreens = process.env.CAPTURE_LISTS === '1' ? test : test.skip;
 
 captureLivePreviewScreens(
   'captures Live Preview in both themes',
@@ -302,6 +462,73 @@ captureLivePreviewScreens(
   },
 );
 
+captureListScreens(
+  'captures nested lists and tasks in both themes',
+  async ({ page }) => {
+    const text = [
+      '# Вложенные списки',
+      '- Первый уровень',
+      '  - Второй уровень',
+      '    - Третий уровень',
+      '      - Четвёртый уровень',
+      '1. Нумерованный пункт',
+      '2) Второй номер',
+      '- [ ] Непроверенная задача',
+      '- [x] Выполненная задача',
+      '> - Список в цитате',
+      '>   - Вложенный пункт цитаты',
+      `- Длинный пункт ${'перенос текста '.repeat(20)}`,
+    ].join('\n');
+    await setNote(page, `${text}\n`, text.length + 1);
+    const wrappedLine = page
+      .locator('.cm-line')
+      .filter({ hasText: 'Длинный пункт' });
+    const wrappedLineHeight = await wrappedLine.evaluate(
+      (line) =>
+        line.getBoundingClientRect().height /
+        Number.parseFloat(getComputedStyle(line).lineHeight),
+    );
+    expect(wrappedLineHeight).toBeGreaterThan(1);
+    const wrappedTextLines = await wrappedLine.evaluate((line) => {
+      const content = [...line.querySelectorAll('.cm-chernovik-list')].find(
+        (element) => element.textContent?.includes('Длинный пункт'),
+      );
+      if (content === undefined) {
+        throw new Error('List item text decoration is missing.');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(content);
+      return [...range.getClientRects()]
+        .map(({ left, top }) => ({ left, top }))
+        .filter(
+          (rect, index, rectangles) =>
+            rectangles.findIndex((candidate) => candidate.top === rect.top) ===
+            index,
+        );
+    });
+    const [firstWrappedLine, secondWrappedLine] = wrappedTextLines;
+    if (firstWrappedLine === undefined || secondWrappedLine === undefined) {
+      throw new Error('Long list item did not wrap to a second visual line.');
+    }
+    expect(secondWrappedLine.left).toBeCloseTo(firstWrappedLine.left, 0);
+
+    for (const theme of ['light', 'dark'] as const) {
+      if (theme === 'dark') {
+        await page.getByRole('button', { name: 'Тема: светлая' }).click();
+      }
+      await page.screenshot({
+        path: fileURLToPath(
+          new URL(
+            `../../../../docs/stages/5/screens/5.2-${theme}-lists.png`,
+            import.meta.url,
+          ),
+        ),
+        fullPage: true,
+      });
+    }
+  },
+);
+
 test('runs every formatting command on a selection and an empty line', async ({
   page,
 }) => {
@@ -320,6 +547,7 @@ test('runs every formatting command on a selection and an empty line', async ({
     'bulletList',
     'orderedList',
     'checklist',
+    'toggleTask',
     'quote',
     'codeBlock',
     'link',
@@ -438,6 +666,125 @@ test('benchmarks typing in a 20,000-character document', async ({
   });
 });
 
+test('benchmarks list editing on a 130,000-character document', async ({
+  page,
+}, testInfo) => {
+  const rows = Array.from({ length: 1_300 }, (_, index) => {
+    const marker =
+      index % 4 === 0
+        ? '- [ ] '
+        : index % 4 === 1
+          ? '- '
+          : index % 4 === 2
+            ? `${(index % 20) + 1}. `
+            : '+ ';
+    return `${marker}item ${index} ${'x'.repeat(88)}`;
+  });
+  const text = rows.join('\n').slice(0, 130_000);
+  await setNote(page, text, text.length);
+  await expect.poll(() => getText(page)).toHaveLength(130_000);
+
+  const typingSamples: number[] = [];
+  for (let index = 0; index < 100; index += 1) {
+    const start = performance.now();
+    await page.keyboard.insertText('x');
+    typingSamples.push(performance.now() - start);
+  }
+
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+    window.__listInteractionMetrics = { enter: [], click: [] };
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Enter') {
+          const started = performance.now();
+          requestAnimationFrame(() => {
+            window.__listInteractionMetrics?.enter.push(
+              performance.now() - started,
+            );
+          });
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.matches('.cm-chernovik-task-checkbox')
+        ) {
+          const started = performance.now();
+          requestAnimationFrame(() => {
+            window.__listInteractionMetrics?.click.push(
+              performance.now() - started,
+            );
+          });
+        }
+      },
+      true,
+    );
+  });
+
+  await page.locator('#editor .cm-content').focus();
+  const enterSamples: number[] = [];
+  for (let index = 0; index < 100; index += 1) {
+    await page.keyboard.insertText('x');
+    await page.keyboard.press('Enter');
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__listInteractionMetrics?.enter.length ?? 0),
+    )
+    .toBe(100);
+  enterSamples.push(
+    ...(await page.evaluate(
+      () => window.__listInteractionMetrics?.enter ?? [],
+    )),
+  );
+
+  const firstTask = text.indexOf('- [ ]');
+  await page.evaluate((position) => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+    window.editorPlayground.editor.scrollToPosition(position);
+  }, firstTask);
+  const taskCheckbox = page.locator('.cm-chernovik-task-checkbox').first();
+  const clickSamples: number[] = [];
+  for (let index = 0; index < 20; index += 1) {
+    await taskCheckbox.click();
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__listInteractionMetrics?.click.length ?? 0),
+    )
+    .toBe(20);
+  clickSamples.push(
+    ...(await page.evaluate(
+      () => window.__listInteractionMetrics?.click ?? [],
+    )),
+  );
+
+  const metrics = {
+    characters: text.length,
+    inputP95Ms: percentile95(typingSamples),
+    enterFrameP95Ms: percentile95(enterSamples),
+    checkboxFrameP95Ms: percentile95(clickSamples),
+  };
+  console.log(`List metrics: ${JSON.stringify(metrics)}`);
+  await testInfo.attach('list-benchmark.json', {
+    body: JSON.stringify(metrics, null, 2),
+    contentType: 'application/json',
+  });
+  expect(metrics.inputP95Ms).toBeLessThanOrEqual(20);
+  expect(metrics.enterFrameP95Ms).toBeLessThanOrEqual(30);
+  expect(metrics.checkboxFrameP95Ms).toBeLessThanOrEqual(50);
+});
+
 test('switches token themes and runs with nonce CSP without external requests', async ({
   page,
 }) => {
@@ -527,4 +874,9 @@ async function selectionLength(page: Page): Promise<number> {
     const selection = window.editorPlayground.editor.getSelection();
     return Math.abs(selection.head - selection.anchor);
   });
+}
+
+function percentile95(samples: readonly number[]): number {
+  const sorted = [...samples].sort((left, right) => left - right);
+  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0;
 }
