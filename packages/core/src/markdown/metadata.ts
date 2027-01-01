@@ -23,7 +23,6 @@ export interface NoteMetadata {
   openTaskCount: number;
 }
 
-const HEADING_NODE_NAMES = new Set(['ATXHeading1', 'SetextHeading1']);
 const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 const WHITESPACE_PATTERN = /\p{White_Space}+/gu;
 const TRIM_WHITESPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
@@ -40,9 +39,38 @@ export function foldForSearch(text: string): string {
   return text.replace(/[Ёё]/gu, (character) => (character === 'Ё' ? 'Е' : 'е'));
 }
 
+export function findTitleRange(
+  text: string,
+  tree: Tree = markdownParser.parse(text),
+): { from: number; to: number } | null {
+  let from = 0;
+  while (from <= text.length) {
+    let to = from;
+    while (to < text.length && text[to] !== '\r' && text[to] !== '\n') {
+      to += 1;
+    }
+
+    if (to > from) {
+      const lineTree =
+        tree.topNode.to < to ? markdownParser.parse(text.slice(0, to)) : tree;
+      const projection = collapseWhitespace(
+        toPlainText(text, lineTree, { range: { from, to } }),
+      );
+      if (projection.length > 0) {
+        return { from, to };
+      }
+    }
+
+    if (to === text.length) {
+      break;
+    }
+    from = to + (text[to] === '\r' && text[to + 1] === '\n' ? 2 : 1);
+  }
+  return null;
+}
+
 export function extractMetadata(text: string): NoteMetadata {
   const tree = markdownParser.parse(text);
-  const headings: SyntaxNode[] = [];
   const tags: NoteMetadata['tags'] = [];
   const links: NoteMetadata['links'] = [];
   let openTaskCount = 0;
@@ -54,9 +82,6 @@ export function extractMetadata(text: string): NoteMetadata {
       text.slice(node.from, node.to) === '[ ]'
     ) {
       openTaskCount += 1;
-    }
-    if (HEADING_NODE_NAMES.has(node.name)) {
-      headings.push(node);
     }
     if (node.name !== TAG_NODE_NAME && node.name !== WIKI_LINK_NODE_NAME) {
       return;
@@ -86,24 +111,13 @@ export function extractMetadata(text: string): NoteMetadata {
     }
   });
 
-  let title = '';
-  let selectedHeading: SyntaxNode | undefined;
-  for (const heading of headings) {
-    const candidate = collapseWhitespace(
-      toPlainText(text, tree, { rootNode: heading }),
-    );
-    if (candidate.length > 0) {
-      title = candidate;
-      selectedHeading = heading;
-      break;
-    }
-  }
-
-  const plainProjection = toPlainText(text, tree);
-  if (selectedHeading === undefined) {
-    title = firstNonEmptyLine(plainProjection);
-    title = truncateCodePoints(title, 200);
-  }
+  const titleRange = findTitleRange(text, tree);
+  const title = truncateCodePoints(
+    collapseWhitespace(
+      titleRange === null ? '' : toPlainText(text, tree, { range: titleRange }),
+    ),
+    200,
+  );
 
   const plainText = collapseWhitespace(
     toPlainText(text, tree, { mode: 'search' }),
@@ -123,9 +137,7 @@ export function extractMetadata(text: string): NoteMetadata {
       collapseWhitespace(
         toPlainText(text, tree, {
           mode: 'excerpt',
-          ...(selectedHeading === undefined
-            ? {}
-            : { excludeNode: selectedHeading }),
+          ...(titleRange === null ? {} : { excludeRange: titleRange }),
         }),
       ),
       240,
@@ -152,16 +164,6 @@ function visit(tree: Tree, callback: (node: SyntaxNode) => void): void {
 
 function collapseWhitespace(value: string): string {
   return value.replace(WHITESPACE_PATTERN, ' ').trim();
-}
-
-function firstNonEmptyLine(value: string): string {
-  for (const line of value.split(/\r\n|\r|\n/u)) {
-    const candidate = collapseWhitespace(line);
-    if (candidate.length > 0) {
-      return candidate;
-    }
-  }
-  return '';
 }
 
 function truncateCodePoints(value: string, limit: number): string {

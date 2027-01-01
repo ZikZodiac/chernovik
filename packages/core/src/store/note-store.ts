@@ -43,6 +43,10 @@ import type {
 
 const MAX_UPDATE_COUNT = 200;
 const MAX_UPDATE_BYTES = 1024 * 1024;
+const TITLE_METADATA_VERSION = '1';
+const TITLE_METADATA_VERSION_KEY = 'title_metadata_version';
+const TITLE_METADATA_CURSOR_KEY = 'title_metadata_cursor';
+const TITLE_METADATA_FAILURE_KEY = 'title_metadata_reindex_failed';
 
 export interface NoteRecord {
   id: string;
@@ -111,6 +115,7 @@ export interface NoteListPage {
   notes: NoteRecord[];
   nextCursor?: NoteListCursor;
   derivedMetadataPending: boolean;
+  titleMetadataPending: boolean;
 }
 
 export interface NavigationCounts {
@@ -126,12 +131,20 @@ export interface NavigationCounts {
 export interface NavigationCountsResult {
   counts: NavigationCounts;
   derivedMetadataPending: boolean;
+  titleMetadataPending: boolean;
+  titleMetadataFailed: boolean;
 }
 
 export interface BackfillDerivedMetadataResult {
   processed: number;
   failed: number;
   remaining: number;
+}
+
+export interface ReindexTitleMetadataResult {
+  processed: number;
+  remaining: number;
+  pending: boolean;
 }
 
 export interface NavigationCountsOptions {
@@ -242,6 +255,19 @@ export class NoteStore {
     const metadata = extractMetadata(initialText);
 
     this.driver.transaction(() => {
+      const noteCount =
+        this.driver
+          .prepare('SELECT count(*) AS count FROM notes')
+          .get<{ count: number }>()?.count ?? 0;
+      if (
+        noteCount === 0 &&
+        this.getSetting(TITLE_METADATA_VERSION_KEY) === undefined
+      ) {
+        this.setSetting(TITLE_METADATA_VERSION_KEY, TITLE_METADATA_VERSION);
+        this.driver
+          .prepare('DELETE FROM settings WHERE key IN (?, ?)')
+          .run(TITLE_METADATA_CURSOR_KEY, TITLE_METADATA_FAILURE_KEY);
+      }
       this.driver
         .prepare(
           `INSERT INTO notes (
@@ -502,6 +528,7 @@ export class NoteStore {
       notes,
       ...(nextCursor === undefined ? {} : { nextCursor }),
       derivedMetadataPending: this.hasPendingDerivedMetadata(),
+      titleMetadataPending: this.isTitleMetadataPending(),
     };
   }
 
@@ -566,6 +593,8 @@ export class NoteStore {
         trash: row.trash_count,
       },
       derivedMetadataPending: row.pending_count > 0,
+      titleMetadataPending: this.isTitleMetadataPending(),
+      titleMetadataFailed: this.isTitleMetadataReindexFailed(),
     };
   }
 
@@ -616,6 +645,117 @@ export class NoteStore {
           )
           .get<{ count: number }>()?.count ?? 0;
       return { processed: rows.length, failed, remaining };
+    });
+  }
+
+  reindexTitleMetadata({
+    batchSize,
+  }: {
+    batchSize: number;
+  }): ReindexTitleMetadataResult {
+    if (!Number.isSafeInteger(batchSize) || batchSize <= 0) {
+      throw new RangeError(
+        'Title metadata reindex batch size must be a positive safe integer.',
+      );
+    }
+
+    return this.driver.transaction(() => {
+      const version = this.getSetting(TITLE_METADATA_VERSION_KEY);
+      if (version === TITLE_METADATA_VERSION) {
+        return { processed: 0, remaining: 0, pending: false };
+      }
+      if (version !== undefined && !/^(0|[1-9]\d*)$/u.test(version)) {
+        throw new Error('Stored title metadata version is invalid.');
+      }
+      if (
+        version !== undefined &&
+        Number(version) > Number(TITLE_METADATA_VERSION)
+      ) {
+        throw new Error(
+          `Title metadata version ${version} is newer than supported version ${TITLE_METADATA_VERSION}.`,
+        );
+      }
+
+      this.driver
+        .prepare('DELETE FROM settings WHERE key = ?')
+        .run(TITLE_METADATA_FAILURE_KEY);
+      const storedCursor = this.getSetting(TITLE_METADATA_CURSOR_KEY);
+      const cursor = storedCursor === undefined ? 0 : Number(storedCursor);
+      if (
+        (storedCursor !== undefined && !/^(0|[1-9]\d*)$/u.test(storedCursor)) ||
+        !Number.isSafeInteger(cursor) ||
+        cursor < 0
+      ) {
+        throw new Error('Stored title metadata reindex cursor is invalid.');
+      }
+
+      const rows = this.driver
+        .prepare(
+          `SELECT fts_id, id FROM notes
+           WHERE fts_id > ?
+           ORDER BY fts_id
+           LIMIT ?`,
+        )
+        .all<{ fts_id: number; id: string }>(cursor, batchSize);
+      const update = this.driver.prepare(
+        `UPDATE notes SET title = ?, title_key = ?, excerpt = ?, search_title = ?
+         WHERE id = ?`,
+      );
+      for (const { id } of rows) {
+        const doc = docFromUpdates(
+          id,
+          this.readUpdates(id).map((row) => row.update_blob),
+        );
+        try {
+          const metadata = extractMetadata(getText(doc));
+          update.run(
+            metadata.title,
+            metadata.titleKey,
+            metadata.excerpt,
+            metadata.searchTitle,
+            id,
+          );
+        } finally {
+          doc.destroy();
+        }
+      }
+
+      const nextCursor = rows.at(-1)?.fts_id ?? cursor;
+      const remaining =
+        this.driver
+          .prepare('SELECT count(*) AS count FROM notes WHERE fts_id > ?')
+          .get<{ count: number }>(nextCursor)?.count ?? 0;
+      if (remaining > 0) {
+        this.setSetting(TITLE_METADATA_CURSOR_KEY, String(nextCursor));
+        return { processed: rows.length, remaining, pending: true };
+      }
+
+      this.driver
+        .prepare('DELETE FROM settings WHERE key = ?')
+        .run(TITLE_METADATA_CURSOR_KEY);
+      this.setSetting(TITLE_METADATA_VERSION_KEY, TITLE_METADATA_VERSION);
+      return { processed: rows.length, remaining: 0, pending: false };
+    });
+  }
+
+  isTitleMetadataPending(): boolean {
+    if (
+      this.getSetting(TITLE_METADATA_VERSION_KEY) === TITLE_METADATA_VERSION
+    ) {
+      return false;
+    }
+    return (
+      this.driver.prepare('SELECT 1 FROM notes LIMIT 1').get() !== undefined
+    );
+  }
+
+  isTitleMetadataReindexFailed(): boolean {
+    return this.getSetting(TITLE_METADATA_FAILURE_KEY) === '1';
+  }
+
+  markTitleMetadataReindexFailed(): void {
+    this.driver.transaction(() => {
+      this.setSetting(TITLE_METADATA_FAILURE_KEY, '1');
     });
   }
 
@@ -1203,6 +1343,21 @@ export class NoteStore {
         .prepare('SELECT 1 FROM notes WHERE id = ? AND open_task_count = -1')
         .get(id) !== undefined
     );
+  }
+
+  private getSetting(key: string): string | undefined {
+    return this.driver
+      .prepare('SELECT value FROM settings WHERE key = ?')
+      .get<{ value: string }>(key)?.value;
+  }
+
+  private setSetting(key: string, value: string): void {
+    this.driver
+      .prepare(
+        `INSERT INTO settings (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(key, value);
   }
 
   private replaceTags(

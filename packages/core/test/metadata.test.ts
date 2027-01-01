@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import {
   extractMetadata,
+  findTitleRange,
   foldForSearch,
   normalizeKey,
 } from '../src/markdown/metadata.js';
@@ -62,20 +63,23 @@ describe('Markdown metadata', () => {
     expect(findFirstSearchMatchRange(text, ['missing'])).toBeUndefined();
   });
 
-  it('extracts the first H1, leaves preceding text in the excerpt, and folds FTS text', () => {
-    const metadata = extractMetadata(
-      'До заголовка\n\n# **Ёж**\nПосле заголовка #Метка',
-    );
+  it('uses the first non-empty projected line as title and excludes it from excerpt', () => {
+    const text = '---\r\n \r\nДо **первого**\n# **Ёж**\nПосле #Метка';
+    const titleStart = text.indexOf('До');
+    const titleEnd = text.indexOf('\n', titleStart);
+    const metadata = extractMetadata(text);
 
     expect(metadata).toMatchObject({
-      title: 'Ёж',
-      titleKey: 'ёж',
-      excerpt: 'До заголовка После заголовка #Метка',
-      plainText: 'До заголовка Ёж После заголовка #Метка',
-      searchTitle: 'Еж',
-      searchText: 'До заголовка Еж После заголовка #Метка',
+      title: 'До первого',
+      titleKey: 'до первого',
+      excerpt: 'Ёж После #Метка',
+      plainText: 'До первого Ёж После #Метка',
+      searchTitle: 'До первого',
+      searchText: 'До первого Еж После #Метка',
       searchTags: 'Метка',
     });
+    expect(findTitleRange(text)).toEqual({ from: titleStart, to: titleEnd });
+    expect(findTitleRange('---\n')).toBeNull();
   });
 
   it('extracts every tag and wiki link with normalized keys and UTF-16 offsets', () => {
@@ -128,8 +132,8 @@ describe('Markdown metadata', () => {
     expect(metadata.charCount).toBe([...metadata.plainText].length);
   });
 
-  it('limits fallback titles and excerpts by Unicode code points, not UTF-16 units', () => {
-    const text = `${'ж'.repeat(239)}🐈${'ё'.repeat(20)}`;
+  it('limits titles and excerpts by Unicode code points, not UTF-16 units', () => {
+    const text = `${'ж'.repeat(239)}🐈${'ё'.repeat(20)}\n${'x'.repeat(239)}🐈`;
     const metadata = extractMetadata(text);
 
     expect([...metadata.title]).toHaveLength(200);
@@ -137,7 +141,7 @@ describe('Markdown metadata', () => {
     expect(metadata.excerpt.endsWith('🐈')).toBe(true);
 
     const longHeading = extractMetadata(`# ${'т'.repeat(250)}`);
-    expect([...longHeading.title]).toHaveLength(250);
+    expect([...longHeading.title]).toHaveLength(200);
   });
 
   it('does not extract tags from Markdown link, image, or HTML attributes', () => {
@@ -232,7 +236,7 @@ describe('Markdown metadata', () => {
 
     expect(metadata).toMatchObject({
       title: '#тег',
-      excerpt: '#тег',
+      excerpt: '',
       tags: [{ key: 'тег', display: 'тег', from: 1, to: 5 }],
       wordCount: 1,
       charCount: 4,
@@ -263,7 +267,7 @@ describe('Markdown metadata', () => {
     const commentBlock = extractMetadata('<!-- #скрыто [[цель]] -->\n\n#видно');
     expect(commentBlock).toMatchObject({
       title: '#видно',
-      excerpt: '#видно',
+      excerpt: '',
       searchText: '#скрыто [[цель]] #видно',
       tags: [{ display: 'видно' }],
       links: [],
@@ -272,7 +276,7 @@ describe('Markdown metadata', () => {
     const inlineComment = extractMetadata('текст <!-- заметка --> конец');
     expect(inlineComment).toMatchObject({
       title: 'текст конец',
-      excerpt: 'текст конец',
+      excerpt: '',
       searchText: 'текст заметка конец',
       tags: [],
       links: [],
@@ -283,6 +287,7 @@ describe('Markdown metadata', () => {
     );
     expect(processingInstruction).toMatchObject({
       title: '#видно',
+      excerpt: '',
       searchText: '#скрыто [[цель]] #видно',
       tags: [{ display: 'видно' }],
       links: [],
@@ -293,7 +298,7 @@ describe('Markdown metadata', () => {
     );
     expect(inlineProcessingInstruction).toMatchObject({
       title: 'текст конец',
-      excerpt: 'текст конец',
+      excerpt: '',
       searchText: 'текст заметка #скрыто [[цель]] конец',
       tags: [],
       links: [],
@@ -304,6 +309,7 @@ describe('Markdown metadata', () => {
     );
     expect(htmlBlock).toMatchObject({
       title: 'текст конец',
+      excerpt: '',
       searchText: 'текст заметка #скрыто [[цель]] конец',
       tags: [],
       links: [],

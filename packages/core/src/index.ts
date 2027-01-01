@@ -15,6 +15,7 @@ export { replaceRanges, TextEditError } from './text-edit.js';
 export type { TextEdit, TextEditErrorCode } from './text-edit.js';
 export {
   extractMetadata,
+  findTitleRange,
   foldForSearch,
   normalizeKey,
 } from './markdown/metadata.js';
@@ -87,6 +88,7 @@ export type {
   AppendUpdateOptions,
   AppendUpdateResult,
   BackfillDerivedMetadataResult,
+  ReindexTitleMetadataResult,
   NavigationCounts,
   NavigationCountsOptions,
   NavigationCountsResult,

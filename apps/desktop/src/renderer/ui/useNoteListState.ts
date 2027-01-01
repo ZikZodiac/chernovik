@@ -42,6 +42,7 @@ export function useNoteListState(
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
+  const [titleMetadataPending, setTitleMetadataPending] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [listViewLoaded, setListViewLoaded] = useState(false);
   const requestId = useRef(0);
@@ -132,6 +133,7 @@ export function useNoteListState(
       nextCursorRef.current = page.nextCursor;
       setNotes(page.notes);
       setNextCursor(page.nextCursor);
+      setTitleMetadataPending(page.titleMetadataPending);
       setError(false);
       errorToastShown.current = false;
     } catch {
@@ -149,6 +151,7 @@ export function useNoteListState(
     const activeRequestId = ++requestId.current;
     const pagesToLoad = loadedPageCount.current;
     const refreshedNotes: DesktopListNote[] = [];
+    let refreshedTitleMetadataPending = false;
     let cursor: DesktopNoteListPage['nextCursor'];
     setLoading(true);
     setLoadingMore(false);
@@ -160,6 +163,7 @@ export function useNoteListState(
           return;
         }
         refreshedNotes.push(...page.notes);
+        refreshedTitleMetadataPending = page.titleMetadataPending;
         cursor = page.nextCursor;
         if (cursor === undefined) {
           break;
@@ -172,6 +176,7 @@ export function useNoteListState(
       nextCursorRef.current = cursor;
       setNotes(refreshedNotes);
       setNextCursor(cursor);
+      setTitleMetadataPending(refreshedTitleMetadataPending);
       setError(false);
       errorToastShown.current = false;
     } catch {
@@ -204,6 +209,7 @@ export function useNoteListState(
       loadedPageCount.current += 1;
       setNotes(nextNotes);
       setNextCursor(page.nextCursor);
+      setTitleMetadataPending(page.titleMetadataPending);
       setError(false);
       errorToastShown.current = false;
     } catch {
@@ -364,6 +370,7 @@ export function useNoteListState(
     } satisfies NoteListDataSource,
     refreshList,
     selectedNoteId,
+    titleMetadataPending,
     setSelectedNoteId,
     sort,
     setSort,

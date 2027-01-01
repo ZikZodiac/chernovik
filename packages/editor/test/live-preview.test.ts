@@ -17,6 +17,29 @@ const markdownFiles = readdirSync(corpusDirectory)
   .sort();
 
 describe('live preview ranges', () => {
+  it('marks the first non-empty projected line as the note title', () => {
+    const text = '---\n\nПлоский **заголовок**\n# Поздний H1';
+    const titleStart = text.indexOf('Плоский');
+    const ranges = collectLivePreviewRanges(
+      text,
+      [{ from: 0, to: text.length }],
+      [],
+    );
+
+    expect(
+      ranges.find(
+        (range) =>
+          range.kind === 'line' &&
+          range.className === 'cm-chernovik-title-line',
+      ),
+    ).toEqual({
+      kind: 'line',
+      className: 'cm-chernovik-title-line',
+      from: titleStart,
+      to: titleStart,
+    });
+  });
+
   it('hides Markdown markers outside the cursor line', () => {
     const text = [
       '# Heading',
@@ -116,6 +139,48 @@ describe('live preview ranges', () => {
         .filter((range) => range.kind === 'replace')
         .map((range) => text.slice(range.from, range.to)),
     ).toContain('> ');
+  });
+
+  it('decorates every quoted list and blank line at its nesting depth', () => {
+    const text = [
+      '> Цитата',
+      '> - Пункт списка',
+      '>   - Вложенный пункт',
+      '>',
+      '> - После пустой строки',
+      '> > Вложенная цитата',
+      '> > - Список во вложенной цитате',
+      '> >',
+      '> > > Глубокая цитата',
+    ].join('\n');
+    const ranges = collectLivePreviewRanges(
+      text,
+      [{ from: 0, to: text.length }],
+      [],
+    );
+    const quoteLines = ranges
+      .filter((range) => range.className.startsWith('cm-chernovik-quote-line-'))
+      .sort((left, right) => left.from - right.from);
+    const expectedLines = text.split('\n').map((_, index) => {
+      let from = 0;
+      for (let current = 0; current < index; current += 1) {
+        from = text.indexOf('\n', from) + 1;
+      }
+      return from;
+    });
+
+    expect(quoteLines.map((range) => range.from)).toEqual(expectedLines);
+    expect(quoteLines.map((range) => range.className)).toEqual([
+      'cm-chernovik-quote-line-1',
+      'cm-chernovik-quote-line-1',
+      'cm-chernovik-quote-line-1',
+      'cm-chernovik-quote-line-1',
+      'cm-chernovik-quote-line-1',
+      'cm-chernovik-quote-line-2',
+      'cm-chernovik-quote-line-2',
+      'cm-chernovik-quote-line-2',
+      'cm-chernovik-quote-line-3',
+    ]);
   });
 
   it('marks the first and last rendered line of fenced code blocks', () => {

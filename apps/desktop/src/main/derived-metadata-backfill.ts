@@ -1,5 +1,3 @@
-import type { BackfillDerivedMetadataResult } from '@chernovik/core';
-
 const MAX_CONSECUTIVE_FAILURES = 5;
 const RETRY_DELAY_MS = 1_000;
 
@@ -8,18 +6,25 @@ export interface DerivedMetadataBackfillRunner {
   close(): void;
 }
 
+interface MetadataBatchResult {
+  processed: number;
+  remaining: number;
+  failed?: number;
+}
+
 export function createDerivedMetadataBackfillRunner({
   runBatch,
   onSkippedNotes,
   onStopped,
 }: {
-  runBatch: () => BackfillDerivedMetadataResult;
-  onSkippedNotes: (failed: number) => void;
-  onStopped: () => void;
+  runBatch: () => MetadataBatchResult;
+  onSkippedNotes?: (failed: number) => void;
+  onStopped: (error?: unknown) => void;
 }): DerivedMetadataBackfillRunner {
   let immediate: NodeJS.Immediate | undefined;
   let retryTimer: NodeJS.Timeout | undefined;
   let consecutiveFailures = 0;
+  let lastError: unknown;
   let started = false;
   let closed = false;
 
@@ -41,22 +46,23 @@ export function createDerivedMetadataBackfillRunner({
       return;
     }
 
-    let result: BackfillDerivedMetadataResult;
+    let result: MetadataBatchResult;
     try {
       result = runBatch();
-    } catch {
+    } catch (error) {
+      lastError = error;
       consecutiveFailures += 1;
       if (consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
         schedule(RETRY_DELAY_MS);
       } else {
-        onStopped();
+        onStopped(lastError);
       }
       return;
     }
 
     consecutiveFailures = 0;
-    if (result.failed > 0) {
-      onSkippedNotes(result.failed);
+    if ('failed' in result && result.failed > 0) {
+      onSkippedNotes?.(result.failed);
     }
     if (result.remaining > 0) {
       schedule();

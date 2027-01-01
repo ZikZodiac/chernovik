@@ -90,7 +90,12 @@ describe('Desktop App', () => {
         }),
         listNotes: vi.fn<DesktopApi['listNotes']>().mockResolvedValue({
           ok: true,
-          data: { notes: [], derivedMetadataPending: false },
+          data: {
+            notes: [],
+            derivedMetadataPending: false,
+            titleMetadataPending: false,
+            titleMetadataFailed: false,
+          },
         }),
         searchNotes: vi.fn<DesktopApi['searchNotes']>().mockResolvedValue({
           ok: true,
@@ -109,6 +114,8 @@ describe('Desktop App', () => {
               trash: 0,
             },
             derivedMetadataPending: false,
+            titleMetadataPending: false,
+            titleMetadataFailed: false,
           },
         }),
         getTagTree: vi.fn().mockResolvedValue({ ok: true, data: [] }),

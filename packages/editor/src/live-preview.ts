@@ -8,7 +8,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { markdownParser } from '@chernovik/core/markdown';
+import { findTitleRange, markdownParser } from '@chernovik/core/markdown';
 import type { isProtected } from '@chernovik/core/markdown';
 
 type SyntaxNode = Parameters<typeof isProtected>[0];
@@ -237,6 +237,22 @@ function collectRanges(
       ranges.push(range);
     }
   };
+  const titleRange = findTitleRange(source.slice(0, source.length), tree);
+  if (titleRange !== null) {
+    const titleLine = source.lineAt(titleRange.from);
+    if (
+      regions.some(
+        (region) => region.from <= titleLine.to && region.to >= titleLine.from,
+      )
+    ) {
+      addRange({
+        kind: 'line',
+        className: 'cm-chernovik-title-line',
+        from: titleLine.from,
+        to: titleLine.from,
+      });
+    }
+  }
   const quoteMarkerCounts = new Map<number, number>();
   const quoteLevels = new Map<number, number>();
 

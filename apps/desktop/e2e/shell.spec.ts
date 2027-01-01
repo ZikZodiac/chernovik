@@ -1743,6 +1743,9 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
   await expect(editor).toBeVisible();
   await editor.fill(text);
   await expect(editor).toContainText('Ordered hundred marker');
+  await expect(editor.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Paragraph reference',
+  );
 
   for (const [label, theme] of [
     ['Светлая', 'light'],
@@ -1809,6 +1812,7 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
             bottom: bounds.bottom,
           };
         });
+
         const textLeft = (label: string): number => {
           const line = findLine(label);
           const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -1867,6 +1871,154 @@ test('keeps list markers inside the Desktop editor and aligns list text at every
   }
 });
 
+test('renders the first projected note line as its title in both themes', async () => {
+  currentApp = await launchApp(createProfile());
+  const page = await currentApp.firstWindow();
+  await page
+    .getByRole('button', { name: 'Новая заметка', exact: true })
+    .last()
+    .click();
+  const editor = page.locator('.editor-panel .cm-content');
+  await expect(editor.locator('.cm-placeholder')).toHaveText('Заголовок');
+  await editor.fill(
+    'Название без маркера\n\n# Поздний H1\nТекст остаётся в заметке.',
+  );
+  await expect(editor.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Название без маркера',
+  );
+  await expect(
+    page.getByRole('option', { name: /Название без маркера/u }),
+  ).toBeVisible();
+
+  for (const [label, fileName] of [
+    ['Светлая', '5.5-note-title-light.png'],
+    ['Тёмная', '5.5-note-title-dark.png'],
+  ] as const) {
+    await setTheme(page, label);
+    await page.screenshot({
+      path: join(listScreenshotsDirectory, fileName),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
+
+test('captures 5.5 title and quote states in the real Desktop window', async () => {
+  mkdirSync(listScreenshotsDirectory, { recursive: true });
+  currentApp = await launchApp(createProfile(), { CHERNOVIK_E2E: '1' });
+  const page = await currentApp.firstWindow();
+  const editor = page.locator('.editor-panel .cm-content');
+  const captureBothThemes = async (name: string) => {
+    for (const [label, theme] of [
+      ['Светлая', 'light'],
+      ['Тёмная', 'dark'],
+    ] as const) {
+      await setTheme(page, label);
+      await page.screenshot({
+        path: join(listScreenshotsDirectory, `5.5-fix-${name}-${theme}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  };
+  const createNote = async () => {
+    await page
+      .getByRole('button', { name: 'Новая заметка', exact: true })
+      .last()
+      .click();
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('.cm-placeholder')).toHaveText('Заголовок');
+  };
+
+  await createNote();
+  await expect(editor.locator('.cm-placeholder')).toHaveText('Заголовок');
+  await captureBothThemes('empty-note');
+
+  await editor.fill('# Заголовок\nТекст под заголовком.');
+  await expect(editor.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Заголовок',
+  );
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await captureBothThemes('title-h1');
+
+  await createNote();
+  await editor.fill('Заголовок\nТекст под заголовком без решётки.');
+  await expect(editor.locator('.cm-line.cm-chernovik-title-line')).toHaveText(
+    'Заголовок',
+  );
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await captureBothThemes('title-plain');
+
+  const noteCard = page.getByRole('option', { name: /Заголовок/u }).first();
+  await expect(noteCard).toBeVisible();
+  await noteCard.click();
+  await captureBothThemes('note-card');
+
+  await createNote();
+  await editor.fill(
+    [
+      '> Цитата',
+      '> - Пункт списка',
+      '>   - Вложенный пункт',
+      '>',
+      '> - После пустой строки',
+      '> > Вложенная цитата',
+      '> > - Список во вложенной цитате',
+    ].join('\n'),
+  );
+  await expect(editor).toContainText('Список во вложенной цитате');
+  await expect(page.locator('.save-status--saved')).toBeVisible();
+  await captureBothThemes('quote-list');
+});
+
+test('captures title reindex status using an isolated legacy database', async () => {
+  const profile = createProfile();
+  const libraryDirectory = join(profile, 'library');
+  const databasePath = join(libraryDirectory, 'chernovik.db');
+  const legacyNoteId = '018f0000-0000-7000-8000-000000000002';
+  const legacyText = '# Заголовок\nСтарый индекс';
+  mkdirSync(libraryDirectory, { recursive: true });
+  const database = new DatabaseSync(databasePath);
+  database.exec(
+    readFileSync(resolve(appRoot, '../../packages/core/schema.sql'), 'utf8'),
+  );
+  database
+    .prepare(
+      'INSERT INTO notes (id, title, title_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(legacyNoteId, 'Устаревший заголовок', 'устаревший заголовок', 10, 20);
+  const legacyDoc = createNoteDoc(legacyNoteId, legacyText);
+  database
+    .prepare(
+      `INSERT INTO note_updates (note_id, sequence, update_blob, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(legacyNoteId, 1, encodeFullState(legacyDoc), 20);
+  legacyDoc.destroy();
+  database.close();
+
+  currentApp = await launchApp(profile, {
+    CHERNOVIK_E2E: '1',
+    CHERNOVIK_E2E_PAUSE_TITLE_REINDEX: '1',
+  });
+  const page = await currentApp.firstWindow();
+  await expect(page.getByText('Обновляем индекс заметок…')).toBeVisible();
+  for (const [label, theme] of [
+    ['Светлая', 'light'],
+    ['Тёмная', 'dark'],
+  ] as const) {
+    await setTheme(page, label);
+    await page.screenshot({
+      path: join(
+        listScreenshotsDirectory,
+        `5.5-fix-index-updating-${theme}.png`,
+      ),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
+
 test('debounces editor writes, exposes save states, and retries without losing text', async () => {
   const profile = createProfile();
   currentApp = await launchApp(profile, { CHERNOVIK_E2E: '1' });
@@ -1901,6 +2053,7 @@ test('debounces editor writes, exposes save states, and retries without losing t
   await page.keyboard.press('Control+n');
   const editor = page.locator('.cm-content');
   await expect(editor).toBeFocused();
+  await expect(editor.locator('.cm-placeholder')).toHaveText('Заголовок');
   const shellRendersBeforeTyping = await page.evaluate(
     () => globalThis.__chernovikAppShellRenderCount ?? -1,
   );
@@ -2739,6 +2892,7 @@ test('opens and backs up a schema-v1 database during migration', async () => {
   const libraryDirectory = join(profile, 'library');
   const databasePath = join(libraryDirectory, 'chernovik.db');
   const legacyNoteId = '018f0000-0000-7000-8000-000000000001';
+  const legacyText = 'Первая строка\n# Поздний H1\nТело заметки';
   mkdirSync(libraryDirectory, { recursive: true });
   const legacyDatabase = new DatabaseSync(databasePath);
   legacyDatabase.exec(
@@ -2748,7 +2902,15 @@ test('opens and backs up a schema-v1 database during migration', async () => {
     .prepare(
       'INSERT INTO notes (id, title, title_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     )
-    .run(legacyNoteId, 'Legacy v1 note', 'legacy v1 note', 10, 20);
+    .run(legacyNoteId, 'Поздний H1', 'поздний h1', 10, 20);
+  const legacyDoc = createNoteDoc(legacyNoteId, legacyText);
+  legacyDatabase
+    .prepare(
+      `INSERT INTO note_updates (note_id, sequence, update_blob, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(legacyNoteId, 1, encodeFullState(legacyDoc), 20);
+  legacyDoc.destroy();
   legacyDatabase.close();
 
   currentApp = await launchApp(profile);
@@ -2768,7 +2930,18 @@ test('opens and backs up a schema-v1 database during migration', async () => {
         );
       }, legacyNoteId),
     )
-    .toBe('Legacy v1 note');
+    .toBe('Первая строка');
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const result = await window.chernovik.getNavigationCounts({
+          today: { from: 0, to: Number.MAX_SAFE_INTEGER },
+        });
+        return result.ok ? result.data.titleMetadataPending : null;
+      }),
+    )
+    .toBe(false);
+  await expect(page.getByText('Обновляем индекс заметок…')).toHaveCount(0);
 
   const backups = readdirSync(libraryDirectory).filter((name) =>
     name.startsWith('chernovik.db.bak-1-'),
@@ -3012,6 +3185,8 @@ test('exposes navigation filters, filtered search, and counts over preload IPC',
       trash: 1,
     },
     derivedMetadataPending: false,
+    titleMetadataPending: false,
+    titleMetadataFailed: false,
   });
   expect(result.pending).toBe(false);
 

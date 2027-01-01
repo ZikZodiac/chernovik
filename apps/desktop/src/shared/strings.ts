@@ -137,7 +137,11 @@ export const strings = {
   noteListSortCreated: 'Создание',
   noteListSortTitle: 'Название',
   noteListUntitled: 'Без названия',
+  noteTitlePlaceholder: 'Заголовок',
   noteListLoading: 'Загрузка заметок…',
+  noteTitleMetadataUpdating: 'Обновляем индекс заметок…',
+  noteTitleMetadataError:
+    'Не удалось обновить названия заметок. Перезапустите приложение, чтобы повторить.',
   noteListRetry: 'Повторить',
   noteListError: 'Не удалось загрузить список заметок.',
   noteListPending: 'Список ещё уточняется',

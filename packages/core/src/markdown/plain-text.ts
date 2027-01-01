@@ -2,9 +2,16 @@ import type { SyntaxNode, Tree, TreeCursor } from '@lezer/common';
 
 export type PlainTextMode = 'plain' | 'excerpt' | 'search';
 
+export interface TextRange {
+  from: number;
+  to: number;
+}
+
 export interface PlainTextOptions {
   mode?: PlainTextMode;
   excludeNode?: SyntaxNode;
+  excludeRange?: TextRange;
+  range?: TextRange;
   rootNode?: SyntaxNode;
 }
 
@@ -34,6 +41,8 @@ export function toPlainText(
     options.rootNode ?? tree.topNode,
     mode,
     options.excludeNode,
+    options.range,
+    options.excludeRange,
   );
 }
 
@@ -42,16 +51,29 @@ function renderNode(
   node: SyntaxNode,
   mode: PlainTextMode,
   excludeNode: SyntaxNode | undefined,
+  range: TextRange | undefined,
+  excludeRange: TextRange | undefined,
 ): string {
   interface Frame {
     cursor: TreeCursor | null;
     node: SyntaxNode;
+    from: number;
+    to: number;
     position: number;
     stage: 'enter' | 'children';
   }
 
+  const rootFrom = Math.max(node.from, range?.from ?? node.from);
+  const rootTo = Math.min(node.to, range?.to ?? node.to);
   const frames: Frame[] = [
-    { cursor: null, node, position: node.from, stage: 'enter' },
+    {
+      cursor: null,
+      node,
+      from: rootFrom,
+      to: rootTo,
+      position: rootFrom,
+      stage: 'enter',
+    },
   ];
   const chunks: string[] = [];
   while (frames.length > 0) {
@@ -60,8 +82,21 @@ function renderNode(
       break;
     }
 
+    if (frame.from >= frame.to) {
+      frames.pop();
+      continue;
+    }
+
     if (frame.stage === 'enter') {
-      const special = renderSpecialNode(text, frame.node, mode, excludeNode);
+      const special = renderSpecialNode(
+        text,
+        frame.node,
+        mode,
+        excludeNode,
+        frame.from,
+        frame.to,
+        excludeRange,
+      );
       if (special !== undefined) {
         chunks.push(special);
         frames.pop();
@@ -69,9 +104,13 @@ function renderNode(
       }
 
       const cursor = frame.node.cursor();
-      if (!cursor.firstChild()) {
+      let hasChild = cursor.firstChild();
+      while (hasChild && cursor.to <= frame.from) {
+        hasChild = cursor.nextSibling();
+      }
+      if (!hasChild || cursor.from >= frame.to) {
         chunks.push(
-          renderGap(text, frame.node.from, frame.node.to, frame.node),
+          renderGap(text, frame.from, frame.to, frame.node, excludeRange),
         );
         frames.pop();
         continue;
@@ -80,32 +119,58 @@ function renderNode(
       frame.cursor = cursor;
       frame.stage = 'children';
       const child = cursor.node;
-      chunks.push(renderGap(text, frame.node.from, child.from, frame.node));
-      frame.position = child.to;
+      const childFrom = Math.max(frame.from, child.from);
+      const childTo = Math.min(frame.to, child.to);
+      chunks.push(
+        renderGap(text, frame.from, childFrom, frame.node, excludeRange),
+      );
+      frame.position = childTo;
       frames.push({
         cursor: null,
         node: child,
-        position: child.from,
+        from: childFrom,
+        to: childTo,
+        position: childFrom,
         stage: 'enter',
       });
       continue;
     }
 
     const cursor = frame.cursor;
-    if (cursor !== null && cursor.nextSibling()) {
+    if (cursor === null) {
+      chunks.push(
+        renderGap(text, frame.position, frame.to, frame.node, excludeRange),
+      );
+      frames.pop();
+      continue;
+    }
+
+    let hasSibling = cursor.nextSibling();
+    while (hasSibling && cursor.to <= frame.position) {
+      hasSibling = cursor.nextSibling();
+    }
+    if (hasSibling && cursor.from < frame.to) {
       const child = cursor.node;
-      chunks.push(renderGap(text, frame.position, child.from, frame.node));
-      frame.position = child.to;
+      const childFrom = Math.max(frame.position, child.from);
+      const childTo = Math.min(frame.to, child.to);
+      chunks.push(
+        renderGap(text, frame.position, childFrom, frame.node, excludeRange),
+      );
+      frame.position = childTo;
       frames.push({
         cursor: null,
         node: child,
-        position: child.from,
+        from: childFrom,
+        to: childTo,
+        position: childFrom,
         stage: 'enter',
       });
       continue;
     }
 
-    chunks.push(renderGap(text, frame.position, frame.node.to, frame.node));
+    chunks.push(
+      renderGap(text, frame.position, frame.to, frame.node, excludeRange),
+    );
     frames.pop();
   }
   return chunks.join('');
@@ -116,7 +181,17 @@ function renderSpecialNode(
   node: SyntaxNode,
   mode: PlainTextMode,
   excludeNode: SyntaxNode | undefined,
+  from: number,
+  to: number,
+  excludeRange: TextRange | undefined,
 ): string | undefined {
+  if (
+    excludeRange !== undefined &&
+    excludeRange.from <= from &&
+    excludeRange.to >= to
+  ) {
+    return '';
+  }
   if (
     excludeNode !== undefined &&
     node.name === excludeNode.name &&
@@ -135,7 +210,10 @@ function renderSpecialNode(
     return '';
   }
   if (node.name === 'HTMLBlock') {
-    return stripHtmlMarkup(text.slice(node.from, node.to), mode);
+    return stripHtmlMarkup(
+      sliceExcludingRange(text, from, to, excludeRange),
+      mode,
+    );
   }
   if (COMMENT_NODE_NAMES.has(node.name)) {
     if (mode !== 'search') {
@@ -148,7 +226,12 @@ function renderSpecialNode(
     );
   }
   if (node.name === 'Escape') {
-    return text.slice(node.from + 1, node.to);
+    return sliceExcludingRange(
+      text,
+      Math.max(from, node.from + 1),
+      to,
+      excludeRange,
+    );
   }
   if (node.name === 'LinkReference') {
     if (mode !== 'search') {
@@ -164,7 +247,7 @@ function renderSpecialNode(
     if (mode !== 'search' && hasAncestor(node, 'Link')) {
       return '';
     }
-    const value = text.slice(node.from, node.to);
+    const value = sliceExcludingRange(text, from, to, excludeRange);
     return mode === 'search' && hasAncestor(node, 'Link') ? ` ${value}` : value;
   }
   if (
@@ -180,7 +263,7 @@ function renderSpecialNode(
       hasAncestor(node, 'Link') ||
       hasAncestor(node, 'Image'))
   ) {
-    return text.slice(node.from, node.to);
+    return sliceExcludingRange(text, from, to, excludeRange);
   }
   return undefined;
 }
@@ -190,11 +273,31 @@ function renderGap(
   from: number,
   to: number,
   parent: SyntaxNode,
+  excludeRange: TextRange | undefined,
 ): string {
-  const gap = text.slice(from, to);
+  const gap = sliceExcludingRange(text, from, to, excludeRange);
   return parent.name === 'SetextHeading1' && hasAncestor(parent, 'Blockquote')
     ? stripSetextQuoteMarker(gap)
     : gap;
+}
+
+function sliceExcludingRange(
+  text: string,
+  from: number,
+  to: number,
+  excludeRange: TextRange | undefined,
+): string {
+  if (
+    excludeRange === undefined ||
+    excludeRange.to <= from ||
+    excludeRange.from >= to
+  ) {
+    return text.slice(from, to);
+  }
+  return (
+    text.slice(from, Math.max(from, excludeRange.from)) +
+    text.slice(Math.min(to, excludeRange.to), to)
+  );
 }
 
 function stripSetextQuoteMarker(text: string): string {

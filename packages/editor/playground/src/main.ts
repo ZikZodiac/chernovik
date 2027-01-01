@@ -51,6 +51,7 @@ const editor = window.ChernovikEditor.createEditor(editorElement, {
   theme: 'light',
   lang: 'ru',
   cspNonce: CSP_NONCE,
+  titlePlaceholder: 'Название заметки',
 });
 
 for (const button of document.querySelectorAll<HTMLButtonElement>(

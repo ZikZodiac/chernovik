@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import type { EditorHandle, EditorOptions } from '@chernovik/editor';
 import type { YText } from '@chernovik/core/markdown';
+import { strings } from '../shared/strings.js';
 
 declare global {
   interface Window {
@@ -45,6 +46,7 @@ export function createDesktopEditor(
     theme,
     readOnly,
     cspNonce: nonce,
+    titlePlaceholder: strings.noteTitlePlaceholder,
   });
 }
 

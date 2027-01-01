@@ -39,6 +39,10 @@ const { databasePath } = workerDataSchema.parse(workerData);
 type ListRequest = z.infer<(typeof ipcContracts)['notes:list']['request']>;
 type SearchRequest = z.infer<(typeof ipcContracts)['notes:search']['request']>;
 const clock = { now: () => Date.now() };
+const pauseTitleMetadataReindex =
+  import.meta.env.MODE === 'e2e' &&
+  process.env.CHERNOVIK_E2E === '1' &&
+  process.env.CHERNOVIK_E2E_PAUSE_TITLE_REINDEX === '1';
 const createId = createNoteIdGenerator({
   clock,
   random: { fill: (bytes) => randomFillSync(bytes) },
@@ -68,6 +72,33 @@ const backfillRunner = createDerivedMetadataBackfillRunner({
     );
   },
 });
+const titleMetadataReindexRunner = createDerivedMetadataBackfillRunner({
+  runBatch: () => {
+    const noteStore = store;
+    if (!noteStore) {
+      throw new Error('Note store is not initialized.');
+    }
+    const result = noteStore.reindexTitleMetadata({ batchSize: 50 });
+    return { processed: result.processed, remaining: result.remaining };
+  },
+  onStopped: (error) => {
+    const errorType = error instanceof Error ? error.name : typeof error;
+    try {
+      store?.markTitleMetadataReindexFailed();
+    } catch (failure) {
+      const failureType =
+        failure instanceof Error ? failure.name : typeof failure;
+      console.error(
+        'Could not persist the title metadata reindex failure state.',
+        failureType,
+      );
+    }
+    console.error(
+      'Title metadata reindex stopped after five consecutive failures; titles remain pending.',
+      errorType,
+    );
+  },
+});
 
 void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
   .then((database) => {
@@ -89,6 +120,9 @@ void initializeSqliteDatabase(databasePath, schemaSql, migrationSql)
       compileOptions: database.compileOptions,
     });
     backfillRunner.start();
+    if (!pauseTitleMetadataReindex) {
+      titleMetadataReindexRunner.start();
+    }
   })
   .catch((error: unknown) => {
     initializationError = getInitializationError(error);
@@ -341,6 +375,7 @@ function closeDatabase(): void {
   }
   closed = true;
   backfillRunner.close();
+  titleMetadataReindexRunner.close();
   driver?.close();
 }
 
