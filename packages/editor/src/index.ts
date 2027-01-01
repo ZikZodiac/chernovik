@@ -1,10 +1,8 @@
 import * as Y from 'yjs';
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { defaultKeymap } from '@codemirror/commands';
-import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
-import { syntaxTree } from '@codemirror/language';
 import { EditorView, keymap } from '@codemirror/view';
-import type { isProtected, YText } from '@chernovik/core/markdown';
+import type { YText } from '@chernovik/core/markdown';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { buildCommandEdit } from './commands.js';
 import {
@@ -12,6 +10,14 @@ import {
   semanticDecorationPlugin,
   setSearchHighlights as dispatchSearchHighlights,
 } from './decorations.js';
+import {
+  handleListBackspace,
+  handleListEnter,
+  handleListShiftEnter,
+  isInsideCodeBlock,
+  isListSelection,
+} from './list-commands.js';
+import { listDecorationPlugin } from './list-decorations.js';
 import { livePreviewExtensions } from './live-preview.js';
 import { markdownHighlighting, markdownLanguage } from './language.js';
 import type { CommandName, SelectionInfo } from './types.js';
@@ -46,8 +52,6 @@ export interface EditorHandle {
   destroy(): void;
 }
 
-type SyntaxNode = Parameters<typeof isProtected>[0];
-
 declare global {
   interface Window {
     Y: typeof Y;
@@ -78,18 +82,33 @@ export function createEditor(
   let livePreview = options.livePreview ?? true;
 
   const keyBindings = [
-    { key: 'Enter', run: insertNewlineContinueMarkup },
+    {
+      key: 'Enter',
+      run: (editorView: EditorView) =>
+        handleListEnter(editorView, () => undoManager.stopCapturing()),
+    },
+    { key: 'Shift-Enter', run: handleListShiftEnter },
+    {
+      key: 'Backspace',
+      run: (editorView: EditorView) =>
+        handleListBackspace(editorView, () => undoManager.stopCapturing()),
+    },
+    {
+      key: 'Mod-Enter',
+      run: (editorView: EditorView) =>
+        runCommand(editorView, 'toggleTask', undoManager, readOnly),
+    },
     {
       key: 'Tab',
       run: (editorView: EditorView) =>
-        isListLine(editorView)
+        isListSelection(editorView) || isInsideCodeBlock(editorView)
           ? runCommand(editorView, 'indent', undoManager, readOnly)
           : false,
     },
     {
       key: 'Shift-Tab',
       run: (editorView: EditorView) =>
-        isListLine(editorView)
+        isListSelection(editorView)
           ? runCommand(editorView, 'outdent', undoManager, readOnly)
           : false,
     },
@@ -104,6 +123,7 @@ export function createEditor(
     EditorView.editorAttributes.of({ class: 'chernovik-editor' }),
     keymap.of(keyBindings),
     yCollab(ytext, null, { undoManager }),
+    listDecorationPlugin,
     semanticDecorationPlugin,
     searchHighlightPlugin,
     livePreviewCompartment.of(livePreview ? livePreviewExtensions() : []),
@@ -265,21 +285,6 @@ function clampOffset(offset: number, length: number): number {
   return Number.isFinite(offset)
     ? Math.max(0, Math.min(length, Math.trunc(offset)))
     : 0;
-}
-
-function isListLine(view: EditorView): boolean {
-  const position = view.state.selection.main.head;
-  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(
-    position,
-    -1,
-  );
-  while (node !== null) {
-    if (node.name === 'ListItem') {
-      return true;
-    }
-    node = node.parent;
-  }
-  return false;
 }
 
 export type { CommandName, SelectionInfo } from './types.js';

@@ -46,6 +46,8 @@ describe('Markdown editor commands', () => {
     expect(applyEdit('- [ ] строка', 'checklist', 0, 12)).toBe('строка');
     expect(applyEdit('строка', 'orderedList', 0)).toBe('1. строка');
     expect(applyEdit('строка', 'quote', 0)).toBe('> строка');
+    expect(applyEdit('- [ ] задача', 'toggleTask', 8)).toBe('- [x] задача');
+    expect(applyEdit('- [X] задача', 'toggleTask', 8)).toBe('- [ ] задача');
   });
 
   it('builds and removes links and fenced code blocks', () => {
@@ -62,6 +64,18 @@ describe('Markdown editor commands', () => {
     );
     expect(applyEdit('  - один\n  - два', 'outdent', 0, 16)).toBe(
       '- один\n- два',
+    );
+    expect(applyEdit('- один\n- два', 'indent', 0, 13)).toBe(
+      '  - один\n  - два',
+    );
+    expect(applyEdit('  - один\n  - два', 'outdent', 0, 17)).toBe(
+      '- один\n- два',
+    );
+    expect(applyEdit('1. родитель\n   - вложенный', 'indent', 17)).toBe(
+      '1. родитель\n      - вложенный',
+    );
+    expect(applyEdit('1. родитель\n   - вложенный', 'outdent', 17)).toBe(
+      '1. родитель\n- вложенный',
     );
   });
 

@@ -18,6 +18,10 @@ declare global {
       createEditor(parent: HTMLElement, options: EditorOptions): EditorHandle;
     };
     editorPlayground: PlaygroundApi;
+    __listInteractionMetrics?: {
+      enter: number[];
+      click: number[];
+    };
   }
 }
 

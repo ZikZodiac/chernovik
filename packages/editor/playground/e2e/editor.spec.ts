@@ -60,6 +60,12 @@ const commandCases: readonly {
     selected: 'задача',
     result: '- [ ] задача',
   },
+  {
+    name: 'toggleTask',
+    text: '- [ ] задача',
+    selected: 'задача',
+    result: '- [x] задача',
+  },
   { name: 'quote', text: 'строка', selected: 'строка', result: '> строка' },
   {
     name: 'codeBlock',
@@ -101,6 +107,7 @@ const emptyLineCases: readonly {
   { name: 'bulletList', result: '- ' },
   { name: 'orderedList', result: '1. ' },
   { name: 'checklist', result: '- [ ] ' },
+  { name: 'toggleTask', result: '' },
   { name: 'quote', result: '> ' },
   { name: 'codeBlock', result: '```\n\n```' },
   { name: 'link', result: '[текст](url)' },
@@ -148,6 +155,389 @@ test('commits IME composition without losing or duplicating text', async ({
 
   await expect.poll(() => getText(page)).toBe('привет');
   await client.detach();
+});
+
+test('edits nested, ordered, quoted, and task lists with keyboard and mouse', async ({
+  page,
+}) => {
+  await setNote(
+    page,
+    '- parent\n  - child\n1. ordered\n> - quoted\n- [ ] task',
+    0,
+  );
+  await page.evaluate(() => {
+    const text = window.editorPlayground.getText();
+    window.editorPlayground.editor.setSelection(text.length);
+  });
+  await expect(page.locator('.cm-chernovik-list-bullet-widget')).toHaveCount(3);
+  await expect(page.locator('.cm-chernovik-list-level-2')).toHaveCount(1);
+  await expect(page.locator('.cm-chernovik-list-ordered-widget')).toHaveText(
+    '1.',
+  );
+
+  await setNote(page, '- item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => getText(page)).toBe('- item');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
+  await page.keyboard.type('next');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n- next\n- ');
+
+  await setNote(page, '2) item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('2) item\n3) ');
+
+  await setNote(page, '- [ ] todo');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => getText(page)).toBe('- [x] todo');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => getText(page)).toBe('- [ ] todo');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => getText(page)).toBe('- [x] todo');
+
+  await setNote(page, '- [ ] task\nnext', 14);
+  const checkbox = page.getByRole('checkbox', { name: 'task' });
+  await expect(checkbox).toBeVisible();
+  const checkboxHeight = await checkbox.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  const lineHeight = await checkbox.evaluate((element) =>
+    Number.parseFloat(
+      getComputedStyle(element.closest('.cm-line') ?? element).lineHeight,
+    ),
+  );
+  expect(checkboxHeight).toBeLessThan(lineHeight);
+  await checkbox.click();
+  await expect.poll(() => getText(page)).toBe('- [x] task\nnext');
+  await expect(checkbox).toBeChecked();
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      0,
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Control+c');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('- [x] task\nnext');
+
+  await setNote(page, '- item\n- ');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n');
+
+  await setNote(page, '- item');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n  ');
+
+  await setNote(page, '- item\n  - ');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
+
+  await setNote(page, '- item');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(2);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('item');
+
+  await setNote(page, '- parent\n- child');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(12);
+  });
+  await page.keyboard.press('Tab');
+  await expect.poll(() => getText(page)).toBe('- parent\n  - child');
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => getText(page)).toBe('- parent\n- child');
+
+  await setNote(page, '  - one\n  - two', 0);
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      0,
+      window.editorPlayground.getText().length,
+    );
+  });
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => getText(page)).toBe('- one\n- two');
+
+  await setNote(page, '- parent\n  - child');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(13);
+  });
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('- parent\n- child');
+
+  await setNote(page, '> - quoted');
+  await page.locator('#editor .cm-content').press('End');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('> - quoted\n> - ');
+
+  await setNote(page, '```md\n- code\n```');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(12);
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => getText(page)).toBe('```md\n- code\n\n```');
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(9);
+  });
+  await page.keyboard.press('Tab');
+  await expect.poll(() => getText(page)).toBe('```md\n  - code\n\n```');
+
+  await setNote(page, 'plain text');
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#editor .cm-content')).not.toBeFocused();
+});
+
+test('steps empty quoted list items up one level per Enter and undo', async ({
+  page,
+}) => {
+  const cases = [
+    {
+      input: '> - first\n>   - second\n>     - ',
+      afterEachEnter: [
+        '> - first\n>   - second\n>   - ',
+        '> - first\n>   - second\n> - ',
+        '> - first\n>   - second\n> ',
+      ],
+    },
+    {
+      input: '> 7. first\n>   9. second\n>     3. ',
+      afterEachEnter: [
+        '> 7. first\n>   9. second\n>   9. ',
+        '> 7. first\n>   9. second\n> 7. ',
+        '> 7. first\n>   9. second\n> ',
+      ],
+    },
+    {
+      input: '> - [ ] first\n>   - [ ] second\n>     - [ ] ',
+      afterEachEnter: [
+        '> - [ ] first\n>   - [ ] second\n>   - [ ] ',
+        '> - [ ] first\n>   - [ ] second\n> - [ ] ',
+        '> - [ ] first\n>   - [ ] second\n> ',
+      ],
+    },
+  ] as const;
+
+  for (const { input, afterEachEnter } of cases) {
+    await setNote(page, input, input.length);
+    await page.locator('#editor .cm-content').focus();
+    for (const expected of afterEachEnter) {
+      await page.keyboard.press('Enter');
+      await expect.poll(() => getText(page)).toBe(expected);
+    }
+    for (const expected of [...afterEachEnter]
+      .reverse()
+      .slice(1)
+      .concat(input)) {
+      await page.keyboard.press('Control+z');
+      await expect.poll(() => getText(page)).toBe(expected);
+    }
+  }
+});
+
+test('handles Backspace after list and task markers without changing other edits', async ({
+  page,
+}) => {
+  const cases = [
+    {
+      text: '> - parent\n>   - child',
+      prefix: '>   - ',
+      result: '> - parent\n> - child',
+    },
+    {
+      text: '> 1. parent\n>   2. child',
+      prefix: '>   2. ',
+      result: '> 1. parent\n> 2. child',
+    },
+    {
+      text: '> - text',
+      prefix: '> - ',
+      result: '> text',
+    },
+    {
+      text: '> 10. text',
+      prefix: '> 10. ',
+      result: '> text',
+    },
+  ] as const;
+
+  for (const { text, prefix, result } of cases) {
+    const cursor = text.lastIndexOf('\n') + 1 + prefix.length;
+    await setNote(page, text, cursor);
+    await page.locator('#editor .cm-content').focus();
+    await page.keyboard.press('Backspace');
+    await expect.poll(() => getText(page)).toBe(result);
+  }
+
+  const task = '> - parent\n>   - [ ] child';
+  const taskPrefix = '>   - [ ] ';
+  await setNote(page, task, task.lastIndexOf('\n') + 1 + taskPrefix.length);
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n>   - child');
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n> - child');
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n> child');
+
+  await setNote(page, '> - text', '> - te'.length);
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - txt');
+});
+
+test('keeps list marker gaps aligned across nesting levels and inside quotes', async ({
+  page,
+}) => {
+  const text =
+    [
+      '- bullet-1',
+      '  - bullet-2',
+      '    - bullet-3',
+      '      - bullet-4',
+      '1. ordered-1',
+      '10. ordered-10',
+      '   2. ordered-2',
+      '      3. ordered-3',
+      '         4. ordered-4',
+      '> - quoted-1',
+      '>   - quoted-2',
+      '- [ ] open task',
+    ].join('\n') + '\n';
+  await setNote(page, text, text.length);
+
+  const geometry = await page.evaluate(() => {
+    const gapFor = (label: string, selector: string) => {
+      const line = [...document.querySelectorAll('.cm-line')].find((element) =>
+        element.textContent?.includes(label),
+      );
+      const marker = line?.querySelector<HTMLElement>(selector);
+      const walker = line
+        ? document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+        : undefined;
+      let textNode: Text | undefined;
+      while (walker?.nextNode()) {
+        if (
+          walker.currentNode instanceof Text &&
+          walker.currentNode.textContent?.includes(label)
+        ) {
+          textNode = walker.currentNode;
+          break;
+        }
+      }
+      if (line === undefined || marker === null || textNode === undefined) {
+        throw new Error(`Could not measure list marker for ${label}.`);
+      }
+      const range = document.createRange();
+      range.selectNodeContents(textNode);
+      const markerRect = marker.getBoundingClientRect();
+      const textRect = range.getBoundingClientRect();
+      const styles = getComputedStyle(line);
+      return {
+        gap: textRect.left - markerRect.right,
+        markerRight: markerRect.right,
+        markerLeft: markerRect.left,
+        lineLeft: line.getBoundingClientRect().left,
+        quoteBorder: Number.parseFloat(styles.borderInlineStartWidth),
+        textCenter: textRect.top + textRect.height / 2,
+      };
+    };
+    const taskLine = [...document.querySelectorAll('.cm-line')].find(
+      (element) => element.textContent?.includes('open task'),
+    );
+    const checkbox = taskLine?.querySelector<HTMLInputElement>(
+      '.cm-chernovik-task-checkbox',
+    );
+    const taskText = taskLine
+      ? [...taskLine.childNodes]
+          .map((child) => {
+            const walker = document.createTreeWalker(
+              child,
+              NodeFilter.SHOW_TEXT,
+            );
+            while (walker.nextNode()) {
+              if (
+                walker.currentNode instanceof Text &&
+                walker.currentNode.textContent?.includes('open task')
+              ) {
+                return walker.currentNode;
+              }
+            }
+            return undefined;
+          })
+          .find((node): node is Text => node instanceof Text)
+      : undefined;
+    if (taskLine === undefined || checkbox === null || taskText === undefined) {
+      throw new Error('Could not measure task checkbox alignment.');
+    }
+    const taskRange = document.createRange();
+    taskRange.selectNodeContents(taskText);
+    const checkboxRect = checkbox.getBoundingClientRect();
+    const taskTextRect = taskRange.getBoundingClientRect();
+    return {
+      bullets: [1, 2, 3, 4].map((level) =>
+        gapFor(`bullet-${level}`, '.cm-chernovik-list-bullet-widget'),
+      ),
+      ordered: [
+        'ordered-1',
+        'ordered-10',
+        'ordered-2',
+        'ordered-3',
+        'ordered-4',
+      ].map((label) => gapFor(label, '.cm-chernovik-list-ordered-widget')),
+      quotes: [1, 2].map((level) =>
+        gapFor(`quoted-${level}`, '.cm-chernovik-list-bullet-widget'),
+      ),
+      task: {
+        checkboxLeft: checkboxRect.left,
+        markerLeft: gapFor('bullet-1', '.cm-chernovik-list-bullet-widget')
+          .markerLeft,
+        checkboxCenter: checkboxRect.top + checkboxRect.height / 2,
+        textCenter: taskTextRect.top + taskTextRect.height / 2,
+      },
+    };
+  });
+
+  for (const gaps of [geometry.bullets, geometry.ordered]) {
+    const values = gaps.map(({ gap }) => gap);
+    expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(1);
+  }
+  expect(
+    Math.abs(
+      geometry.ordered[0]!.markerRight - geometry.ordered[1]!.markerRight,
+    ),
+  ).toBeLessThanOrEqual(1);
+  for (const { gap, markerLeft, lineLeft, quoteBorder } of geometry.quotes) {
+    expect(gap).toBeGreaterThan(0);
+    expect(markerLeft).toBeGreaterThanOrEqual(lineLeft + quoteBorder);
+  }
+  expect(
+    Math.abs(geometry.task.checkboxLeft - geometry.task.markerLeft),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(geometry.task.checkboxCenter - geometry.task.textCenter),
+  ).toBeLessThanOrEqual(1);
 });
 
 test('supports mouse drag, double-click, Shift+Arrow, and Ctrl+A selection', async ({
@@ -250,6 +640,7 @@ test('live previews Markdown without changing copied or undoable source text', a
 
 const captureLivePreviewScreens =
   process.env.CAPTURE_LIVE_PREVIEW === '1' ? test : test.skip;
+const captureListScreens = process.env.CAPTURE_LISTS === '1' ? test : test.skip;
 
 captureLivePreviewScreens(
   'captures Live Preview in both themes',
@@ -302,6 +693,73 @@ captureLivePreviewScreens(
   },
 );
 
+captureListScreens(
+  'captures nested lists and tasks in both themes',
+  async ({ page }) => {
+    const text = [
+      '# Вложенные списки',
+      '- Первый уровень',
+      '  - Второй уровень',
+      '    - Третий уровень',
+      '      - Четвёртый уровень',
+      '1. Нумерованный пункт',
+      '2) Второй номер',
+      '- [ ] Непроверенная задача',
+      '- [x] Выполненная задача',
+      '> - Список в цитате',
+      '>   - Вложенный пункт цитаты',
+      `- Длинный пункт ${'перенос текста '.repeat(20)}`,
+    ].join('\n');
+    await setNote(page, `${text}\n`, text.length + 1);
+    const wrappedLine = page
+      .locator('.cm-line')
+      .filter({ hasText: 'Длинный пункт' });
+    const wrappedLineHeight = await wrappedLine.evaluate(
+      (line) =>
+        line.getBoundingClientRect().height /
+        Number.parseFloat(getComputedStyle(line).lineHeight),
+    );
+    expect(wrappedLineHeight).toBeGreaterThan(1);
+    const wrappedTextLines = await wrappedLine.evaluate((line) => {
+      const content = [...line.querySelectorAll('.cm-chernovik-list')].find(
+        (element) => element.textContent?.includes('Длинный пункт'),
+      );
+      if (content === undefined) {
+        throw new Error('List item text decoration is missing.');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(content);
+      return [...range.getClientRects()]
+        .map(({ left, top }) => ({ left, top }))
+        .filter(
+          (rect, index, rectangles) =>
+            rectangles.findIndex((candidate) => candidate.top === rect.top) ===
+            index,
+        );
+    });
+    const [firstWrappedLine, secondWrappedLine] = wrappedTextLines;
+    if (firstWrappedLine === undefined || secondWrappedLine === undefined) {
+      throw new Error('Long list item did not wrap to a second visual line.');
+    }
+    expect(secondWrappedLine.left).toBeCloseTo(firstWrappedLine.left, 0);
+
+    for (const theme of ['light', 'dark'] as const) {
+      if (theme === 'dark') {
+        await page.getByRole('button', { name: 'Тема: светлая' }).click();
+      }
+      await page.screenshot({
+        path: fileURLToPath(
+          new URL(
+            `../../../../docs/stages/5/screens/5.2-${theme}-lists.png`,
+            import.meta.url,
+          ),
+        ),
+        fullPage: true,
+      });
+    }
+  },
+);
+
 test('runs every formatting command on a selection and an empty line', async ({
   page,
 }) => {
@@ -320,6 +778,7 @@ test('runs every formatting command on a selection and an empty line', async ({
     'bulletList',
     'orderedList',
     'checklist',
+    'toggleTask',
     'quote',
     'codeBlock',
     'link',
@@ -438,6 +897,125 @@ test('benchmarks typing in a 20,000-character document', async ({
   });
 });
 
+test('benchmarks list editing on a 130,000-character document', async ({
+  page,
+}, testInfo) => {
+  const rows = Array.from({ length: 1_300 }, (_, index) => {
+    const marker =
+      index % 4 === 0
+        ? '- [ ] '
+        : index % 4 === 1
+          ? '- '
+          : index % 4 === 2
+            ? `${(index % 20) + 1}. `
+            : '+ ';
+    return `${marker}item ${index} ${'x'.repeat(88)}`;
+  });
+  const text = rows.join('\n').slice(0, 130_000);
+  await setNote(page, text, text.length);
+  await expect.poll(() => getText(page)).toHaveLength(130_000);
+
+  const typingSamples: number[] = [];
+  for (let index = 0; index < 100; index += 1) {
+    const start = performance.now();
+    await page.keyboard.insertText('x');
+    typingSamples.push(performance.now() - start);
+  }
+
+  await page.evaluate(() => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+    window.__listInteractionMetrics = { enter: [], click: [] };
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Enter') {
+          const started = performance.now();
+          requestAnimationFrame(() => {
+            window.__listInteractionMetrics?.enter.push(
+              performance.now() - started,
+            );
+          });
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.matches('.cm-chernovik-task-checkbox')
+        ) {
+          const started = performance.now();
+          requestAnimationFrame(() => {
+            window.__listInteractionMetrics?.click.push(
+              performance.now() - started,
+            );
+          });
+        }
+      },
+      true,
+    );
+  });
+
+  await page.locator('#editor .cm-content').focus();
+  const enterSamples: number[] = [];
+  for (let index = 0; index < 100; index += 1) {
+    await page.keyboard.insertText('x');
+    await page.keyboard.press('Enter');
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__listInteractionMetrics?.enter.length ?? 0),
+    )
+    .toBe(100);
+  enterSamples.push(
+    ...(await page.evaluate(
+      () => window.__listInteractionMetrics?.enter ?? [],
+    )),
+  );
+
+  const firstTask = text.indexOf('- [ ]');
+  await page.evaluate((position) => {
+    window.editorPlayground.editor.setSelection(
+      window.editorPlayground.getText().length,
+    );
+    window.editorPlayground.editor.scrollToPosition(position);
+  }, firstTask);
+  const taskCheckbox = page.locator('.cm-chernovik-task-checkbox').first();
+  const clickSamples: number[] = [];
+  for (let index = 0; index < 20; index += 1) {
+    await taskCheckbox.click();
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__listInteractionMetrics?.click.length ?? 0),
+    )
+    .toBe(20);
+  clickSamples.push(
+    ...(await page.evaluate(
+      () => window.__listInteractionMetrics?.click ?? [],
+    )),
+  );
+
+  const metrics = {
+    characters: text.length,
+    inputP95Ms: percentile95(typingSamples),
+    enterFrameP95Ms: percentile95(enterSamples),
+    checkboxFrameP95Ms: percentile95(clickSamples),
+  };
+  console.log(`List metrics: ${JSON.stringify(metrics)}`);
+  await testInfo.attach('list-benchmark.json', {
+    body: JSON.stringify(metrics, null, 2),
+    contentType: 'application/json',
+  });
+  expect(metrics.inputP95Ms).toBeLessThanOrEqual(20);
+  expect(metrics.enterFrameP95Ms).toBeLessThanOrEqual(30);
+  expect(metrics.checkboxFrameP95Ms).toBeLessThanOrEqual(50);
+});
+
 test('switches token themes and runs with nonce CSP without external requests', async ({
   page,
 }) => {
@@ -527,4 +1105,9 @@ async function selectionLength(page: Page): Promise<number> {
     const selection = window.editorPlayground.editor.getSelection();
     return Math.abs(selection.head - selection.anchor);
   });
+}
+
+function percentile95(samples: readonly number[]): number {
+  const sorted = [...samples].sort((left, right) => left - right);
+  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0;
 }

@@ -10,6 +10,7 @@ import {
   collectLivePreviewRanges,
   livePreviewPlugin,
 } from '../src/live-preview.js';
+import { collectListDecorationRanges } from '../src/list-decorations.js';
 
 const corpusDirectory = join(process.cwd(), '../core/test/corpus');
 const markdownFiles = readdirSync(corpusDirectory)
@@ -137,20 +138,87 @@ describe('live preview editor API', () => {
       host.remove();
     }
   });
+
+  it('toggles a task checkbox as one undoable edit without moving the selection', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const doc = new Y.Doc();
+    const ytext = doc.getText('content');
+    ytext.insert(0, '- [ ] task\nnext');
+    const editor = createEditor(host, { ytext, theme: 'light' });
+
+    try {
+      editor.setSelection(ytext.length);
+      const checkbox = host.querySelector<HTMLInputElement>(
+        '.cm-chernovik-task-checkbox',
+      );
+      if (checkbox === null) {
+        throw new Error('Task checkbox widget was not mounted.');
+      }
+      const selectionBeforeToggle = editor.getSelection();
+      checkbox.click();
+      expect(ytext.toString()).toBe('- [x] task\nnext');
+      expect(editor.getSelection()).toEqual(selectionBeforeToggle);
+
+      editor.execCommand('undo');
+      await Promise.resolve();
+      expect(ytext.toString()).toBe('- [ ] task\nnext');
+      editor.execCommand('redo');
+      await Promise.resolve();
+      expect(ytext.toString()).toBe('- [x] task\nnext');
+    } finally {
+      editor.destroy();
+      doc.destroy();
+      host.remove();
+    }
+  });
+
+  it('renders task checkboxes disabled in read-only mode', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const doc = new Y.Doc();
+    const ytext = doc.getText('content');
+    ytext.insert(0, '- [ ] task');
+    const editor = createEditor(host, {
+      ytext,
+      theme: 'light',
+      readOnly: true,
+    });
+
+    try {
+      const checkbox = host.querySelector<HTMLInputElement>(
+        '.cm-chernovik-task-checkbox',
+      );
+      expect(checkbox?.disabled).toBe(true);
+      checkbox?.click();
+      expect(ytext.toString()).toBe('- [ ] task');
+    } finally {
+      editor.destroy();
+      doc.destroy();
+      host.remove();
+    }
+  });
 });
 
 function removeHiddenMarkers(text: string): string {
-  const ranges = collectLivePreviewRanges(
-    text,
-    [{ from: 0, to: text.length }],
-    [{ from: 0, to: 0, empty: true }],
-  )
-    .filter((range) => range.kind === 'replace')
-    .sort((left, right) => left.from - right.from || left.to - right.to);
+  const selection = [{ from: 0, to: 0, empty: true }];
+  const ranges = [
+    ...collectLivePreviewRanges(text, [{ from: 0, to: text.length }], selection)
+      .filter((range) => range.kind === 'replace')
+      .map((range) => ({ ...range, replacement: '' })),
+    ...collectListDecorationRanges(
+      text,
+      [{ from: 0, to: text.length }],
+      selection,
+    )
+      .filter((range) => range.kind === 'replace')
+      .map((range) => ({ ...range, replacement: range.value ?? '' })),
+  ].sort((left, right) => left.from - right.from || left.to - right.to);
   let rendered = '';
   let position = 0;
   for (const range of ranges) {
     rendered += text.slice(position, range.from);
+    rendered += range.replacement;
     position = range.to;
   }
   return rendered + text.slice(position);

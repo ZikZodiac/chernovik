@@ -123,7 +123,7 @@ function collectDecorationRanges(
         addRange({
           className: 'cm-chernovik-task-checked',
           from: listItem.from,
-          to: listItem.to,
+          to: Math.min(listItem.to, lineEndAt(text, node.from)),
         });
       }
     }
@@ -271,6 +271,14 @@ function sliceText(text: MarkdownText, from: number, to: number): string {
   return typeof text === 'string'
     ? text.slice(from, to)
     : text.sliceString(from, to);
+}
+
+function lineEndAt(text: MarkdownText, position: number): number {
+  if (typeof text !== 'string') {
+    return text.lineAt(position).to;
+  }
+  const newline = text.indexOf('\n', position);
+  return newline < 0 ? text.length : newline;
 }
 
 function findAncestor(node: SyntaxNode, name: string): SyntaxNode | null {
