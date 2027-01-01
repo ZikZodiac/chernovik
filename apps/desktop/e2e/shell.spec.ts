@@ -4966,6 +4966,9 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
     ]),
   );
   expect(inputSamples).toHaveLength(inputGroupCount * 6);
+  await editor.focus();
+  await resumedPage.keyboard.press('Control+Home');
+  const cursorMove = await measureCursorMovement(resumedPage, inputGroupCount);
   const scrollFrames = await measureEditorScrollFrames(resumedPage);
   console.info(
     `DESKTOP_EDITOR_BENCHMARK=${JSON.stringify({
@@ -4978,6 +4981,7 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
       inputSampleCount: inputSamples.length,
       input: inputSummary,
       inputGroups: inputGroupSummaries,
+      cursorMove,
       appShellRenderCount,
       scrollFrames,
       cpuProfiles: { open: openCpuProfile, input: inputCpuProfile },
@@ -5115,8 +5119,14 @@ test('benchmarks storage IPC with 10,000 indexed notes', async () => {
   expectBenchmarkWithinTolerance(
     'input on 130,000-character note p95',
     inputSummary.p95,
-    50,
+    20,
   );
+  expectBenchmarkWithinTolerance(
+    'cursor movement on 130,000-character note p95',
+    cursorMove.p95,
+    16,
+  );
+  expect(scrollFrames.framesOver33Ms).toBe(0);
 });
 
 test('fits the three panels at the minimum window size', async () => {
@@ -5775,6 +5785,59 @@ async function readInputFrameSamples(
   });
 }
 
+async function measureCursorMovement(
+  page: Page,
+  sampleCount: number,
+): Promise<{ p50: number; p95: number; p99: number }> {
+  await page.evaluate(() => {
+    type CursorRecorder = {
+      samples: number[];
+      listener: (event: KeyboardEvent) => void;
+    };
+    const browserWindow = window as Window & {
+      __chernovikCursorRecorder?: CursorRecorder;
+    };
+    const recorder: CursorRecorder = { samples: [], listener: () => undefined };
+    recorder.listener = (event) => {
+      if (
+        event.key !== 'ArrowDown' ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.closest('.cm-content')
+      ) {
+        return;
+      }
+      const startedAt = performance.now();
+      requestAnimationFrame(() => {
+        recorder.samples.push(performance.now() - startedAt);
+      });
+    };
+    browserWindow.__chernovikCursorRecorder = recorder;
+    document.addEventListener('keydown', recorder.listener, true);
+  });
+  for (let sample = 0; sample < sampleCount; sample += 1) {
+    await page.keyboard.press('ArrowDown');
+    await waitForNextFrame(page);
+  }
+  const samples = await page.evaluate(() => {
+    type CursorRecorder = {
+      samples: number[];
+      listener: (event: KeyboardEvent) => void;
+    };
+    const browserWindow = window as Window & {
+      __chernovikCursorRecorder?: CursorRecorder;
+    };
+    const recorder = browserWindow.__chernovikCursorRecorder;
+    if (!recorder) {
+      throw new Error('The cursor-movement recorder was not installed.');
+    }
+    document.removeEventListener('keydown', recorder.listener, true);
+    delete browserWindow.__chernovikCursorRecorder;
+    return recorder.samples;
+  });
+  expect(samples).toHaveLength(sampleCount);
+  return summarizeSamples(samples);
+}
+
 async function waitForNextFrame(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -5785,6 +5848,7 @@ async function waitForNextFrame(page: Page): Promise<void> {
 async function measureEditorScrollFrames(page: Page): Promise<{
   frameCount: number;
   framesOver16Ms: number;
+  framesOver33Ms: number;
   p95Ms: number;
 }> {
   const frames = await page.evaluate(async () => {
@@ -5809,6 +5873,7 @@ async function measureEditorScrollFrames(page: Page): Promise<{
   return {
     frameCount: frames.length,
     framesOver16Ms: frames.filter((duration) => duration > 16).length,
+    framesOver33Ms: frames.filter((duration) => duration > 33).length,
     p95Ms: percentile(frames, 0.95),
   };
 }

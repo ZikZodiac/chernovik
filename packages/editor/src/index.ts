@@ -12,6 +12,7 @@ import {
   semanticDecorationPlugin,
   setSearchHighlights as dispatchSearchHighlights,
 } from './decorations.js';
+import { livePreviewExtensions } from './live-preview.js';
 import { markdownHighlighting, markdownLanguage } from './language.js';
 import type { CommandName, SelectionInfo } from './types.js';
 
@@ -25,6 +26,7 @@ export interface EditorOptions {
   onChange?: (event: ChangeEvent) => void;
   onSelectionChange?: (selection: SelectionInfo) => void;
   readOnly?: boolean;
+  livePreview?: boolean;
   lang?: string;
   cspNonce?: string;
 }
@@ -36,6 +38,7 @@ export interface EditorHandle {
   focus(): void;
   setTheme(theme: 'light' | 'dark'): void;
   setReadOnly(readOnly: boolean): void;
+  setLivePreview(enabled: boolean): void;
   scrollToPosition(offset: number): void;
   getScrollPosition(): number;
   setScrollPosition(position: number): void;
@@ -70,7 +73,9 @@ export function createEditor(
   });
   let readOnly = options.readOnly ?? false;
   const readOnlyCompartment = new Compartment();
+  const livePreviewCompartment = new Compartment();
   const lang = options.lang ?? 'ru';
+  let livePreview = options.livePreview ?? true;
 
   const keyBindings = [
     { key: 'Enter', run: insertNewlineContinueMarkup },
@@ -101,6 +106,7 @@ export function createEditor(
     yCollab(ytext, null, { undoManager }),
     semanticDecorationPlugin,
     searchHighlightPlugin,
+    livePreviewCompartment.of(livePreview ? livePreviewExtensions() : []),
     EditorView.contentAttributes.of({
       autocapitalize: 'sentences',
       autocorrect: 'on',
@@ -170,6 +176,17 @@ export function createEditor(
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
         ]),
+      });
+    },
+    setLivePreview(enabled) {
+      if (destroyed || livePreview === enabled) {
+        return;
+      }
+      livePreview = enabled;
+      view.dispatch({
+        effects: livePreviewCompartment.reconfigure(
+          livePreview ? livePreviewExtensions() : [],
+        ),
       });
     },
     scrollToPosition(offset) {
