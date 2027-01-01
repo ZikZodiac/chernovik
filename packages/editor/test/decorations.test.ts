@@ -88,6 +88,17 @@ describe('editor semantic decorations', () => {
     );
   });
 
+  it('limits checked task strikethrough to the checkbox line', () => {
+    const text = '- [x] checked task\nplain continuation';
+    const ranges = collectEditorDecorationRanges(text).filter(
+      ({ className }) => className === 'cm-chernovik-task-checked',
+    );
+
+    expect(ranges.map(({ from, to }) => ({ from, to }))).toEqual([
+      { from: 0, to: '- [x] checked task'.length },
+    ]);
+  });
+
   it('limits search marks to visible ranges and clears them for null terms', () => {
     const text = '#работа [[работа]]\nЙод и Café\u0301';
     const ranges = collectSearchHighlightRanges(
