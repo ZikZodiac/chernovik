@@ -47,7 +47,7 @@ apps/desktop/e2e/tag-operations.spec.ts            |  35 +++-
 apps/desktop/src/renderer/styles.css               |   3 +-
 apps/desktop/src/renderer/ui/kit/Tooltip.tsx       |  15 +-
 apps/desktop/test/ui-kit.test.tsx                  |  15 ++
-docs/stages/5/report-5.2b.md                       | 162 ++++++++++++++++++
+docs/stages/5/report-5.2b.md                       | 169 +++++++++++++++++++
 .../5/screens/5.2b-editor-cursor-heading-dark.png  | Bin 0 -> 74735 bytes
 .../5/screens/5.2b-editor-cursor-heading-light.png | Bin 0 -> 75319 bytes
 docs/stages/5/screens/5.2b-editor-dark-1280.png    | Bin 0 -> 76049 bytes
@@ -68,7 +68,14 @@ packages/tokens/generated/tokens.css                 |  14 ++
 packages/tokens/generated/tokens.ts                  |  20 ++-
 packages/tokens/test/tokens.test.ts                  |   8 +
 packages/tokens/tokens.json                          |  10 +-
-27 files changed, 852 insertions(+), 135 deletions(-)
+27 files changed, 859 insertions(+), 135 deletions(-)
+```
+
+Снимок истории перед этим отчётным уточнением (`git log --oneline origin/main..HEAD`):
+
+```text
+40f8d8e docs(stage-5): record 5.2b verification
+75f3f80 feat(editor): polish markdown preview layout
 ```
 
 ## Как проверить
