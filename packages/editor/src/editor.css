@@ -82,36 +82,62 @@
 }
 
 .chernovik-editor .cm-line[class*='cm-chernovik-list-level-'] {
+  --chernovik-list-hanging-indent: calc(
+    var(--chernovik-space-4) + var(--chernovik-space-1) +
+      var(--chernovik-list-depth-offset, 0px)
+  );
   position: relative;
   padding-inline-start: calc(
-    var(--chernovik-space-4) + var(--chernovik-space-2) +
-      var(--chernovik-space-1) + var(--chernovik-list-depth-offset, 0px)
+    var(--chernovik-list-hanging-indent) +
+      var(--chernovik-quote-content-indent, 0px)
   );
 }
 
 .chernovik-editor .cm-chernovik-list-bullet-widget,
 .chernovik-editor .cm-chernovik-list-ordered-widget {
   position: absolute;
-  inset-inline-start: var(--chernovik-list-depth-offset, 0px);
-  inset-block-start: var(--chernovik-space-1);
   color: var(--chernovik-text-secondary);
 }
 
 .chernovik-editor .cm-chernovik-list-bullet-widget {
-  width: var(--chernovik-space-4);
-  text-align: center;
+  inset-inline-start: var(--chernovik-quote-content-indent, 0px);
+  inset-block-start: 0;
+  width: calc(var(--chernovik-list-hanging-indent) - var(--chernovik-space-1));
+  font-size: var(--chernovik-type-body-size);
+  line-height: var(--chernovik-type-body-line-height);
+  text-align: end;
 }
 
 .chernovik-editor .cm-chernovik-list-ordered-widget {
-  min-width: calc(var(--chernovik-space-4) + var(--chernovik-space-2));
-  padding-inline-end: var(--chernovik-space-1);
+  inset-inline-start: auto;
+  inset-inline-end: calc(
+    100% -
+      (
+        var(--chernovik-quote-content-indent, 0px) +
+          var(--chernovik-list-hanging-indent) - var(--chernovik-space-1)
+      )
+  );
+  inset-block-start: 0;
+  width: max-content;
+  line-height: var(--chernovik-type-body-line-height);
   text-align: end;
 }
 
 .chernovik-editor .cm-chernovik-task-checkbox {
   position: absolute;
-  inset-inline-start: var(--chernovik-list-depth-offset, 0px);
-  inset-block-start: var(--chernovik-space-1);
+  margin: 0;
+  inset-inline-start: calc(
+    var(--chernovik-quote-content-indent, 0px) +
+      var(--chernovik-list-hanging-indent) - var(--chernovik-space-1) -
+      var(--chernovik-space-4)
+  );
+  inset-block-start: calc(
+    (
+        var(--chernovik-type-body-line-height) *
+          var(--chernovik-type-body-size) - var(--chernovik-space-4)
+      ) /
+      2
+  );
   width: var(--chernovik-space-4);
   height: var(--chernovik-space-4);
   accent-color: var(--chernovik-accent-primary);
@@ -130,16 +156,17 @@
 
 .chernovik-editor .cm-chernovik-list-ordered-marker {
   display: inline-block;
-  min-width: calc(
-    var(--chernovik-space-4) + var(--chernovik-space-2) +
-      var(--chernovik-space-1)
-  );
+  min-width: calc(var(--chernovik-space-4) + var(--chernovik-space-1));
   color: var(--chernovik-text-secondary);
   text-align: end;
 }
 
 .chernovik-editor .cm-chernovik-list-mark-visible {
   color: var(--chernovik-text-secondary);
+}
+
+.chernovik-editor .cm-line.cm-chernovik-list-level-1 {
+  --chernovik-list-depth-offset: 0px;
 }
 
 .chernovik-editor .cm-line.cm-chernovik-list-level-2 {
@@ -171,13 +198,11 @@
 }
 
 .chernovik-editor .cm-line.cm-chernovik-list-active-line {
-  text-indent: calc(
-    -1 *
-      (
-        var(--chernovik-space-4) + var(--chernovik-space-2) +
-          var(--chernovik-space-1) + var(--chernovik-list-depth-offset, 0px)
-      )
-  );
+  text-indent: calc(-1 * var(--chernovik-list-hanging-indent));
+}
+
+.chernovik-editor .cm-chernovik-list-indent {
+  display: none;
 }
 
 .chernovik-editor .cm-chernovik-monospace,
@@ -225,29 +250,42 @@
 }
 
 .chernovik-editor .cm-line[class*='cm-chernovik-quote-line-'] {
+  --chernovik-quote-content-indent: var(--chernovik-space-2);
   border-inline-start: var(--chernovik-stroke-hairline) solid
     var(--chernovik-accent-primary);
-  padding-inline-start: var(--chernovik-space-2);
+  padding-inline-start: var(--chernovik-quote-content-indent);
 }
 
 .chernovik-editor .cm-line.cm-chernovik-quote-line-2 {
-  padding-inline-start: calc(var(--chernovik-space-2) * 2);
+  --chernovik-quote-content-indent: calc(var(--chernovik-space-2) * 2);
+  padding-inline-start: var(--chernovik-quote-content-indent);
 }
 
 .chernovik-editor .cm-line.cm-chernovik-quote-line-3 {
-  padding-inline-start: calc(var(--chernovik-space-2) * 3);
+  --chernovik-quote-content-indent: calc(var(--chernovik-space-2) * 3);
+  padding-inline-start: var(--chernovik-quote-content-indent);
 }
 
 .chernovik-editor .cm-line.cm-chernovik-quote-line-4 {
-  padding-inline-start: calc(var(--chernovik-space-2) * 4);
+  --chernovik-quote-content-indent: calc(var(--chernovik-space-2) * 4);
+  padding-inline-start: var(--chernovik-quote-content-indent);
 }
 
 .chernovik-editor .cm-line.cm-chernovik-quote-line-5 {
-  padding-inline-start: calc(var(--chernovik-space-2) * 5);
+  --chernovik-quote-content-indent: calc(var(--chernovik-space-2) * 5);
+  padding-inline-start: var(--chernovik-quote-content-indent);
 }
 
 .chernovik-editor .cm-line.cm-chernovik-quote-line-6 {
-  padding-inline-start: calc(var(--chernovik-space-2) * 6);
+  --chernovik-quote-content-indent: calc(var(--chernovik-space-2) * 6);
+  padding-inline-start: var(--chernovik-quote-content-indent);
+}
+
+.chernovik-editor
+  .cm-line[class*='cm-chernovik-list-level-'][class*='cm-chernovik-quote-line-'] {
+  padding-inline-start: calc(
+    var(--chernovik-quote-content-indent) + var(--chernovik-list-hanging-indent)
+  );
 }
 
 .chernovik-editor .cm-chernovik-quote {

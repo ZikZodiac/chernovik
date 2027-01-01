@@ -35,6 +35,7 @@ interface TextSource {
 }
 
 const bulletGlyphs = ['•', '◦', '▪'];
+const quotePrefixPattern = /^(?:[ \t]{0,3}>[ \t]?)+/u;
 
 export function collectListDecorationRanges(
   text: string,
@@ -154,6 +155,21 @@ function collectRanges(
     const depth = Math.min(listDepth(item), 8);
     const taskMarker = taskMarkers.get(item);
     const active = isActivePosition(node.from, activeLines);
+    if (!active) {
+      const line = source.lineAt(node.from);
+      const beforeMarker = source.slice(line.from, node.from);
+      const quoteLength =
+        quotePrefixPattern.exec(beforeMarker)?.[0].length ?? 0;
+      const indentationFrom = line.from + quoteLength;
+      if (indentationFrom < node.from) {
+        addRange({
+          kind: 'replace',
+          className: 'cm-chernovik-list-indent',
+          from: indentationFrom,
+          to: node.from,
+        });
+      }
+    }
     if (taskMarker !== undefined) {
       const replaceTo = active
         ? taskMarker.to

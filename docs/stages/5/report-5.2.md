@@ -2,8 +2,9 @@
 
 ## Итог
 
-Статус: исправление регрессии проверено локально и CI; PR #50 открыт и не
-мержился.
+Статус: исходная задача 5.2 выполнена; исправление 5.2-fix проверено локально.
+PR #50 открыт и не мержился. Итоговые проверки CI для исправления будут
+зафиксированы после push.
 
 ## Что сделано
 
@@ -19,6 +20,20 @@
   копирование исходного Markdown, счётчик задач, сохранение и повторное открытие.
 - 5.2.5: добавлен benchmark на заметке 130 000 символов и скриншоты обеих тем.
 - Документы обновлены: ADR-0006, новый ADR-0026, план и CHANGELOG.
+- 5.2-fix: Enter на пустом вложенном пункте поднимает на один уровень,
+  сохраняя маркер (и `[ ]` для задач); номер берётся у непосредственного
+  родителя. Пустой пункт верхнего уровня очищается, цитата остаётся.
+- 5.2-fix: Backspace снимает только `[ ] ` задачи, затем обычный Backspace
+  поднимает вложенный пункт или удаляет маркер верхнего уровня. Каждое
+  преобразование Enter изолировано в истории undo.
+- 5.2-fix: маркеры и чекбоксы привязаны к висячему отступу текста; проверены
+  одинаковый зазор на уровнях 1–4, номера `1.`/`10.`, цитаты и вертикальное
+  положение чекбокса.
+- 5.2-fix: скриншоты `5.2-fix-light.png` и `5.2-fix-dark.png` сняты из
+  настоящего Electron Desktop-окна на заметке с уровнями 1–8, номерами,
+  задачами, цитатой и длинным переносом.
+- В `report-5.1.md` исправлен устаревший статус «частично»: PR #49 влит, а CI
+  на merge-коммите успешно завершился.
 
 ## Изменённые файлы
 
@@ -47,6 +62,10 @@ unit/e2e тесты; интеграция Desktop-счётчика задач; A
 - `pnpm --filter @chernovik/editor exec playwright test --config playwright.config.ts --retries=0 --workers=1`
 - `CAPTURE_LISTS=1 pnpm --filter @chernovik/editor exec playwright test --config playwright.config.ts --grep "captures nested lists and tasks"`
 - `pnpm --filter @chernovik/editor exec playwright test --config playwright.config.ts --grep "benchmarks list editing" --repeat-each=3 --workers=1 --retries=0`
+- `pnpm --filter @chernovik/editor exec playwright test --config playwright.config.ts --grep "steps empty quoted|handles Backspace" --repeat-each=20 --retries=0 --workers=1`
+- `pnpm --filter @chernovik/editor exec playwright test --config playwright.config.ts --retries=0 --workers=1`
+- `pnpm --filter @chernovik/desktop run build:e2e`
+- `CAPTURE_DESKTOP_LISTS=1 pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts --grep "captures nested lists in the real Desktop window" --retries=0 --workers=1`
 - `pnpm --filter @chernovik/desktop run build:e2e`
 - `pnpm --filter @chernovik/desktop exec playwright test --config playwright.config.ts --grep "opens, edits, saves, and restores notes" --repeat-each=20 --workers=1 --retries=0`
 - `cd apps/android && bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug :app:testRustoreDebugUnitTest :app:testGooglePlayDebugUnitTest`
@@ -110,3 +129,43 @@ unit/e2e тесты; интеграция Desktop-счётчика задач; A
 ## Вопросы и риски
 
 Нет. PR #50 оставлен открытым согласно требованиям; мержить его не нужно.
+
+## Дополнение 5.2-fix
+
+### Результаты проверок
+
+- `pnpm test`: прошло, 770 тестов — core 288, tokens 24, editor 269,
+  editor-host 4, desktop 185.
+- `pnpm lint`, `pnpm format:check`, `pnpm typecheck && pnpm build`:
+  пройдены.
+- `pnpm tokens:check && pnpm tokens:lint && pnpm contrast:check`: пройдены;
+  сгенерированные токены совпадают, нарушений токенов — 0, проверено 266 пар
+  контраста, 13 известных исключений.
+- Enter/Backspace Chromium e2e с `--repeat-each=20 --retries=0`: 40 passed
+  (по 20 каждого сценария). Полный Editor Chromium e2e: 16 passed, 2
+  пропущены (отдельный захват скриншотов песочницы).
+- Геометрия в Chromium измерена через `getBoundingClientRect`: зазор
+  одинаков с точностью до 1 px для уровней 1–4, включая `1.` и `10.`;
+  подтверждены колонка и вертикальное выравнивание чекбокса и отсутствие
+  наложения маркеров в цитате.
+- Benchmark списка на 130 000 символов, 3 прогона: ввод P95 — 11,01 / 15,64 /
+  14,65 мс; Enter→кадр P95 — 21,8 / 21,9 / 23,0 мс; checkbox→кадр P95 — 12,1 /
+  10,1 / 9,9 мс. Все ниже прежних порогов 20 / 30 / 50 мс.
+- Реальный Electron Desktop screenshot e2e: 1 passed; оба PNG сохранены в
+  `screens/5.2-fix-light.png` и `screens/5.2-fix-dark.png`.
+
+![Списки в Desktop, светлая тема](./screens/5.2-fix-light.png)
+
+![Списки в Desktop, тёмная тема](./screens/5.2-fix-dark.png)
+
+- Размер `editor.iife.js`: 359 970 байт / gzip 114 635 байт против базы 5.1
+  349 998 / 112 609 байт; рост 2,85% / 1,80%, в допуске +5%.
+- `git clean -xfd` не запускался: команда удаляет игнорируемые и
+  неотслеживаемые файлы; состояние рабочего дерева до начала было чистым.
+
+### Изменения и статус CI
+
+- Обновлён ADR-0026 и CHANGELOG; новых зависимостей нет.
+- Отчёт 5.1 обновлён: PR #49 (`d1ce0e4`) влит, `ci-ok` job
+  `164324191852` завершился успешно.
+- Исправление будет отправлено в существующий PR #50; merge не выполняется.

@@ -69,6 +69,10 @@ const navigationScreenshotsDirectory = resolve(
   appRoot,
   '../../docs/stages/4/screens',
 );
+const listScreenshotsDirectory = resolve(
+  appRoot,
+  '../../docs/stages/5/screens',
+);
 
 let profileDirectories: string[] = [];
 let currentApp: ElectronApplication | undefined;
@@ -1974,6 +1978,62 @@ test('debounces editor writes, exposes save states, and retries without losing t
   await expect(switchDialog).toBeHidden();
   await expect(page.locator('.save-status--error')).toHaveCount(0);
 });
+
+const captureDesktopLists =
+  process.env.CAPTURE_DESKTOP_LISTS === '1' ? test : test.skip;
+
+captureDesktopLists(
+  'captures nested lists in the real Desktop window',
+  async () => {
+    currentApp = await launchApp(createProfile());
+    const page = await currentApp.firstWindow();
+    const content = [
+      '# Списки в Desktop',
+      '- Уровень 1',
+      '  - Уровень 2',
+      '    - Уровень 3',
+      '      - Уровень 4',
+      '        - Уровень 5',
+      '          - Уровень 6',
+      '            - Уровень 7',
+      '              - Уровень 8',
+      '1. Номер 1',
+      '10. Номер 10',
+      '- [ ] Невыполненная задача',
+      '- [x] Выполненная задача',
+      '> Цитата со списком:',
+      '> - Пункт цитаты 1',
+      '>   - Вложенный пункт цитаты 2',
+      `- Длинный пункт списка ${'с переносом текста '.repeat(24)}`,
+      '',
+    ].join('\n');
+
+    await page
+      .getByRole('button', { name: 'Новая заметка', exact: true })
+      .last()
+      .click();
+    const editor = page.locator('.editor-panel .cm-content');
+    await expect(editor).toBeVisible();
+    await editor.fill(content);
+    await expect(editor).toContainText('Уровень 8');
+    await expect
+      .poll(() => editor.locator('.cm-chernovik-list-bullet-widget').count())
+      .toBeGreaterThan(0);
+    mkdirSync(listScreenshotsDirectory, { recursive: true });
+
+    for (const [label, theme] of [
+      ['Светлая', 'light'],
+      ['Тёмная', 'dark'],
+    ] as const) {
+      await setTheme(page, label);
+      await page.screenshot({
+        path: join(listScreenshotsDirectory, `5.2-fix-${theme}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  },
+);
 
 test('shows and creates notes from empty states in all sections', async () => {
   const profile = createProfile();

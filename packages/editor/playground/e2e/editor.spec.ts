@@ -251,7 +251,7 @@ test('edits nested, ordered, quoted, and task lists with keyboard and mouse', as
     );
   });
   await page.keyboard.press('Enter');
-  await expect.poll(() => getText(page)).toBe('- item\n');
+  await expect.poll(() => getText(page)).toBe('- item\n- ');
 
   await setNote(page, '- item');
   await page.evaluate(() => {
@@ -307,6 +307,237 @@ test('edits nested, ordered, quoted, and task lists with keyboard and mouse', as
   await page.locator('#editor .cm-content').focus();
   await page.keyboard.press('Tab');
   await expect(page.locator('#editor .cm-content')).not.toBeFocused();
+});
+
+test('steps empty quoted list items up one level per Enter and undo', async ({
+  page,
+}) => {
+  const cases = [
+    {
+      input: '> - first\n>   - second\n>     - ',
+      afterEachEnter: [
+        '> - first\n>   - second\n>   - ',
+        '> - first\n>   - second\n> - ',
+        '> - first\n>   - second\n> ',
+      ],
+    },
+    {
+      input: '> 7. first\n>   9. second\n>     3. ',
+      afterEachEnter: [
+        '> 7. first\n>   9. second\n>   9. ',
+        '> 7. first\n>   9. second\n> 7. ',
+        '> 7. first\n>   9. second\n> ',
+      ],
+    },
+    {
+      input: '> - [ ] first\n>   - [ ] second\n>     - [ ] ',
+      afterEachEnter: [
+        '> - [ ] first\n>   - [ ] second\n>   - [ ] ',
+        '> - [ ] first\n>   - [ ] second\n> - [ ] ',
+        '> - [ ] first\n>   - [ ] second\n> ',
+      ],
+    },
+  ] as const;
+
+  for (const { input, afterEachEnter } of cases) {
+    await setNote(page, input, input.length);
+    await page.locator('#editor .cm-content').focus();
+    for (const expected of afterEachEnter) {
+      await page.keyboard.press('Enter');
+      await expect.poll(() => getText(page)).toBe(expected);
+    }
+    for (const expected of [...afterEachEnter]
+      .reverse()
+      .slice(1)
+      .concat(input)) {
+      await page.keyboard.press('Control+z');
+      await expect.poll(() => getText(page)).toBe(expected);
+    }
+  }
+});
+
+test('handles Backspace after list and task markers without changing other edits', async ({
+  page,
+}) => {
+  const cases = [
+    {
+      text: '> - parent\n>   - child',
+      prefix: '>   - ',
+      result: '> - parent\n> - child',
+    },
+    {
+      text: '> 1. parent\n>   2. child',
+      prefix: '>   2. ',
+      result: '> 1. parent\n> 2. child',
+    },
+    {
+      text: '> - text',
+      prefix: '> - ',
+      result: '> text',
+    },
+    {
+      text: '> 10. text',
+      prefix: '> 10. ',
+      result: '> text',
+    },
+  ] as const;
+
+  for (const { text, prefix, result } of cases) {
+    const cursor = text.lastIndexOf('\n') + 1 + prefix.length;
+    await setNote(page, text, cursor);
+    await page.locator('#editor .cm-content').focus();
+    await page.keyboard.press('Backspace');
+    await expect.poll(() => getText(page)).toBe(result);
+  }
+
+  const task = '> - parent\n>   - [ ] child';
+  const taskPrefix = '>   - [ ] ';
+  await setNote(page, task, task.lastIndexOf('\n') + 1 + taskPrefix.length);
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n>   - child');
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n> - child');
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - parent\n> child');
+
+  await setNote(page, '> - text', '> - te'.length);
+  await page.locator('#editor .cm-content').focus();
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => getText(page)).toBe('> - txt');
+});
+
+test('keeps list marker gaps aligned across nesting levels and inside quotes', async ({
+  page,
+}) => {
+  const text =
+    [
+      '- bullet-1',
+      '  - bullet-2',
+      '    - bullet-3',
+      '      - bullet-4',
+      '1. ordered-1',
+      '10. ordered-10',
+      '   2. ordered-2',
+      '      3. ordered-3',
+      '         4. ordered-4',
+      '> - quoted-1',
+      '>   - quoted-2',
+      '- [ ] open task',
+    ].join('\n') + '\n';
+  await setNote(page, text, text.length);
+
+  const geometry = await page.evaluate(() => {
+    const gapFor = (label: string, selector: string) => {
+      const line = [...document.querySelectorAll('.cm-line')].find((element) =>
+        element.textContent?.includes(label),
+      );
+      const marker = line?.querySelector<HTMLElement>(selector);
+      const walker = line
+        ? document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+        : undefined;
+      let textNode: Text | undefined;
+      while (walker?.nextNode()) {
+        if (
+          walker.currentNode instanceof Text &&
+          walker.currentNode.textContent?.includes(label)
+        ) {
+          textNode = walker.currentNode;
+          break;
+        }
+      }
+      if (line === undefined || marker === null || textNode === undefined) {
+        throw new Error(`Could not measure list marker for ${label}.`);
+      }
+      const range = document.createRange();
+      range.selectNodeContents(textNode);
+      const markerRect = marker.getBoundingClientRect();
+      const textRect = range.getBoundingClientRect();
+      const styles = getComputedStyle(line);
+      return {
+        gap: textRect.left - markerRect.right,
+        markerRight: markerRect.right,
+        markerLeft: markerRect.left,
+        lineLeft: line.getBoundingClientRect().left,
+        quoteBorder: Number.parseFloat(styles.borderInlineStartWidth),
+        textCenter: textRect.top + textRect.height / 2,
+      };
+    };
+    const taskLine = [...document.querySelectorAll('.cm-line')].find(
+      (element) => element.textContent?.includes('open task'),
+    );
+    const checkbox = taskLine?.querySelector<HTMLInputElement>(
+      '.cm-chernovik-task-checkbox',
+    );
+    const taskText = taskLine
+      ? [...taskLine.childNodes]
+          .map((child) => {
+            const walker = document.createTreeWalker(
+              child,
+              NodeFilter.SHOW_TEXT,
+            );
+            while (walker.nextNode()) {
+              if (
+                walker.currentNode instanceof Text &&
+                walker.currentNode.textContent?.includes('open task')
+              ) {
+                return walker.currentNode;
+              }
+            }
+            return undefined;
+          })
+          .find((node): node is Text => node instanceof Text)
+      : undefined;
+    if (taskLine === undefined || checkbox === null || taskText === undefined) {
+      throw new Error('Could not measure task checkbox alignment.');
+    }
+    const taskRange = document.createRange();
+    taskRange.selectNodeContents(taskText);
+    const checkboxRect = checkbox.getBoundingClientRect();
+    const taskTextRect = taskRange.getBoundingClientRect();
+    return {
+      bullets: [1, 2, 3, 4].map((level) =>
+        gapFor(`bullet-${level}`, '.cm-chernovik-list-bullet-widget'),
+      ),
+      ordered: [
+        'ordered-1',
+        'ordered-10',
+        'ordered-2',
+        'ordered-3',
+        'ordered-4',
+      ].map((label) => gapFor(label, '.cm-chernovik-list-ordered-widget')),
+      quotes: [1, 2].map((level) =>
+        gapFor(`quoted-${level}`, '.cm-chernovik-list-bullet-widget'),
+      ),
+      task: {
+        checkboxLeft: checkboxRect.left,
+        markerLeft: gapFor('bullet-1', '.cm-chernovik-list-bullet-widget')
+          .markerLeft,
+        checkboxCenter: checkboxRect.top + checkboxRect.height / 2,
+        textCenter: taskTextRect.top + taskTextRect.height / 2,
+      },
+    };
+  });
+
+  for (const gaps of [geometry.bullets, geometry.ordered]) {
+    const values = gaps.map(({ gap }) => gap);
+    expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(1);
+  }
+  expect(
+    Math.abs(
+      geometry.ordered[0]!.markerRight - geometry.ordered[1]!.markerRight,
+    ),
+  ).toBeLessThanOrEqual(1);
+  for (const { gap, markerLeft, lineLeft, quoteBorder } of geometry.quotes) {
+    expect(gap).toBeGreaterThan(0);
+    expect(markerLeft).toBeGreaterThanOrEqual(lineLeft + quoteBorder);
+  }
+  expect(
+    Math.abs(geometry.task.checkboxLeft - geometry.task.markerLeft),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(geometry.task.checkboxCenter - geometry.task.textCenter),
+  ).toBeLessThanOrEqual(1);
 });
 
 test('supports mouse drag, double-click, Shift+Arrow, and Ctrl+A selection', async ({

@@ -20,7 +20,10 @@ interface ListPrefix {
 const quotePrefixPattern = /^(?:[ \t]{0,3}>[ \t]?)+/u;
 const listPrefixPattern = /^([-*+]|\d+[.)])([ \t]+)(?:\[([ xX])\]([ \t]*))?/u;
 
-export function handleListEnter(view: EditorView): boolean {
+export function handleListEnter(
+  view: EditorView,
+  beforeDispatch?: () => void,
+): boolean {
   if (view.state.facet(EditorState.readOnly)) {
     return false;
   }
@@ -39,19 +42,22 @@ export function handleListEnter(view: EditorView): boolean {
 
   const content = line.text.slice(prefix.contentFrom);
   if (content.trim().length === 0) {
-    const parentWidth = findParentMarkerWidth(view, line, prefix);
-    const parentIndent =
-      parentWidth === null
+    const parent = findParentPrefix(view, line, prefix);
+    const replacement =
+      parent === null
         ? ''
-        : prefix.indentation.slice(
-            0,
-            Math.max(0, prefix.indentation.length - parentWidth),
-          );
+        : [
+            parent.indentation,
+            parent.marker,
+            parent.separator,
+            prefix.taskMarker.length > 0 ? '[ ] ' : '',
+          ].join('');
     const from = line.from + prefix.quote.length;
     const to = line.from + prefix.contentFrom;
+    beforeDispatch?.();
     view.dispatch({
-      changes: { from, to, insert: parentIndent },
-      selection: { anchor: from + parentIndent.length },
+      changes: { from, to, insert: replacement },
+      selection: { anchor: from + replacement.length },
     });
     return true;
   }
@@ -65,6 +71,7 @@ export function handleListEnter(view: EditorView): boolean {
     prefix.separator,
     task,
   ].join('');
+  beforeDispatch?.();
   view.dispatch({
     changes: {
       from: selection.head,
@@ -107,7 +114,10 @@ export function handleListShiftEnter(view: EditorView): boolean {
   return true;
 }
 
-export function handleListBackspace(view: EditorView): boolean {
+export function handleListBackspace(
+  view: EditorView,
+  beforeDispatch?: () => void,
+): boolean {
   if (
     view.state.facet(EditorState.readOnly) ||
     isInsideCodeBlock(view) ||
@@ -121,16 +131,36 @@ export function handleListBackspace(view: EditorView): boolean {
   if (prefix === null || selection.head !== line.from + prefix.contentFrom) {
     return false;
   }
-  const parentWidth = findParentMarkerWidth(view, line, prefix);
-  if (parentWidth !== null && prefix.indentation.length > 0) {
-    const remove = Math.min(parentWidth, prefix.indentation.length);
+  if (prefix.taskMarker.length > 0) {
+    const from =
+      line.from +
+      prefix.quote.length +
+      prefix.indentation.length +
+      prefix.marker.length +
+      prefix.separator.length;
+    beforeDispatch?.();
+    view.dispatch({
+      changes: { from, to: line.from + prefix.contentFrom, insert: '' },
+      selection: { anchor: from },
+    });
+    return true;
+  }
+
+  const parent = findParentPrefix(view, line, prefix);
+  if (parent !== null) {
+    const remove = prefix.indentation.length - parent.indentation.length;
     const from =
       line.from + prefix.quote.length + prefix.indentation.length - remove;
-    view.dispatch({ changes: { from, to: from + remove, insert: '' } });
+    beforeDispatch?.();
+    view.dispatch({
+      changes: { from, to: from + remove, insert: '' },
+      selection: { anchor: selection.head - remove },
+    });
     return true;
   }
 
   const from = line.from + prefix.quote.length;
+  beforeDispatch?.();
   view.dispatch({
     changes: {
       from,
@@ -234,11 +264,11 @@ function hasAncestorAt(
   return false;
 }
 
-function findParentMarkerWidth(
+function findParentPrefix(
   view: EditorView,
   line: { number: number },
   prefix: ListPrefix,
-): number | null {
+): ListPrefix | null {
   if (prefix.indentation.length === 0) {
     return null;
   }
@@ -250,7 +280,7 @@ function findParentMarkerWidth(
       previous.quote === prefix.quote &&
       previous.indentation.length < prefix.indentation.length
     ) {
-      return previous.marker.length + previous.separator.length;
+      return previous;
     }
   }
   return null;

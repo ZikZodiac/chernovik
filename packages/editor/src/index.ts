@@ -82,9 +82,17 @@ export function createEditor(
   let livePreview = options.livePreview ?? true;
 
   const keyBindings = [
-    { key: 'Enter', run: handleListEnter },
+    {
+      key: 'Enter',
+      run: (editorView: EditorView) =>
+        handleListEnter(editorView, () => undoManager.stopCapturing()),
+    },
     { key: 'Shift-Enter', run: handleListShiftEnter },
-    { key: 'Backspace', run: handleListBackspace },
+    {
+      key: 'Backspace',
+      run: (editorView: EditorView) =>
+        handleListBackspace(editorView, () => undoManager.stopCapturing()),
+    },
     {
       key: 'Mod-Enter',
       run: (editorView: EditorView) =>
