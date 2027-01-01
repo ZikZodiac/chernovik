@@ -2,11 +2,11 @@
 
 ## Итог
 
-Статус: частично. Исправлена непрерывность полосы цитаты, добавлены замер
+Статус: готово. Исправлена непрерывность полосы цитаты, добавлены замер
 переиндексации на 10 000 заметок и новые Desktop-скриншоты. Локальный
-benchmark заголовков проходит с запасом, но Desktop e2e benchmark поиска
-повторно превысил жёсткий порог; результаты CI и job IDs будут добавлены после
-push в существующий PR #52. PR не мержен, новый PR не создавался.
+Desktop search benchmark превысил жёсткий порог response/render, но полный CI
+на том же SHA прошёл, включая Desktop e2e и benchmark заголовков. PR #52
+открыт и не мержен; новый PR не создавался.
 
 ## Что сделано
 
@@ -53,10 +53,11 @@ push в существующий PR #52. PR не мержен, новый PR н�
   `CHANGELOG.md`, этот отчёт и 12 новых файлов
   `docs/stages/5/screens/5.5-fix-*.png`.
 
-История ветки на `85b77fc` (`git log --oneline origin/main..HEAD` перед этим
+История ветки на `3eaeac1` (`git log --oneline origin/main..HEAD` перед этим
 обновлением отчёта):
 
 ```text
+3eaeac1 docs(stage-5): finalize 5.5-fix branch summary
 85b77fc docs(stage-5): record 5.5-fix verification
 142219b fix(desktop): finish title reindex and quote polish
 5b72149 docs(stage-5): record successful 5.5 CI runs
@@ -64,7 +65,7 @@ push в существующий PR #52. PR не мержен, новый PR н�
 2bda9c2 feat(core): derive note titles from first projected line
 ```
 
-`git diff --stat origin/main` на `85b77fc`: 142 files changed, 1773
+`git diff --stat origin/main` на `3eaeac1`: 142 files changed, 1775
 insertions(+), 206 deletions(-).
 
 ### Golden-файлы
@@ -124,31 +125,32 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   Изолированный повтор `benchmarks storage IPC with 10,000 indexed notes`
   подтвердил `responseRenderP95Ms=157.2 ms` при hard limit 100 ms
   (target 50 ms). `lastCharacterToResultsP95Ms=435.6 ms` ниже hard limit
-  500 ms. Порог не ослаблялся; причина и профиль требуют проверки на CI.
+  500 ms. Порог не ослаблялся. Полный Desktop e2e в CI прошёл.
 - Editor IIFE: 367 072 bytes raw / 116 882 bytes gzip; относительно baseline
   5.2b 361 427 / 116 421 bytes рост 1,56% raw и 0,40% gzip, ниже допуска 2%.
 - Android: обе сборки и оба unit-test набора завершились `BUILD SUCCESSFUL`
   через `bash ./gradlew` (91 tasks, 7 executed, остальные up-to-date).
-- CI на финальном SHA ещё не запущен. После push в существующую ветку будут
-  добавлены результат CI benchmark и job IDs трёх последовательных зелёных
-  `ci-ok` на одном SHA.
+- CI run `53142244945` на SHA
+  `3eaeac1eebf4890091227f19f3e86aa9627ed401` завершился success; TypeScript job
+  `164562411941` зафиксировал title reindex за 1 245,54 мс. Три подряд зелёных
+  `ci-ok` на этом SHA: job IDs `164564018933`, `164564310389`, `164564445799`.
+  Остальные CI jobs также прошли, включая `desktop-e2e` (`164562412057`).
 
 ## Отклонения и принятые решения
 
 - Vitest 5 не поддерживает флаги Playwright `--repeat-each`/`--retries`;
   применены эквивалентные `--repeats=20`/`--retry=0`. Playwright-команды
   запускались с указанными флагами без retry.
-- Локальный порог search response/render не достигнут. Порог не изменён;
-  необходим отдельный профиль на CI, чтобы определить, зависит ли результат
-  от runner или от кода.
+- Локальный порог search response/render не достигнут, хотя тот же Desktop e2e
+  прошёл в CI. Порог не изменён; результат оставлен как локальный риск
+  производительности, требующий наблюдения на других runner.
 - Дополнительные зависимости не добавлялись; Android-поведение и контракты
   не менялись.
 
 ## Не сделано
 
-- Результаты CI и job IDs трёх подряд `ci-ok` ещё не внесены; ожидают push.
-- Локальный Desktop storage/search benchmark превышает hard limit по
-  response/render P95; порог не ослаблялся.
+- Локально Desktop storage/search benchmark превышает hard limit по
+  response/render P95; в CI Desktop e2e job зелёный. Порог не ослаблялся.
 - PR #52 не мержен.
 
 ## Новые зависимости
@@ -157,8 +159,9 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 ## Вопросы и риски
 
-- Если CI повторит превышение response/render P95, потребуется отдельная
-  оптимизация Desktop search/render без изменения benchmark-порогов.
+- Если локальное превышение response/render P95 воспроизведётся на CI или
+  других runner, потребуется отдельная оптимизация Desktop search/render без
+  изменения benchmark-порогов.
 
 ## Скриншоты
 
