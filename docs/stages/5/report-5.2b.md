@@ -2,9 +2,8 @@
 
 ## Итог
 
-Статус: частично. Изменения, проверки, бенчмарки и скриншоты готовы локально;
-ветка ещё не отправлена, PR и требуемые три успешных `ci-ok` на одном SHA
-ожидают публикации.
+Статус: готово. Ветка отправлена, PR #51 открыт и не смержен. Три последовательных
+`ci-ok` завершились успешно на SHA `75f3f802d6c65f18951b8965b4e5dc9ed51cf58e`.
 
 ## Что сделано
 
@@ -48,7 +47,7 @@ apps/desktop/e2e/tag-operations.spec.ts            |  35 +++-
 apps/desktop/src/renderer/styles.css               |   3 +-
 apps/desktop/src/renderer/ui/kit/Tooltip.tsx       |  15 +-
 apps/desktop/test/ui-kit.test.tsx                  |  15 ++
-docs/stages/5/report-5.2b.md                       | 161 ++++++++++++++++++
+docs/stages/5/report-5.2b.md                       | 162 ++++++++++++++++++
 .../5/screens/5.2b-editor-cursor-heading-dark.png  | Bin 0 -> 74735 bytes
 .../5/screens/5.2b-editor-cursor-heading-light.png | Bin 0 -> 75319 bytes
 docs/stages/5/screens/5.2b-editor-dark-1280.png    | Bin 0 -> 76049 bytes
@@ -69,7 +68,7 @@ packages/tokens/generated/tokens.css                 |  14 ++
 packages/tokens/generated/tokens.ts                  |  20 ++-
 packages/tokens/test/tokens.test.ts                  |   8 +
 packages/tokens/tokens.json                          |  10 +-
-27 files changed, 851 insertions(+), 135 deletions(-)
+27 files changed, 852 insertions(+), 135 deletions(-)
 ```
 
 ## Как проверить
@@ -114,6 +113,9 @@ pnpm --filter @chernovik/editor exec playwright test --config playwright.config.
   `164386389682`. Autosave падал с timeout 5000 ms при ожидании tooltip;
   перемещение тега — с timeout 30000 ms при ожидании `.navigation-disclosure`.
   В artifact `18380451286` сохранены screenshot, `error-context.md` и `trace.zip`.
+- После push PR #51 все jobs CI, включая `desktop-e2e`, прошли три раза подряд
+  на одном SHA `75f3f802d6c65f18951b8965b4e5dc9ed51cf58e`; `ci-ok` job IDs:
+  `164429939456`, `164431474300`, `164433225317`.
 - Полный Desktop e2e локально: 45 passed, 2 пропущены и 1 провал. Единственный
   провал — существующий search response/render benchmark при двух параллельных
   workers: P95 204,3 мс против hard limit 100 мс; он не относится к изменённому
@@ -148,8 +150,7 @@ pnpm --filter @chernovik/editor exec playwright test --config playwright.config.
 
 ## Не сделано
 
-- Push, PR и три последовательных зелёных `ci-ok` на одном SHA — ещё не
-  выполнены.
+Нет.
 
 ## Новые зависимости
 
@@ -157,5 +158,5 @@ pnpm --filter @chernovik/editor exec playwright test --config playwright.config.
 
 ## Вопросы и риски
 
-- Нет вопросов к требованиям. Нужно проверить полный Desktop e2e benchmark
-  поиска в CI и дождаться трёх последовательных `ci-ok`.
+Нет вопросов. PR #51 оставлен открытым согласно требованиям; мержить его не
+нужно.
