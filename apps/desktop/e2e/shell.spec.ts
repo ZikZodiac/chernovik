@@ -1927,6 +1927,7 @@ test('captures 5.5 title and quote states in the real Desktop window', async () 
       .last()
       .click();
     await expect(editor).toBeVisible();
+    await expect(editor.locator('.cm-placeholder')).toHaveText('Заголовок');
   };
 
   await createNote();

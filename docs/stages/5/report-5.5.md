@@ -2,11 +2,12 @@
 
 ## Итог
 
-Статус: готово. Исправлена непрерывность полосы цитаты, добавлены замер
-переиндексации на 10 000 заметок и новые Desktop-скриншоты. Локальный
-Desktop search benchmark превысил жёсткий порог response/render, но полный CI
-на том же SHA прошёл, включая Desktop e2e и benchmark заголовков. PR #52
-открыт и не мержен; новый PR не создавался.
+Статус: частично. Исправлена непрерывность полосы цитаты, добавлены замер
+переиндексации на 10 000 заметок и новые Desktop-скриншоты. CI на предыдущем
+кодовом SHA прошёл, но последующий docs-only push выявил race в Desktop
+скриншотном e2e; ожидание перехода заметки исправлено и сценарий прошёл 20/20
+локально. CI после этого исправления ожидается. PR #52 открыт и не мержен;
+новый PR не создавался.
 
 ## Что сделано
 
@@ -126,6 +127,11 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   подтвердил `responseRenderP95Ms=157.2 ms` при hard limit 100 ms
   (target 50 ms). `lastCharacterToResultsP95Ms=435.6 ms` ниже hard limit
   500 ms. Порог не ослаблялся. Полный Desktop e2e в CI прошёл.
+- CI run `53143048127` на docs-only SHA `0b3f94a4906000219a031471f4f54f5c028998e7`
+  завершился ошибкой в `desktop-e2e` (job `164564954325`): создание следующей
+  заметки проверяло видимость старого редактора, а не завершение перехода.
+  Добавлено ожидание placeholder без таймера; обновлённый Desktop screenshot
+  e2e прошло локально 20/20. Для нового commit CI ещё не завершён.
 - Editor IIFE: 367 072 bytes raw / 116 882 bytes gzip; относительно baseline
   5.2b 361 427 / 116 421 bytes рост 1,56% raw и 0,40% gzip, ниже допуска 2%.
 - Android: обе сборки и оба unit-test набора завершились `BUILD SUCCESSFUL`
@@ -134,7 +140,9 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
   `3eaeac1eebf4890091227f19f3e86aa9627ed401` завершился success; TypeScript job
   `164562411941` зафиксировал title reindex за 1 245,54 мс. Три подряд зелёных
   `ci-ok` на этом SHA: job IDs `164564018933`, `164564310389`, `164564445799`.
-  Остальные CI jobs также прошли, включая `desktop-e2e` (`164562412057`).
+  На этом кодовом SHA все CI jobs прошли, включая `desktop-e2e`
+  (`164562412057`); последующий docs-only SHA выявил отдельный e2e race,
+  который исправлен после этого прогона.
 
 ## Отклонения и принятые решения
 
@@ -144,6 +152,7 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 - Локальный порог search response/render не достигнут, хотя тот же Desktop e2e
   прошёл в CI. Порог не изменён; результат оставлен как локальный риск
   производительности, требующий наблюдения на других runner.
+- CI запуска после исправления screenshot e2e race ещё нет.
 - Дополнительные зависимости не добавлялись; Android-поведение и контракты
   не менялись.
 
@@ -151,6 +160,7 @@ bash ./gradlew :app:assembleRustoreDebug :app:assembleGooglePlayDebug \
 
 - Локально Desktop storage/search benchmark превышает hard limit по
   response/render P95; в CI Desktop e2e job зелёный. Порог не ослаблялся.
+- CI для commit с исправлением перехода между заметками ожидается.
 - PR #52 не мержен.
 
 ## Новые зависимости
