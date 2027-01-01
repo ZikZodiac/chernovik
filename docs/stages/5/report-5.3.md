@@ -23,17 +23,18 @@
 
 ## Изменённые файлы
 
-Ветка `stage-5/5.3-tags-editor`, PR #53. История на момент отчёта:
+Ветка `stage-5/5.3-tags-editor`, PR #53. История на SHA `20f069d`:
 
 ```text
+20f069d docs: include PR and branch details in stage 5.3 report
 5147c39 docs: report stage 5.3 acceptance status
 9323744 feat(editor): add tag chips and completion
 ```
 
-`git diff --stat origin/main...HEAD`:
+`git diff --stat origin/main...20f069d`:
 
 ```text
-33 files changed, 1656 insertions(+), 29 deletions(-)
+33 files changed, 1662 insertions(+), 29 deletions(-)
 ```
 
 Изменения сгруппированы по editor API/декорациям и completion, Desktop-интеграции,
