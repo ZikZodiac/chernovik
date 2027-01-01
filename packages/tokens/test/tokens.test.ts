@@ -222,6 +222,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
   expect(parsed.opacity).toEqual({
     'dialog-backdrop': 0.32,
     'fade-end': 0.01,
+    hidden: 0,
   });
   expect(parsed.layer).toEqual({
     'retained-content': 1,
@@ -346,6 +347,7 @@ it('generates font, opacity, layer and easing tokens for each platform', async (
   expect(artifacts['tokens.css']).toContain(
     '--chernovik-opacity-dialog-backdrop: 0.32;',
   );
+  expect(artifacts['tokens.css']).toContain('--chernovik-opacity-hidden: 0;');
   expect(artifacts['tokens.css']).toContain(
     '--chernovik-motion-easing-linear: linear;',
   );

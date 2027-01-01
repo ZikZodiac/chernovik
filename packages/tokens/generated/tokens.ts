@@ -306,7 +306,8 @@ export const tokens = {
   },
   "opacity": {
     "dialog-backdrop": 0.32,
-    "fade-end": 0.01
+    "fade-end": 0.01,
+    "hidden": 0
   },
   "layer": {
     "retained-content": 1,
