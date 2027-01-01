@@ -597,6 +597,172 @@ test('aligns heading, paragraph, quote, and list text on one left edge', async (
   );
 });
 
+test('keeps list markers inside the panel and aligns list text at every width', async ({
+  page,
+}) => {
+  const text = [
+    'Paragraph reference',
+    '- Bullet marker',
+    '  - Nested bullet marker',
+    '1. Ordered one marker',
+    '10. Ordered ten marker',
+    '100. Ordered hundred marker',
+    '- [ ] Unchecked task marker',
+    '- [x] Checked task marker',
+    '> Quote with list:',
+    '> - Quoted bullet marker',
+    'Trailing paragraph',
+  ].join('\n');
+  await setNote(page, text, text.length);
+
+  for (const theme of ['light', 'dark'] as const) {
+    if (theme === 'dark') {
+      await page.getByRole('button', { name: 'Тема: светлая' }).click();
+    }
+
+    for (const width of [960, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((position) => {
+        window.editorPlayground.editor.setSelection(position);
+      }, text.length);
+
+      const geometry = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('#editor');
+        if (!panel) {
+          throw new Error('Editor panel is missing.');
+        }
+        const panelBounds = panel.getBoundingClientRect();
+        const markerSpecs = [
+          ['Bullet marker', '.cm-chernovik-list-bullet-widget'],
+          ['Nested bullet marker', '.cm-chernovik-list-bullet-widget'],
+          ['Ordered one marker', '.cm-chernovik-list-ordered-widget'],
+          ['Ordered ten marker', '.cm-chernovik-list-ordered-widget'],
+          ['Ordered hundred marker', '.cm-chernovik-list-ordered-widget'],
+          ['Unchecked task marker', '.cm-chernovik-task-checkbox'],
+          ['Checked task marker', '.cm-chernovik-task-checkbox'],
+          ['Quoted bullet marker', '.cm-chernovik-list-bullet-widget'],
+        ] as const;
+        const findLine = (label: string): HTMLElement => {
+          const line = [
+            ...document.querySelectorAll<HTMLElement>('.cm-line'),
+          ].find((element) => element.textContent?.includes(label));
+          if (!line) {
+            throw new Error(`Could not find editor line for ${label}.`);
+          }
+          return line;
+        };
+        const markerBounds = markerSpecs.map(([label, selector]) => {
+          const marker = findLine(label).querySelector<HTMLElement>(selector);
+          if (!marker) {
+            throw new Error(`Could not find marker for ${label}.`);
+          }
+          const bounds = marker.getBoundingClientRect();
+          return { label, left: bounds.left, right: bounds.right };
+        });
+        const textLeft = (label: string): number => {
+          const line = findLine(label);
+          const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node instanceof Text && node.textContent?.includes(label)) {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return range.getBoundingClientRect().left;
+            }
+          }
+          throw new Error(`Could not measure editor text for ${label}.`);
+        };
+        return {
+          panelLeft: panelBounds.left,
+          panelRight: panelBounds.right,
+          markers: markerBounds,
+          textLefts: [
+            'Paragraph reference',
+            'Bullet marker',
+            'Nested bullet marker',
+            'Ordered one marker',
+            'Ordered ten marker',
+            'Ordered hundred marker',
+            'Unchecked task marker',
+            'Checked task marker',
+            'Quoted bullet marker',
+          ].map(textLeft),
+        };
+      });
+
+      for (const marker of geometry.markers) {
+        expect(
+          marker.left,
+          `${theme} ${width}px ${marker.label} left edge`,
+        ).toBeGreaterThanOrEqual(geometry.panelLeft);
+        expect(
+          marker.right,
+          `${theme} ${width}px ${marker.label} right edge`,
+        ).toBeLessThanOrEqual(geometry.panelRight);
+      }
+      expect(
+        Math.max(...geometry.textLefts) - Math.min(...geometry.textLefts),
+        `${theme} ${width}px list text alignment`,
+      ).toBeLessThanOrEqual(1);
+
+      const hundredMarkerPosition = text.indexOf('Ordered hundred marker');
+      await page.evaluate((position) => {
+        window.editorPlayground.editor.setSelection(position);
+      }, hundredMarkerPosition);
+      const activeMarker = page
+        .locator('.cm-line')
+        .filter({ hasText: 'Ordered hundred marker' })
+        .locator('.cm-chernovik-list-ordered-marker');
+      await expect(activeMarker).toHaveCount(1);
+      const activeGeometry = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('#editor');
+        const line = [
+          ...document.querySelectorAll<HTMLElement>('.cm-line'),
+        ].find((element) =>
+          element.textContent?.includes('Ordered hundred marker'),
+        );
+        const marker = line?.querySelector<HTMLElement>(
+          '.cm-chernovik-list-ordered-marker',
+        );
+        if (!panel || !line || !marker) {
+          throw new Error('Active ordered marker geometry is unavailable.');
+        }
+        const panelBounds = panel.getBoundingClientRect();
+        const markerBounds = marker.getBoundingClientRect();
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (
+            node instanceof Text &&
+            node.textContent?.includes('Ordered hundred marker')
+          ) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return {
+              panelLeft: panelBounds.left,
+              panelRight: panelBounds.right,
+              markerLeft: markerBounds.left,
+              markerRight: markerBounds.right,
+              textLeft: range.getBoundingClientRect().left,
+            };
+          }
+        }
+        throw new Error('Could not measure active ordered text.');
+      });
+      expect(activeGeometry.markerLeft).toBeGreaterThanOrEqual(
+        activeGeometry.panelLeft,
+      );
+      expect(activeGeometry.markerRight).toBeLessThanOrEqual(
+        activeGeometry.panelRight,
+      );
+      expect(
+        Math.abs(activeGeometry.textLeft - geometry.textLefts[0]!),
+        `${theme} ${width}px active ordered text alignment`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('keeps H1-H6 text fixed when heading markers enter the active line', async ({
   page,
 }) => {

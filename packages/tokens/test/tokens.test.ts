@@ -160,6 +160,7 @@ it('keeps the approved v1.0 palette and dimensional values', () => {
     'space-16': 64,
     'save-status-compact-breakpoint': 384,
     'editor-content-max-width': 760,
+    'editor-list-marker-width': 36,
     'editor-heading-before': 32,
     'editor-heading-after': 8,
     'editor-subheading-before': 24,

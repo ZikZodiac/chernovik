@@ -71,6 +71,40 @@ describe('token usage audit', () => {
     );
   });
 
+  it('rejects hardcoded editor CSS and TypeScript dimensions and colors', () => {
+    const editorCss =
+      '.cm-editor { padding-inline-start: 40px; color: #242321; }';
+    const editorTypeScript =
+      "marker.style.setProperty('width', '36px'); const markerWidth = 36;";
+
+    expect(
+      auditTokenSource(
+        'packages/editor/src/editor.css',
+        editorCss,
+        fontFamilies,
+        tokenVariables,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ rule: 'dimension', value: '40px' }),
+        expect.objectContaining({ rule: 'color', value: '#242321' }),
+      ]),
+    );
+    expect(
+      auditTokenSource(
+        'packages/editor/src/list-decorations.ts',
+        editorTypeScript,
+        fontFamilies,
+        tokenVariables,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ rule: 'dimension', value: '36px' }),
+        expect.objectContaining({ rule: 'dimension', value: '36' }),
+      ]),
+    );
+  });
+
   it('rejects references to names that are not generated tokens', () => {
     expect(
       auditTokenSource(

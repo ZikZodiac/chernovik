@@ -170,6 +170,7 @@ object ChernovikSpacing {
     val Space16 = 64.dp
     val SaveStatusCompactBreakpoint = 384.dp
     val EditorContentMaxWidth = 760.dp
+    val EditorListMarkerWidth = 36.dp
     val EditorHeadingBefore = 32.dp
     val EditorHeadingAfter = 8.dp
     val EditorSubheadingBefore = 24.dp

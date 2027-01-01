@@ -1018,13 +1018,17 @@ samp {
   padding: var(--chernovik-space-1);
   border: 0;
   border-radius: var(--chernovik-radius-sm);
-  background: transparent;
+  background: var(--chernovik-bg-list);
   color: var(--chernovik-text-secondary-strong);
   cursor: pointer;
   transition:
     background-color var(--chernovik-motion-hover)
       var(--chernovik-motion-easing),
     color var(--chernovik-motion-hover) var(--chernovik-motion-easing);
+}
+
+.editor-panel .panel-icon-button {
+  background: var(--chernovik-bg-editor);
 }
 
 .panel-icon-button:hover {
@@ -1046,7 +1050,7 @@ samp {
   min-width: var(--chernovik-space-8);
   padding: var(--chernovik-space-1);
   border: 0;
-  background: transparent;
+  background: var(--chernovik-bg-list);
   justify-content: center;
 }
 
