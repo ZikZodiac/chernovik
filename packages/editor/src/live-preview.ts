@@ -4,6 +4,7 @@ import {
   Decoration,
   EditorView,
   ViewPlugin,
+  WidgetType,
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
@@ -184,6 +185,15 @@ function createLivePreviewDecorations(view: EditorView): {
       return [Decoration.line({ class: range.className }).range(range.from)];
     }
     if (range.kind === 'replace') {
+      if (range.className === 'cm-chernovik-heading-marker') {
+        return [
+          Decoration.replace({
+            widget: new HeadingMarkerWidget(
+              view.state.doc.sliceString(range.from, range.to),
+            ),
+          }).range(range.from, range.to),
+        ];
+      }
       return [
         Decoration.replace({ class: range.className }).range(
           range.from,
@@ -288,8 +298,21 @@ function collectRanges(
   };
 
   for (const node of nodes) {
-    if (
-      node.name === 'HeaderMark' ||
+    if (node.name === 'HeaderMark') {
+      const line = source.lineAt(node.to);
+      let to = node.to;
+      while (to < line.to && /[ \t]/u.test(source.slice(to, to + 1))) {
+        to += 1;
+      }
+      addRange({
+        kind: 'replace',
+        className: isActivePosition(node.from, activeLines)
+          ? 'cm-chernovik-heading-marker'
+          : 'cm-chernovik-mark-hidden',
+        from: node.from,
+        to,
+      });
+    } else if (
       node.name === 'EmphasisMark' ||
       node.name === 'StrikethroughMark'
     ) {
@@ -306,12 +329,23 @@ function collectRanges(
         addMarkup(node);
       }
     } else if (node.name === 'QuoteMark') {
+      const line = source.lineAt(node.from);
+      const beforeMarker = source.slice(line.from, node.from);
+      if (/^[ \t]+$/u.test(beforeMarker)) {
+        addRange({
+          kind: 'replace',
+          className: 'cm-chernovik-mark-hidden',
+          from: line.from,
+          to: node.from,
+        });
+      }
       const nextCharacter = source.slice(node.to, node.to + 1);
-      addMarkup(
-        node,
-        node.from,
-        node.to + Number(nextCharacter === ' ' || nextCharacter === '\t'),
-      );
+      addRange({
+        kind: 'replace',
+        className: 'cm-chernovik-mark-hidden',
+        from: node.from,
+        to: node.to + Number(nextCharacter === ' ' || nextCharacter === '\t'),
+      });
     } else if (node.name === 'LinkMark') {
       addMarkup(node);
     } else if (node.name === 'URL' && findAncestor(node, 'Link') !== null) {
@@ -342,6 +376,31 @@ function collectRanges(
   );
 }
 
+class HeadingMarkerWidget extends WidgetType {
+  constructor(readonly value: string) {
+    super();
+  }
+
+  override toDOM(): HTMLElement {
+    const marker = document.createElement('span');
+    marker.className = 'cm-chernovik-heading-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.className = 'cm-chernovik-heading-marker-text';
+    text.textContent = this.value;
+    marker.append(text);
+    return marker;
+  }
+
+  override eq(other: HeadingMarkerWidget): boolean {
+    return this.value === other.value;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
 function collectNodes(
   tree: MarkdownTree,
   regions: readonly { from: number; to: number }[],
@@ -367,7 +426,7 @@ function addCodeBlockLines(
 ): void {
   const openFence = children(node).find((child) => child.name === 'CodeMark');
   const codeMarks = children(node).filter((child) => child.name === 'CodeMark');
-  const closeFence = codeMarks.at(-1);
+  const closeFence = codeMarks.length > 1 ? codeMarks.at(-1) : undefined;
   for (const region of regions) {
     const from = Math.max(node.from, region.from);
     const to = Math.min(node.to, region.to);
@@ -376,6 +435,10 @@ function addCodeBlockLines(
     }
     let line = source.lineAt(from).from;
     const finalLine = source.lineAt(to).from;
+    const firstLine = source.lineAt(node.from).from;
+    const lastLine = source.lineAt(
+      closeFence?.from ?? Math.max(node.from, node.to - 1),
+    ).from;
     while (line <= finalLine) {
       const isFence =
         (openFence !== undefined &&
@@ -390,6 +453,22 @@ function addCodeBlockLines(
         from: line,
         to: line,
       });
+      if (line === firstLine) {
+        addRange({
+          kind: 'line',
+          className: 'cm-chernovik-code-first-line',
+          from: line,
+          to: line,
+        });
+      }
+      if (line === lastLine) {
+        addRange({
+          kind: 'line',
+          className: 'cm-chernovik-code-last-line',
+          from: line,
+          to: line,
+        });
+      }
       const nextLine = source.lineAt(line).to + 1;
       if (nextLine <= line || nextLine > source.length) {
         break;

@@ -1981,6 +1981,8 @@ test('debounces editor writes, exposes save states, and retries without losing t
 
 const captureDesktopLists =
   process.env.CAPTURE_DESKTOP_LISTS === '1' ? test : test.skip;
+const captureEditorPolish =
+  process.env.CAPTURE_EDITOR_POLISH === '1' ? test : test.skip;
 
 captureDesktopLists(
   'captures nested lists in the real Desktop window',
@@ -2028,6 +2030,126 @@ captureDesktopLists(
       await setTheme(page, label);
       await page.screenshot({
         path: join(listScreenshotsDirectory, `5.2-fix-${theme}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  },
+);
+
+captureEditorPolish(
+  'captures polished Markdown typography in the real Desktop window',
+  async () => {
+    currentApp = await launchApp(createProfile());
+    const page = await currentApp.firstWindow();
+    const content = [
+      '# Заголовок заметки',
+      'Абзац основного текста с **выделением** и обычной строкой.',
+      '',
+      '## Раздел',
+      '### Подраздел',
+      '#### Небольшой заголовок',
+      '> Цитата с выровненным текстом.',
+      '',
+      '```ts',
+      'const answer = 42;',
+      '```',
+      '',
+      '- Маркированный пункт',
+      '- [ ] Незавершённая задача',
+      '- [x] Выполненная задача',
+      '1. Нумерованный пункт',
+    ].join('\n');
+
+    await page
+      .getByRole('button', { name: 'Новая заметка', exact: true })
+      .last()
+      .click();
+    const editor = page.locator('.editor-panel .cm-content');
+    await expect(editor).toBeVisible();
+    await editor.fill(content);
+    await expect(editor).toContainText('Нумерованный пункт');
+    await expect
+      .poll(() => page.locator('.save-status--saved').count())
+      .toBeGreaterThan(0);
+    mkdirSync(listScreenshotsDirectory, { recursive: true });
+
+    for (const width of [1280, 1920, layoutLimits.window.minimum.width]) {
+      await currentApp.evaluate(({ BrowserWindow }, targetWidth) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(targetWidth, 900);
+      }, width);
+      await expect
+        .poll(() => page.evaluate(() => window.innerWidth))
+        .toBe(width);
+      const geometry = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('.editor-panel');
+        const scroller = document.querySelector<HTMLElement>('.cm-scroller');
+        const contentColumn =
+          document.querySelector<HTMLElement>('.cm-content');
+        if (!panel || !scroller || !contentColumn) {
+          throw new Error('The editor column geometry is unavailable.');
+        }
+        const panelBounds = panel.getBoundingClientRect();
+        const scrollerBounds = scroller.getBoundingClientRect();
+        const contentBounds = contentColumn.getBoundingClientRect();
+        return {
+          panelRight: panelBounds.right,
+          scrollerRight: scrollerBounds.right,
+          scrollerWidth: scrollerBounds.width,
+          contentWidth: contentBounds.width,
+          contentCenter: (contentBounds.left + contentBounds.right) / 2,
+          scrollerCenter: (scrollerBounds.left + scrollerBounds.right) / 2,
+        };
+      });
+      expect(
+        Math.abs(geometry.panelRight - geometry.scrollerRight),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(geometry.contentCenter - geometry.scrollerCenter),
+      ).toBeLessThanOrEqual(1);
+      if (geometry.scrollerWidth < tokens.space['editor-content-max-width']) {
+        expect(
+          Math.abs(geometry.contentWidth - geometry.scrollerWidth),
+        ).toBeLessThanOrEqual(1);
+      } else {
+        expect(geometry.contentWidth).toBeLessThanOrEqual(
+          tokens.space['editor-content-max-width'],
+        );
+      }
+
+      for (const [label, theme] of [
+        ['Светлая', 'light'],
+        ['Тёмная', 'dark'],
+      ] as const) {
+        await setTheme(page, label);
+        await page.screenshot({
+          path: join(
+            listScreenshotsDirectory,
+            `5.2b-editor-${theme}-${width}.png`,
+          ),
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
+    }
+
+    await currentApp.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(1280, 900);
+    });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280);
+    const editorContent = page.locator('.editor-panel .cm-content');
+    await editorContent.press('Control+Home');
+    await expect(page.locator('.cm-chernovik-heading-marker')).toHaveCount(1);
+    for (const [label, theme] of [
+      ['Светлая', 'light'],
+      ['Тёмная', 'dark'],
+    ] as const) {
+      await setTheme(page, label);
+      await page.screenshot({
+        path: join(
+          listScreenshotsDirectory,
+          `5.2b-editor-cursor-heading-${theme}.png`,
+        ),
         fullPage: true,
         animations: 'disabled',
       });

@@ -205,7 +205,13 @@ function removeHiddenMarkers(text: string): string {
   const ranges = [
     ...collectLivePreviewRanges(text, [{ from: 0, to: text.length }], selection)
       .filter((range) => range.kind === 'replace')
-      .map((range) => ({ ...range, replacement: '' })),
+      .map((range) => ({
+        ...range,
+        replacement:
+          range.className === 'cm-chernovik-heading-marker'
+            ? text.slice(range.from, range.to)
+            : '',
+      })),
     ...collectListDecorationRanges(
       text,
       [{ from: 0, to: text.length }],

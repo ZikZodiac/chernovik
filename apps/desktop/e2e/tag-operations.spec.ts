@@ -119,7 +119,10 @@ test('moves a tag with descendants by drag and by the move dialog', async () => 
   );
   await refresh(page);
   await expandTag(page, 'branch');
-  await tagRow(page, 'branch').dragTo(tagRow(page, 'destination'));
+  await dragTagInto(page, 'branch', 'destination');
+  await expect(
+    tagRow(page, 'destination').locator('.navigation-disclosure'),
+  ).toBeVisible();
   await expandTag(page, 'destination');
   await expandTag(page, 'destination/branch');
   await expect(tagRow(page, 'destination/branch/leaf')).toBeVisible();
@@ -622,6 +625,36 @@ async function openTagAction(
 
 function tagRow(page: Page, key: string) {
   return page.locator(`[data-navigation-id="tag:${key}"]`);
+}
+
+async function dragTagInto(
+  page: Page,
+  sourceKey: string,
+  targetKey: string,
+): Promise<void> {
+  const source = tagRow(page, sourceKey);
+  const target = tagRow(page, targetKey);
+  const sourceBounds = await source.boundingBox();
+  const targetBounds = await target.boundingBox();
+  if (!sourceBounds || !targetBounds) {
+    throw new Error('The source or destination tag has no visible bounds.');
+  }
+
+  await page.mouse.move(
+    sourceBounds.x + sourceBounds.width / 2,
+    sourceBounds.y + sourceBounds.height / 2,
+  );
+  await page.mouse.down();
+  try {
+    await page.mouse.move(
+      targetBounds.x + targetBounds.width / 2,
+      targetBounds.y + targetBounds.height / 2,
+      { steps: 8 },
+    );
+    await expect(target).toHaveClass(/is-drop-target/u);
+  } finally {
+    await page.mouse.up();
+  }
 }
 
 async function expandTag(page: Page, key: string): Promise<void> {

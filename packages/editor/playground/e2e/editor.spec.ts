@@ -454,11 +454,16 @@ test('keeps list marker gaps aligned across nesting levels and inside quotes', a
       const markerRect = marker.getBoundingClientRect();
       const textRect = range.getBoundingClientRect();
       const styles = getComputedStyle(line);
+      const quoteMarker = getComputedStyle(line, '::before');
       return {
         gap: textRect.left - markerRect.right,
         markerRight: markerRect.right,
         markerLeft: markerRect.left,
+        textLeft: textRect.left,
         lineLeft: line.getBoundingClientRect().left,
+        quoteBorderLeft:
+          line.getBoundingClientRect().left +
+          Number.parseFloat(quoteMarker.left),
         quoteBorder: Number.parseFloat(styles.borderInlineStartWidth),
         textCenter: textRect.top + textRect.height / 2,
       };
@@ -528,9 +533,17 @@ test('keeps list marker gaps aligned across nesting levels and inside quotes', a
       geometry.ordered[0]!.markerRight - geometry.ordered[1]!.markerRight,
     ),
   ).toBeLessThanOrEqual(1);
-  for (const { gap, markerLeft, lineLeft, quoteBorder } of geometry.quotes) {
+  for (const {
+    gap,
+    markerLeft,
+    textLeft,
+    quoteBorderLeft,
+    quoteBorder,
+  } of geometry.quotes) {
     expect(gap).toBeGreaterThan(0);
-    expect(markerLeft).toBeGreaterThanOrEqual(lineLeft + quoteBorder);
+    expect(quoteBorder).toBe(0);
+    expect(quoteBorderLeft).toBeLessThan(markerLeft);
+    expect(markerLeft).toBeLessThan(textLeft);
   }
   expect(
     Math.abs(geometry.task.checkboxLeft - geometry.task.markerLeft),
@@ -538,6 +551,134 @@ test('keeps list marker gaps aligned across nesting levels and inside quotes', a
   expect(
     Math.abs(geometry.task.checkboxCenter - geometry.task.textCenter),
   ).toBeLessThanOrEqual(1);
+});
+
+test('aligns heading, paragraph, quote, and list text on one left edge', async ({
+  page,
+}) => {
+  const text = [
+    '# Heading one',
+    '## Heading two',
+    'Paragraph text',
+    '> Quoted text',
+    '- Listed text',
+  ].join('\n');
+  await setNote(page, text, text.length);
+
+  const leftEdges = await page.evaluate(() => {
+    const labels = [
+      'Heading one',
+      'Heading two',
+      'Paragraph text',
+      'Quoted text',
+      'Listed text',
+    ];
+    return labels.map((label) => {
+      const line = [...document.querySelectorAll('.cm-line')].find((element) =>
+        element.textContent?.includes(label),
+      );
+      if (!line) {
+        throw new Error(`Could not find editor line for ${label}.`);
+      }
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node instanceof Text && node.textContent?.includes(label)) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().left;
+        }
+      }
+      throw new Error(`Could not measure editor text for ${label}.`);
+    });
+  });
+  expect(Math.max(...leftEdges) - Math.min(...leftEdges)).toBeLessThanOrEqual(
+    1,
+  );
+});
+
+test('keeps H1-H6 text fixed when heading markers enter the active line', async ({
+  page,
+}) => {
+  const headings = [
+    '# Heading level 1',
+    '## Heading level 2',
+    '### Heading level 3',
+    '#### Heading level 4',
+    '##### Heading level 5',
+    '###### Heading level 6',
+  ];
+  const text = [...headings, 'Trailing paragraph'].join('\n');
+  await setNote(page, text, text.length);
+  await expect(page.locator('.cm-chernovik-heading-marker')).toHaveCount(0);
+
+  const hiddenPositions = await page.evaluate(
+    (labels) => {
+      const textLeft = (label: string): number => {
+        const line = [...document.querySelectorAll('.cm-line')].find(
+          (element) => element.textContent?.includes(label),
+        );
+        if (!line) {
+          throw new Error(`Could not find editor heading ${label}.`);
+        }
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (node instanceof Text && node.textContent?.includes(label)) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect().left;
+          }
+        }
+        throw new Error(`Could not measure editor heading ${label}.`);
+      };
+      return labels.map(textLeft);
+    },
+    headings.map((heading) => heading.replace(/^#+ /u, '')),
+  );
+
+  for (const heading of headings) {
+    const label = heading.replace(/^#+ /u, '');
+    const anchor = text.indexOf(label);
+    await page.evaluate((position) => {
+      window.editorPlayground.editor.setSelection(position);
+    }, anchor);
+    const headingMarker = page.locator('.cm-chernovik-heading-marker');
+    await expect(headingMarker).toHaveCount(1);
+    const activeLeft = await page.evaluate((activeLabel) => {
+      const line = [...document.querySelectorAll('.cm-line')].find((element) =>
+        element.textContent?.includes(activeLabel),
+      );
+      const headingText = line?.querySelector(
+        '.cm-chernovik-heading-marker-text',
+      );
+      const walker = line
+        ? document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+        : undefined;
+      while (walker?.nextNode()) {
+        const node = walker.currentNode;
+        if (node instanceof Text && node.textContent?.includes(activeLabel)) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const markerBounds = headingText?.getBoundingClientRect();
+          if (
+            !markerBounds ||
+            markerBounds.right > range.getBoundingClientRect().left
+          ) {
+            throw new Error(
+              `Heading marker for ${activeLabel} is not in the left margin.`,
+            );
+          }
+          return range.getBoundingClientRect().left;
+        }
+      }
+      throw new Error(`Could not measure active heading ${activeLabel}.`);
+    }, label);
+    const index = headings.indexOf(heading);
+    expect(Math.abs(activeLeft - hiddenPositions[index]!)).toBeLessThanOrEqual(
+      1,
+    );
+  }
 });
 
 test('supports mouse drag, double-click, Shift+Arrow, and Ctrl+A selection', async ({

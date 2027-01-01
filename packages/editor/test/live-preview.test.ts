@@ -36,11 +36,13 @@ describe('live preview ranges', () => {
     const hidden = ranges
       .filter((range) => range.kind === 'replace')
       .map((range) => text.slice(range.from, range.to));
-    const visible = ranges
-      .filter((range) => range.kind === 'mark')
-      .map((range) => text.slice(range.from, range.to));
-
-    expect(visible).toContain('#');
+    expect(
+      ranges.some(
+        (range) =>
+          range.className === 'cm-chernovik-heading-marker' &&
+          text.slice(range.from, range.to) === '# ',
+      ),
+    ).toBe(true);
     expect(hidden).toContain('**');
     expect(hidden).toContain('~~');
     expect(hidden).toContain('`');
@@ -68,7 +70,14 @@ describe('live preview ranges', () => {
       { from: 0, to: text.indexOf('*italic*') - 1, empty: false },
     ]);
 
-    expect(markupKindAt(selected, text.indexOf('#'))).toBe('mark');
+    expect(markupKindAt(selected, text.indexOf('#'))).toBe('replace');
+    expect(
+      selected.some(
+        (range) =>
+          range.className === 'cm-chernovik-heading-marker' &&
+          range.from === text.indexOf('#'),
+      ),
+    ).toBe(true);
     expect(markupKindAt(selected, text.indexOf('**'))).toBe('mark');
     expect(markupKindAt(selected, text.indexOf('*italic*'))).toBe('replace');
 
@@ -107,6 +116,43 @@ describe('live preview ranges', () => {
         .filter((range) => range.kind === 'replace')
         .map((range) => text.slice(range.from, range.to)),
     ).toContain('> ');
+  });
+
+  it('marks the first and last rendered line of fenced code blocks', () => {
+    const closed = '```ts\nconst value = 1;\n```';
+    const closedRanges = collectLivePreviewRanges(
+      closed,
+      [{ from: 0, to: closed.length }],
+      [],
+    );
+    const open = '```ts\nconst value = 1;';
+    const openRanges = collectLivePreviewRanges(
+      open,
+      [{ from: 0, to: open.length }],
+      [],
+    );
+
+    expect(
+      closedRanges.some(
+        (range) =>
+          range.className === 'cm-chernovik-code-first-line' &&
+          range.from === 0,
+      ),
+    ).toBe(true);
+    expect(
+      closedRanges.some(
+        (range) =>
+          range.className === 'cm-chernovik-code-last-line' &&
+          range.from === closed.lastIndexOf('\n') + 1,
+      ),
+    ).toBe(true);
+    expect(
+      openRanges.some(
+        (range) =>
+          range.className === 'cm-chernovik-code-last-line' &&
+          range.from === open.indexOf('\n') + 1,
+      ),
+    ).toBe(true);
   });
 
   it('matches independently collected hidden syntax across the Markdown corpus', () => {
@@ -170,12 +216,28 @@ function collectExpectedHiddenRanges(
       (node.name === 'CodeMark' && !hasAncestor(node, 'FencedCode')) ||
       (node.name === 'URL' && hasAncestor(node, 'Link'))
     ) {
-      const markerEnd =
-        node.name === 'QuoteMark' &&
-        (text[node.to] === ' ' || text[node.to] === '\t')
-          ? node.to + 1
-          : node.to;
-      hidden.push({ from: node.from, to: markerEnd });
+      if (node.name === 'HeaderMark') {
+        let markerEnd = node.to;
+        while (
+          markerEnd < text.length &&
+          /[ \t]/u.test(text[markerEnd] ?? '')
+        ) {
+          markerEnd += 1;
+        }
+        hidden.push({ from: node.from, to: markerEnd });
+      } else if (node.name === 'QuoteMark') {
+        const lineStart = text.lastIndexOf('\n', node.from - 1) + 1;
+        if (/^[ \t]+$/u.test(text.slice(lineStart, node.from))) {
+          hidden.push({ from: lineStart, to: node.from });
+        }
+        const markerEnd =
+          text[node.to] === ' ' || text[node.to] === '\t'
+            ? node.to + 1
+            : node.to;
+        hidden.push({ from: node.from, to: markerEnd });
+      } else {
+        hidden.push({ from: node.from, to: node.to });
+      }
     } else if (node.name === 'HorizontalRule') {
       hidden.push({ from: node.from, to: node.to });
     }

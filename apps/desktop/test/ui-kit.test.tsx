@@ -43,6 +43,10 @@ const originalHidePopover = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
   'hidePopover',
 );
+const originalMatches = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  'matches',
+);
 const originalShowModal = Object.getOwnPropertyDescriptor(
   HTMLDialogElement.prototype,
   'showModal',
@@ -53,6 +57,16 @@ const originalClose = Object.getOwnPropertyDescriptor(
 );
 
 beforeAll(() => {
+  const nativeMatches = HTMLElement.prototype.matches;
+  Object.defineProperty(HTMLElement.prototype, 'matches', {
+    configurable: true,
+    value(this: HTMLElement, selector: string) {
+      if (selector === ':popover-open') {
+        return this.hasAttribute('data-test-open');
+      }
+      return nativeMatches.call(this, selector);
+    },
+  });
   Object.defineProperty(HTMLElement.prototype, 'showPopover', {
     configurable: true,
     value(this: HTMLElement) {
@@ -90,6 +104,7 @@ afterEach(() => {
 afterAll(() => {
   restoreDescriptor(HTMLElement.prototype, 'showPopover', originalShowPopover);
   restoreDescriptor(HTMLElement.prototype, 'hidePopover', originalHidePopover);
+  restoreDescriptor(HTMLElement.prototype, 'matches', originalMatches);
   restoreDescriptor(
     HTMLDialogElement.prototype,
     'showModal',

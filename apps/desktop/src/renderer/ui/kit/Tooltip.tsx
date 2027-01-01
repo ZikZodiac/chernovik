@@ -3,7 +3,6 @@ import {
   useEffect,
   useId,
   useRef,
-  useState,
   type ReactElement,
 } from 'react';
 
@@ -19,7 +18,6 @@ export function Tooltip({ children, label }: TooltipProps) {
   const anchorStyle = useAnchorStyle();
   const wrapper = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const [visible, setVisible] = useState(false);
   const describedBy = [children.props['aria-describedby'], id]
     .filter(Boolean)
     .join(' ');
@@ -30,10 +28,9 @@ export function Tooltip({ children, label }: TooltipProps) {
     const tooltip = wrapper.current?.querySelector<HTMLElement>(
       '.kit-tooltip-surface',
     );
-    if (tooltip && visible) {
+    if (tooltip?.matches(':popover-open')) {
       tooltip.hidePopover();
     }
-    setVisible(false);
   };
 
   const open = (): void => {
@@ -42,10 +39,9 @@ export function Tooltip({ children, label }: TooltipProps) {
     const tooltip = wrapper.current?.querySelector<HTMLElement>(
       '.kit-tooltip-surface',
     );
-    if (tooltip && !visible) {
+    if (tooltip && !tooltip.matches(':popover-open')) {
       tooltip.showPopover();
     }
-    setVisible(true);
   };
 
   const scheduleOpen = (): void => {
@@ -54,6 +50,10 @@ export function Tooltip({ children, label }: TooltipProps) {
   };
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  const tooltipIsOpen = (): boolean =>
+    wrapper.current
+      ?.querySelector<HTMLElement>('.kit-tooltip-surface')
+      ?.matches(':popover-open') ?? false;
 
   return (
     <span
@@ -69,7 +69,7 @@ export function Tooltip({ children, label }: TooltipProps) {
       }}
       onFocusCapture={open}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && visible) {
+        if (event.key === 'Escape' && tooltipIsOpen()) {
           event.preventDefault();
           close();
         }
@@ -83,7 +83,6 @@ export function Tooltip({ children, label }: TooltipProps) {
       <span
         className="kit-tooltip-surface"
         id={id}
-        onToggle={(event) => setVisible(event.newState === 'open')}
         popover="manual"
         role="tooltip"
       >

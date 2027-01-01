@@ -213,7 +213,13 @@ export const tokens = {
     "header-control-size": 36,
     "space-16": 64,
     "save-status-compact-breakpoint": 384,
-    "editor-content-max-width": 760
+    "editor-content-max-width": 760,
+    "editor-heading-before": 32,
+    "editor-heading-after": 8,
+    "editor-subheading-before": 24,
+    "editor-subheading-after": 8,
+    "editor-list-block-spacing": 16,
+    "editor-code-block-padding": 8
   },
   "radius": {
     "radius-xs": 4,
@@ -246,6 +252,18 @@ export const tokens = {
     "h3": {
       "size": 19,
       "lineHeight": 1.35,
+      "weight": 600,
+      "font": "sans"
+    },
+    "h4": {
+      "size": 18,
+      "lineHeight": 1.5,
+      "weight": 600,
+      "font": "sans"
+    },
+    "h5-6": {
+      "size": 16,
+      "lineHeight": 1.6,
       "weight": 600,
       "font": "sans"
     },

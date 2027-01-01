@@ -170,6 +170,12 @@ object ChernovikSpacing {
     val Space16 = 64.dp
     val SaveStatusCompactBreakpoint = 384.dp
     val EditorContentMaxWidth = 760.dp
+    val EditorHeadingBefore = 32.dp
+    val EditorHeadingAfter = 8.dp
+    val EditorSubheadingBefore = 24.dp
+    val EditorSubheadingAfter = 8.dp
+    val EditorListBlockSpacing = 16.dp
+    val EditorCodeBlockPadding = 8.dp
 }
 
 object ChernovikRadius {
@@ -212,6 +218,10 @@ object ChernovikType {
     val H2LineHeight = 31.2.sp
     val H3Size = 19.sp
     val H3LineHeight = 25.65.sp
+    val H4Size = 18.sp
+    val H4LineHeight = 27.sp
+    val H56Size = 16.sp
+    val H56LineHeight = 25.6.sp
     val BodySize = 16.sp
     val BodyLineHeight = 25.6.sp
     val BodySmallSize = 14.sp
