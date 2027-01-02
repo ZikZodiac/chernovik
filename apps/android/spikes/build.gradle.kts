@@ -41,7 +41,7 @@ kotlin {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.webkit:webkit:1.15.0")
-    implementation("io.github.dokar3:quickjs-kt:1.1.4")
+    implementation("io.github.dokar3:quickjs-kt:1.1.5")
 }
 
 val repositoryRoot = layout.projectDirectory.dir("../../..")
